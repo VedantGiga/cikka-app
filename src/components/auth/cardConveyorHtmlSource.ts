@@ -211,7 +211,7 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
       font-family: 'Inter', sans-serif;
       font-size: 13px;
       font-weight: 600;
-      letter-spacing: 0.18em;
+      letter-spacing: -0.01em;
     }
 
     .card-tier {
@@ -220,7 +220,7 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
       font-family: 'Inter', sans-serif;
       color: rgba(255, 255, 255, 0.4);
       text-transform: uppercase;
-      letter-spacing: 0.15em;
+      letter-spacing: 0.02em;
     }
 
     .stream-tag-pill {

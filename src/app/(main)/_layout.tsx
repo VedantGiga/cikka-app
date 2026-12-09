@@ -199,6 +199,13 @@ export default function MainLayout() {
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
+      <Stack.Screen
+        name="all-categories"
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#33A1EE', flex: 1 },
+        }}
+      />
     </Stack>
   );
 }

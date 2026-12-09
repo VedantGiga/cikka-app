@@ -28,7 +28,7 @@ export interface OnboardingPageConfig {
 const ONBOARDING_PAGES: OnboardingPageConfig[] = [
   {
     id: 0,
-    headline: 'Power up your credit card ecosystem.',
+    headline: 'Power up your\ncredit card ecosystem.',
     description:
       'Earn CI Points, and shop the most rewarding store all inside Cikka.',
     cta: 'Continue',

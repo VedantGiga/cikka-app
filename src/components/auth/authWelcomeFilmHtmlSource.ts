@@ -499,26 +499,7 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
       let compressor = null;
 
       function getContext() {
-        if (!ctx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) return null;
-          ctx = new AudioContextClass();
-          compressor = ctx.createDynamicsCompressor();
-          compressor.threshold.setValueAtTime(-12, ctx.currentTime);
-          compressor.knee.setValueAtTime(30, ctx.currentTime);
-          compressor.ratio.setValueAtTime(10, ctx.currentTime);
-          compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-          compressor.release.setValueAtTime(0.25, ctx.currentTime);
-
-          masterGain = ctx.createGain();
-          masterGain.gain.setValueAtTime(0.70, ctx.currentTime);
-          compressor.connect(masterGain);
-          masterGain.connect(ctx.destination);
-        }
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        return ctx;
+        return null;
       }
 
       return {

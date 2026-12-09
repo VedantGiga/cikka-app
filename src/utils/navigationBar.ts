@@ -45,7 +45,8 @@ export function isRewardStoreScreen(
       s.startsWith('reward') ||
       s.includes('coupon-success') ||
       s.includes('coupon-detail') ||
-      s.includes('my-coupons')
+      s.includes('my-coupons') ||
+      s.includes('all-categories')
     ) {
       return true;
     }

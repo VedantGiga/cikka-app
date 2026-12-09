@@ -102,7 +102,20 @@ export const getCandidateBaseUrls = (): string[] => {
   }
 
   if (process.env.EXPO_PUBLIC_API_URL) {
-    candidates.push(normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL));
+    const envUrl = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+    if (__DEV__ && Platform.OS !== 'web' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(envUrl)) {
+      const hostUri =
+        Constants.expoConfig?.hostUri ||
+        Constants.linkingUri ||
+        (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+        (Constants as any).manifest?.debuggerHost ||
+        (Constants as any).experienceUrl;
+      const host = extractHost(hostUri);
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        candidates.push(`http://${host}:4000/api`);
+      }
+    }
+    candidates.push(envUrl);
   }
 
   if (__DEV__ && isLocalBackendEnabled()) {

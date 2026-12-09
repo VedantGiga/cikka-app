@@ -36,6 +36,8 @@ import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { getFloatingNavMetrics } from './home/FloatingBottomNav';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 import { playCouponScrollFeedback, preloadCouponFeedback } from '../utils/couponFeedback';
+import { setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
+import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
 import { runTryAsync } from '@/utils/tryFlow';
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -67,7 +69,7 @@ export interface HubbleCouponsSectionProps {
   initialBrandId?: string;
 }
 
-interface BrandItem {
+export interface BrandItem {
   id: string;
   title: string;
   brandDescription?: string;
@@ -350,7 +352,7 @@ const getBrandTerms = (brand: BrandItem | null): string[] => {
   ];
 };
 
-const INITIAL_FEATURED_BRANDS: BrandItem[] = [
+export const INITIAL_FEATURED_BRANDS: BrandItem[] = [
   {
     id: '01GTXQKWM3ZQNFH0TGXK8GKNHQ',
     title: 'MakeMyTrip',
@@ -718,11 +720,27 @@ interface CircularGalleryProps {
   resetKey?: string;
   jumpRequest?: { index: number; seq: number; spin?: boolean } | null;
   externalScrollDelta?: number;
+  isActive?: boolean;
   onItemClick?: (item: CircularGalleryItem, index: number) => void;
   onActiveChange?: (index: number) => void;
 }
 
 const CG_WORLD_HEIGHT = 16.57;
+const GLASS_GRADIENT_COLORS: [string, string, string] =
+  Platform.OS === 'web'
+    ? [
+        'rgba(255, 255, 255, 0.42)',
+        'rgba(218, 240, 255, 0.24)',
+        'rgba(130, 198, 255, 0.28)',
+      ]
+    : [
+        'rgba(182, 222, 255, 0.98)',
+        'rgba(128, 196, 252, 0.98)',
+        'rgba(92, 178, 250, 0.99)',
+      ];
+const GLASS_GRADIENT_LOCATIONS: [number, number, number] = [0, 0.55, 1];
+const GLASS_START = { x: 0.5, y: 0 };
+const GLASS_END = { x: 0.5, y: 1 };
 const cgWrap = (value: number, length: number) => ((value % length) + length) % length;
 
 const CircularGallery: React.FC<CircularGalleryProps> = ({
@@ -741,6 +759,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   resetKey,
   jumpRequest,
   externalScrollDelta = 0,
+  isActive = true,
   onItemClick,
   onActiveChange,
 }) => {
@@ -776,6 +795,8 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const lastInputRef = useRef(0);
   const prevDxRef = useRef(0);
   const prevExternalRef = useRef(externalScrollDelta);
+  const rafRef = useRef<number>(0);
+  const wakeAnimRef = useRef<() => void>(() => {});
   const [, setTick] = useState(0);
 
   const count = items.length;
@@ -811,6 +832,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
       targetRef.current = (currentSlot + delta) * metrics.spacing;
     }
     lastInputRef.current = Date.now();
+    wakeAnimRef.current();
   }, [jumpRequest, count, metrics.spacing]);
 
   useEffect(() => {
@@ -819,14 +841,26 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
     if (diff !== 0) {
       targetRef.current += diff * (scrollSpeed / 2);
       lastInputRef.current = Date.now();
+      wakeAnimRef.current();
     }
   }, [externalScrollDelta, scrollSpeed]);
 
   useEffect(() => {
-    let raf = 0;
+    if (!isActive) {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      return;
+    }
+
+    let cancelled = false;
     let lastTime = Date.now();
 
     const step = () => {
+      rafRef.current = 0;
+      if (cancelled) return;
+
       const now = Date.now();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
@@ -858,12 +892,43 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         }
       }
 
-      raf = requestAnimationFrame(step);
+      const isMoving =
+        Math.abs(targetRef.current - scrollRef.current) > 0.1 ||
+        scrollRef.current !== targetRef.current;
+      const needsSnapCheck =
+        snap &&
+        count > 0 &&
+        (now - lastInputRef.current <= 140 ||
+          Math.abs(
+            targetRef.current -
+              Math.round(targetRef.current / Math.max(1, metrics.spacing)) * metrics.spacing
+          ) > 0.5);
+
+      if (isMoving || needsSnapCheck) {
+        rafRef.current = requestAnimationFrame(step);
+      }
     };
 
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [scrollEase, snap, metrics.spacing, count, onActiveChange]);
+    const wake = () => {
+      if (cancelled || rafRef.current) return;
+      lastTime = Date.now();
+      rafRef.current = requestAnimationFrame(step);
+    };
+
+    wakeAnimRef.current = wake;
+    if (Math.abs(targetRef.current - scrollRef.current) > 0.1) {
+      wake();
+    }
+
+    return () => {
+      cancelled = true;
+      wakeAnimRef.current = () => {};
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [isActive, scrollEase, snap, metrics.spacing, count, onActiveChange]);
 
   const panResponder = useMemo(
     () =>
@@ -872,17 +937,20 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
           Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderGrant: () => {
           prevDxRef.current = 0;
+          wakeAnimRef.current();
         },
         onPanResponderMove: (_, g) => {
           const dxDelta = g.dx - prevDxRef.current;
           prevDxRef.current = g.dx;
           targetRef.current -= dxDelta * 1.15;
           lastInputRef.current = Date.now();
+          wakeAnimRef.current();
         },
         onPanResponderRelease: (_, g) => {
           prevDxRef.current = 0;
           targetRef.current -= g.vx * 110 * (scrollSpeed / 2);
           lastInputRef.current = Date.now();
+          wakeAnimRef.current();
         },
       }),
     [scrollSpeed]
@@ -923,6 +991,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
             if (rawDelta) {
               targetRef.current += rawDelta * 0.9;
               lastInputRef.current = Date.now();
+              wakeAnimRef.current();
             }
           },
         } as any)
@@ -938,11 +1007,6 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
         const yawDeg = `${-Math.sign(x) * Math.min(14, distNorm * 10)}deg`;
         const slotZIndex = Math.round(60 - distNorm * 35);
-        const glassGradientColors = [
-          'rgba(255, 255, 255, 0.42)',
-          'rgba(218, 240, 255, 0.24)',
-          'rgba(130, 198, 255, 0.28)',
-        ] as [string, string, string];
         const initials = (item.text || 'CI')
           .replace(/[^a-zA-Z0-9]/g, '')
           .slice(0, 2)
@@ -983,10 +1047,10 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
               ]}
             >
               <LinearGradient
-                colors={glassGradientColors}
-                locations={[0, 0.55, 1]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
+                colors={GLASS_GRADIENT_COLORS}
+                locations={GLASS_GRADIENT_LOCATIONS}
+                start={GLASS_START}
+                end={GLASS_END}
                 style={[
                   cgStyles.glassFrame,
                   {
@@ -996,14 +1060,6 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                   },
                 ]}
               >
-                {Platform.OS === 'ios' && (
-                  <BlurView
-                    intensity={26}
-                    tint="light"
-                    pointerEvents="none"
-                    style={StyleSheet.absoluteFillObject}
-                  />
-                )}
                 {isCategoryCard ? (
                   <View
                     style={[
@@ -1050,7 +1106,8 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                       {
                         height: metrics.h,
                         borderRadius: metrics.innerRadius,
-                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                        backgroundColor:
+                          Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.14)' : '#8E9BAA',
                       },
                     ]}
                   >
@@ -1120,7 +1177,7 @@ const cgStyles = StyleSheet.create({
   glassFrame: {
     flex: 1,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
+    borderColor: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.58)',
     overflow: 'hidden',
     position: 'relative',
     ...(Platform.OS === 'web'
@@ -1254,6 +1311,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const floatAnimB = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
+    if (!isActive) return;
+
     const loopA = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnimA, {
@@ -1292,7 +1351,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       loopA.stop();
       loopB.stop();
     };
-  }, [floatAnimA, floatAnimB]);
+  }, [isActive, floatAnimA, floatAnimB]);
 
   // Silky-smooth 60fps native animated values for search bar & overlay
   const searchOverlayAnim = useState(() => new Animated.Value(0))[0];
@@ -1862,6 +1921,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       if (res && res.data && Array.isArray(res.data)) {
         const mapped = res.data.map(mapApiBrandToItem);
         setAllCatalogBrands(mapped);
+        setCachedHubbleBrands(mapped);
       }
     } catch (err: any) {
       console.warn('[HubbleCoupons] Failed to fetch full catalog:', sanitizeHubbleError(err));
@@ -2439,251 +2499,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       .join(' ');
   };
 
-  // Memoized search and category display with smart keyword matching & synonyms
-  const displayedBrands = useMemo(() => {
-    const rawQ = searchTerm.trim().toLowerCase();
+  // Memoized search and category display with smart keyword & relatable brand matching
+  const smartSearchState = useMemo(() => {
+    const rawQ = searchTerm.trim();
     if (!rawQ) {
-      return brands;
+      return { results: brands, isRelatedFallback: false };
     }
-
-    // When searching, match across allCatalogBrands if available, else current brands
     const sourcePool = allCatalogBrands.length > 0 ? allCatalogBrands : brands;
-
-    // Tokenize query into keywords + normalized stems (e.g. "girls" -> "girl", "dresses" -> "dress")
-    const stopWords = new Set(['and', '&', 'or', 'the', 'in', 'on', 'at', 'to', 'for', 'a', 'an', 'of']);
-    const rawTokens = rawQ
-      .split(/[\s,&/]+/)
-      .map((t) => t.trim())
-      .filter((t) => t.length > 1 && !stopWords.has(t));
-
-    const stemToken = (t: string): string[] => {
-      const variants = [t];
-      if (t.length > 4 && t.endsWith('es')) variants.push(t.slice(0, -2));
-      if (t.length > 3 && t.endsWith('s')) variants.push(t.slice(0, -1));
-      if (t.length > 4 && t.endsWith('ing')) variants.push(t.slice(0, -3));
-      return variants;
-    };
-
-    const tokens: string[] = [];
-    for (const rt of rawTokens) {
-      for (const v of stemToken(rt)) {
-        if (!tokens.includes(v)) tokens.push(v);
-      }
-    }
-
-    const SYNONYMS: Record<string, string[]> = {
-      // Women / Girls / Ladies
-      girl: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'w for woman', 'tattva', 'spa', 'cosmetic', 'skincare', 'makeup', 'perfume', 'hidesign', 'apparel', 'clothing', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'bluestone', 'giva', 'chumbak', 'forever', 'zara', 'marks', 'women', 'ladies'],
-      girls: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'cosmetic', 'skincare', 'makeup', 'perfume', 'hidesign', 'apparel', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'bluestone', 'giva', 'chumbak', 'women', 'ladies'],
-      woman: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'skincare', 'makeup', 'hidesign', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'giva', 'apparel'],
-      women: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'skincare', 'makeup', 'hidesign', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'giva', 'apparel'],
-      womens: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
-      lady: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa', 'hidesign'],
-      ladies: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa', 'hidesign'],
-      female: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa'],
-      her: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'caratlane', 'tanishq', 'hidesign'],
-      girlfriend: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'caratlane', 'starbucks', 'pvr'],
-      gf: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'starbucks', 'pvr'],
-      wife: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'tanishq', 'kalyan', 'taj'],
-      mom: ['fashion', 'beauty', 'jewellery', 'tanishq', 'kalyan', 'ikea', 'home', 'tattva', 'spa', 'bigbasket'],
-      mother: ['fashion', 'beauty', 'jewellery', 'tanishq', 'kalyan', 'ikea', 'home', 'tattva', 'spa'],
-      sister: ['fashion', 'beauty', 'nykaa', 'myntra', 'ajio', 'chumbak', 'giva', 'starbucks'],
-      // Men / Boys / Him
-      boy: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond', 'fastrack', 'titan', 'helios', 'decathlon', 'puma', 'nike', 'adidas', 'playstation', 'xbox', 'steam', 'croma', 'electronics'],
-      boys: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'fastrack', 'titan', 'puma', 'nike', 'adidas', 'playstation', 'xbox', 'steam', 'croma'],
-      men: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond', 'fastrack', 'titan', 'helios', 'puma', 'adidas'],
-      mens: ['fashion', 'watches', 'myntra', 'ajio', 'lifestyle', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond'],
-      man: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'titan', 'raymond', 'croma'],
-      him: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'fastrack', 'croma', 'playstation'],
-      boyfriend: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'fastrack', 'playstation', 'croma'],
-      bf: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'playstation'],
-      husband: ['fashion', 'watches', 'myntra', 'titan', 'raymond', 'allen solly', 'croma'],
-      dad: ['watches', 'titan', 'raymond', 'croma', 'amazon', 'bigbasket', 'apollo'],
-      father: ['watches', 'titan', 'raymond', 'croma', 'amazon', 'apollo'],
-      // Kids & Toys
-      kid: ['firstcry', 'hamleys', 'lego', 'amazon', 'flipkart', 'lifestyle', 'pantaloons', 'westside', 'max', 'gaming', 'baskin'],
-      kids: ['firstcry', 'hamleys', 'lego', 'amazon', 'flipkart', 'lifestyle', 'pantaloons', 'westside', 'max', 'gaming', 'baskin'],
-      child: ['firstcry', 'hamleys', 'amazon', 'flipkart', 'pantaloons', 'lifestyle'],
-      children: ['firstcry', 'hamleys', 'amazon', 'flipkart', 'pantaloons', 'lifestyle'],
-      baby: ['firstcry', 'amazon', 'flipkart', 'bigbasket', 'blinkit'],
-      toy: ['hamleys', 'firstcry', 'amazon', 'flipkart', 'gaming'],
-      // Gifts & Occasions
-      gift: ['amazon', 'flipkart', 'myntra', 'nykaa', 'titan', 'kalyan', 'tanishq', 'taj', 'pvr', 'starbucks', 'archies', 'fnp', 'ferns', 'igp', 'jewellery', 'fashion'],
-      gifts: ['amazon', 'flipkart', 'myntra', 'nykaa', 'titan', 'kalyan', 'tanishq', 'taj', 'pvr', 'starbucks', 'fnp', 'igp'],
-      birthday: ['zomato', 'swiggy', 'baskin', 'starbucks', 'pvr', 'myntra', 'nykaa', 'amazon', 'fnp', 'taj'],
-      anniversary: ['taj', 'marriott', 'itc', 'tanishq', 'kalyan', 'tattva', 'myntra', 'nykaa'],
-      wedding: ['tanishq', 'kalyan', 'joyalukkas', 'taj', 'manyavar', 'raymond', 'myntra'],
-      // Food, Dining & Beverages
-      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy', 'eatsure', 'dominos', 'marriott', 'taj', 'barbeque'],
-      food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure', 'pizza', 'burger', 'kfc', 'mcdonalds', 'restaurant', 'cafe'],
-      burger: ['food', 'dining', 'mcdonalds', 'burger king', 'kfc', 'zomato', 'swiggy'],
-      pizza: ['dominos', 'pizza hut', 'zomato', 'swiggy', 'food', 'dining'],
-      biryani: ['zomato', 'swiggy', 'eatsure', 'behrouz', 'food', 'dining'],
-      cake: ['zomato', 'swiggy', 'baskin', 'fnp', 'starbucks', 'dining'],
-      dessert: ['baskin', 'zomato', 'swiggy', 'starbucks', 'dining'],
-      icecream: ['baskin', 'zomato', 'swiggy', 'blinkit', 'instamart', 'zepto'],
-      snack: ['zepto', 'blinkit', 'instamart', 'zomato', 'swiggy', 'chaayos'],
-      coffee: ['starbucks', 'cafe', 'cafes', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai'],
-      cafe: ['coffee', 'starbucks', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai', 'tea'],
-      tea: ['chaayos', 'starbucks', 'cafe', 'zepto', 'blinkit'],
-      chai: ['chaayos', 'cafe', 'zomato', 'swiggy'],
-      // Groceries
-      grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries', 'bigbasket', 'instamart', 'dmart', 'reliance'],
-      groceries: ['grocery', 'zepto', 'mart', 'smart', 'bigbasket', 'blinkit', 'instamart'],
-      supermarket: ['reliance', 'smart', 'mart', 'bigbasket', 'dmart', 'zepto', 'blinkit'],
-      // Fashion, Footwear & Beauty
-      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio', 'pantaloons', 'lifestyle', 'westside', 'nykaa', 'footwear', 'shoes', 'biba', 'zara'],
-      clothes: ['fashion', 'apparel', 'clothing', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
-      dress: ['fashion', 'apparel', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'nykaa'],
-      dresses: ['fashion', 'apparel', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'nykaa'],
-      outfit: ['fashion', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
-      shopping: ['amazon', 'flipkart', 'myntra', 'ajio', 'tata cliq', 'nykaa', 'reliance', 'lifestyle', 'westside'],
-      mall: ['amazon', 'flipkart', 'myntra', 'lifestyle', 'westside', 'pantaloons', 'shoppers stop', 'tata cliq'],
-      shoe: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'woodland', 'crocs', 'myntra', 'ajio', 'footwear'],
-      shoes: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'woodland', 'crocs', 'myntra', 'ajio', 'footwear'],
-      sneaker: ['puma', 'nike', 'adidas', 'skechers', 'myntra', 'ajio', 'footwear'],
-      footwear: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'myntra', 'ajio', 'fashion'],
-      bag: ['travel', 'luggage', 'bags', 'fashion', 'amazon', 'flipkart', 'myntra', 'hidesign', 'wildcraft', 'american tourister'],
-      handbag: ['hidesign', 'myntra', 'ajio', 'nykaa', 'lifestyle', 'westside', 'fashion'],
-      luggage: ['travel', 'makemytrip', 'amazon', 'flipkart', 'safari', 'vip', 'american tourister'],
-      suitcase: ['travel', 'makemytrip', 'amazon', 'flipkart', 'safari', 'vip', 'american tourister'],
-      jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas', 'tanishq', 'caratlane', 'bluestone', 'giva'],
-      jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas', 'tanishq', 'caratlane', 'bluestone', 'giva'],
-      gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya', 'tanishq', 'caratlane'],
-      watch: ['watches', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
-      watches: ['watch', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
-      beauty: ['spa', 'wellness', 'tattva', 'healthifyme', 'nykaa', 'sephora', 'sugar', 'mamaearth', 'plum', 'tira'],
-      makeup: ['nykaa', 'sephora', 'sugar', 'tira', 'beauty', 'myntra', 'cosmetic'],
-      skincare: ['nykaa', 'mamaearth', 'plum', 'biotique', 'beauty', 'tattva', 'sephora'],
-      cosmetic: ['nykaa', 'sephora', 'sugar', 'tira', 'beauty', 'myntra'],
-      perfume: ['nykaa', 'sephora', 'lifestyle', 'shoppers stop', 'myntra', 'beauty'],
-      spa: ['beauty', 'wellness', 'tattva', 'taj'],
-      wellness: ['tattva', 'spa', 'apollo', 'pharmeasy', 'healthifyme', '1mg'],
-      // Entertainment & OTT
-      movies: ['cinema', 'pvr', 'inox', 'bookmyshow', 'entertainment', 'theatre', 'movie'],
-      movie: ['cinema', 'pvr', 'inox', 'bookmyshow', 'entertainment', 'theatre', 'movies'],
-      cinema: ['movies', 'pvr', 'inox', 'bookmyshow', 'entertainment'],
-      ott: ['sony', 'sonyliv', 'zee5', 'hotstar', 'jio', 'fancode', 'entertainment'],
-      stream: ['sony', 'sonyliv', 'zee5', 'hotstar', 'fancode', 'entertainment'],
-      cricket: ['fancode', 'hotstar', 'sonyliv', 'zee5', 'entertainment', 'sports'],
-      sports: ['decathlon', 'puma', 'nike', 'adidas', 'fancode', 'cult'],
-      // Travel & Stays
-      travel: ['flights', 'flight', 'hotel', 'makemytrip', 'uber', 'ola', 'stays', 'yatra', 'cleartrip', 'easemytrip'],
-      airplane: ['travel', 'flight', 'flights', 'makemytrip', 'easemytrip', 'cleartrip', 'yatra'],
-      flight: ['travel', 'makemytrip', 'flights', 'cleartrip', 'easemytrip', 'yatra'],
-      flights: ['travel', 'makemytrip', 'flight', 'cleartrip', 'easemytrip', 'yatra'],
-      cab: ['uber', 'ola', 'rapido', 'travel'],
-      taxi: ['uber', 'ola', 'rapido', 'travel'],
-      ride: ['uber', 'ola', 'rapido', 'travel'],
-      hotel: ['hotels', 'taj', 'marriott', 'itc', 'travel', 'stays', 'makemytrip'],
-      hotels: ['hotel', 'taj', 'marriott', 'itc', 'travel', 'stays', 'makemytrip'],
-      stays: ['hotels', 'hotel', 'taj', 'marriott', 'travel'],
-      // Tech & Electronics
-      tech: ['electronics', 'reliance digital', 'croma', 'vijay sales', 'gadgets', 'amazon', 'flipkart'],
-      electronics: ['tech', 'reliance digital', 'croma', 'vijay sales', 'gadgets', 'amazon', 'flipkart', 'tata cliq'],
-      phone: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
-      mobile: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
-      laptop: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
-      gadget: ['croma', 'reliance digital', 'amazon', 'flipkart', 'electronics'],
-      // Gaming & Home
-      gaming: ['playstation', 'xbox', 'steam', 'games', 'unipin'],
-      console: ['gaming', 'playstation', 'xbox', 'steam'],
-      controller: ['gaming', 'playstation', 'xbox', 'steam'],
-      home: ['ikea', 'furnishing', 'decor', 'chumbak', 'home centre', 'pepperfry', 'urban ladder'],
-      decor: ['home', 'ikea', 'furnishing', 'chumbak', 'home centre'],
-      furniture: ['ikea', 'home centre', 'pepperfry', 'urban ladder', 'home'],
-    };
-
-    const expandedTokens = new Set<string>(tokens);
-    // Also support prefix match on synonym keys (e.g. "gir" -> "girl", "fash" -> "fashion")
-    for (const t of tokens) {
-      if (SYNONYMS[t]) {
-        for (const s of SYNONYMS[t]) {
-          expandedTokens.add(s);
-        }
-      }
-      if (t.length >= 3) {
-        for (const key of Object.keys(SYNONYMS)) {
-          if (key.startsWith(t)) {
-            expandedTokens.add(key);
-            for (const s of SYNONYMS[key]) {
-              expandedTokens.add(s);
-            }
-          }
-        }
-      }
-    }
-
-    const isWatchOnlyQuery =
-      /\bwatch(es)?\b/.test(rawQ) && !/\b(jewel|jewellery|jewelry|gold|diamond)\b/.test(rawQ);
-
-    const matched = sourcePool.filter((b) => {
-      const title = (b.title || '').toLowerCase();
-      const desc = (b.brandDescription || '').toLowerCase();
-      const cat = (b.category || '').toLowerCase().replace(/_/g, ' ');
-      const subCat = (b.subCategory || '').toLowerCase().replace(/_/g, ' ');
-      const cats = Array.isArray(b.categories) ? b.categories.join(' ').toLowerCase().replace(/_/g, ' ') : '';
-      const tags = Array.isArray(b.tags) ? b.tags.join(' ').toLowerCase() : '';
-      const fullText = `${title} ${desc} ${cat} ${subCat} ${cats} ${tags}`;
-
-      // Hubble groups "JEWELLERY_AND_WATCHES" into one category, so exclude jewellery stores when searching for watches
-      if (isWatchOnlyQuery) {
-        const isJewelleryBrand =
-          /\b(jewel|jewels|jeweller|jewellers|jewellery|jewelry|gold|diamond)\b/.test(title) ||
-          /\b(jewellery|jewelry)\b/.test(subCat);
-        const hasExplicitWatchTitleOrTag =
-          /\bwatch(es)?\b/.test(title) || /\bwatch(es)?\b/.test(tags);
-        if (isJewelleryBrand && !hasExplicitWatchTitleOrTag) {
-          return false;
-        }
-      }
-
-      // 1. Direct substring match
-      if (fullText.includes(rawQ)) return true;
-
-      // 2. Token / synonym match
-      for (const token of expandedTokens) {
-        if (
-          title.includes(token) ||
-          cat.includes(token) ||
-          subCat.includes(token) ||
-          cats.includes(token) ||
-          tags.includes(token) ||
-          desc.includes(token)
-        ) {
-          return true;
-        }
-      }
-      return false;
-    });
-
-    return matched.sort((a, b) => {
-      const aTitle = (a.title || '').toLowerCase();
-      const bTitle = (b.title || '').toLowerCase();
-
-      // 1. Exact title match
-      const aExact = aTitle === rawQ;
-      const bExact = bTitle === rawQ;
-      if (aExact && !bExact) return -1;
-      if (!aExact && bExact) return 1;
-
-      // 2. Starts with query
-      const aStarts = aTitle.startsWith(rawQ);
-      const bStarts = bTitle.startsWith(rawQ);
-      if (aStarts && !bStarts) return -1;
-      if (!aStarts && bStarts) return 1;
-
-      // 3. Word inside title starts with query (e.g., "Jio Mart" -> "Mart")
-      const aWords = aTitle.split(/\s+/);
-      const bWords = bTitle.split(/\s+/);
-      const aWordMatch = aWords.some((w) => w.startsWith(rawQ));
-      const bWordMatch = bWords.some((w) => w.startsWith(rawQ));
-      if (aWordMatch && !bWordMatch) return -1;
-      if (!aWordMatch && bWordMatch) return 1;
-
-      return aTitle.localeCompare(bTitle);
-    });
+    return smartSearchCoupons(sourcePool, rawQ);
   }, [brands, allCatalogBrands, searchTerm]);
+
+  const displayedBrands = smartSearchState.results;
+  const isSearchRelatedFallback = smartSearchState.isRelatedFallback;
 
   // Top Brands list matching Photo 2
   const topBrandsList = useMemo(() => {
@@ -3669,28 +3496,30 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 <Text style={styles.categoryBreadcrumbText}>
                   {searchSpinResolution.matchCount > 0
-                    ? `${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'match' : 'matches'} · "${searchSpinResolution.matchedLabel}"`
+                    ? isSearchRelatedFallback
+                      ? `Related to "${searchTerm.trim()}" · ${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'brand' : 'brands'}`
+                      : `${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'match' : 'matches'} · "${searchSpinResolution.matchedLabel}"`
                     : `No match for "${searchTerm.trim()}"`}
                 </Text>
                 <CikkaIcon name="X" size={13} color="#FFFFFF" />
               </TouchableOpacity>
-            ) : activeCategory !== 'All Categories' ? (
+            ) : (
               <TouchableOpacity
                 style={styles.categoryBreadcrumbChip}
                 activeOpacity={0.8}
-                onPress={() => handleSelectCategoryShortcut('All Categories')}
+                onPress={() => onNavigate?.('all-categories')}
               >
-                <CikkaIcon name="ChevronLeft" size={isTablet ? 16 : 14} color="#FFFFFF" />
                 <Text
                   style={[
                     styles.categoryBreadcrumbText,
                     isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
                   ]}
                 >
-                  All Coupons  •  {allCatalogBrands.length > 0 ? allCatalogBrands.length : realCouponSource.length} Brands
+                  469 Brands  •  All Categories
                 </Text>
+                <CikkaIcon name="ChevronRight" size={isTablet ? 16 : 14} color="#FFFFFF" />
               </TouchableOpacity>
-            ) : null}
+            )}
           </View>
 
           {/* 3. Tilted Glassmorphic 3D Arc Carousel: Categories Mode -> Category Products/Brands Mode / Search Results */}
@@ -3726,6 +3555,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <View style={{ width: '100%', alignItems: 'center', zIndex: 10 }}>
               <CircularGallery
                 items={effectiveCarouselItems}
+                isActive={isActive}
                 bend={5.6}
                 gap={-0.07}
                 textColor="#ffffff"

@@ -762,6 +762,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
       />
 
       {/* ── SORT & FILTER DROPDOWN POPOVER (Matching MallScreen Search Bar Dropdown) ── */}

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client';
 import { SecurityService } from '../services/security.service';
 import { clearPendingInviteCode, getPendingInviteCode } from '../utils/deepLinks';
@@ -36,8 +36,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [offerNotApplicablePending, setOfferNotApplicablePending] = useState(false);
+  const userIdRef = useRef<string | undefined>(user?.id);
+  userIdRef.current = user?.id;
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
 
-  const clearOfferNotApplicablePending = () => setOfferNotApplicablePending(false);
+  const clearOfferNotApplicablePending = useCallback(() => setOfferNotApplicablePending(false), []);
 
   // Load saved session on startup
   useEffect(() => {
@@ -73,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadStorage();
   }, []);
 
-  const sendOtp = async (phone: string) => {
+  const sendOtp = useCallback(async (phone: string) => {
     try {
       const res = await apiRequest('/user-auth/send-otp', {
         method: 'POST',
@@ -87,9 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('[AuthContext] Dev bypass mode active (Zero MSG91 calls):', err?.message);
       return { devOtp: '111111', message: 'Dev Mode: Default OTP 111111' };
     }
-  };
+  }, []);
 
-  const verifyOtp = async (phone: string, otp: string) => {
+  const verifyOtp = useCallback(async (phone: string, otp: string) => {
     const pendingReferralCode = await getPendingInviteCode();
     const res = await apiRequest('/user-auth/verify-otp', {
       method: 'POST',
@@ -105,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (pendingReferralCode && res.isExistingUser) {
         setOfferNotApplicablePending(true);
       }
-      let previousUserId = user?.id;
+      let previousUserId = userIdRef.current;
       if (!previousUserId) {
         await runTryAsync(async () => {
           const prevRaw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
@@ -130,9 +134,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(res.user));
     }
     return res;
-  };
+  }, []);
 
-  const updateUserProfile = async (updates: Partial<User>) => {
+  const updateUserProfile = useCallback(async (updates: Partial<User>) => {
     setUser((prev) => {
       const updated = prev ? { ...prev, ...updates } : ({ id: 'user-me', phone: '', ...updates } as User);
       AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(updated)).catch(() => { });
@@ -140,7 +144,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     try {
-      if (token && token !== 'dev-local-jwt-token') {
+      const activeToken = tokenRef.current;
+      if (activeToken && activeToken !== 'dev-local-jwt-token') {
         const res = await apiRequest('/user-auth/profile', {
           method: 'PATCH',
           body: JSON.stringify(updates),
@@ -156,9 +161,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       console.warn('[AuthContext] Backend profile update note:', err?.message);
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     setToken(null);
     setAuthToken(null);
     setUser(null);
@@ -167,10 +172,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       SecurityService.clearSecurity(),
       clearUserSessionStorage(),
     ]);
-  };
+  }, []);
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      token,
+      isLoading,
+      offerNotApplicablePending,
+      clearOfferNotApplicablePending,
+      sendOtp,
+      verifyOtp,
+      updateUserProfile,
+      logout,
+    }),
+    [
+      user,
+      token,
+      isLoading,
+      offerNotApplicablePending,
+      clearOfferNotApplicablePending,
+      sendOtp,
+      verifyOtp,
+      updateUserProfile,
+      logout,
+    ]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, offerNotApplicablePending, clearOfferNotApplicablePending, sendOtp, verifyOtp, updateUserProfile, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

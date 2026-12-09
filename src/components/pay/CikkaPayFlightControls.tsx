@@ -238,10 +238,12 @@ const styles = StyleSheet.create({
   pillRow: {
     width: '100%',
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: 10,
   },
   payBillBtn: {
-    flex: 1,
+    paddingHorizontal: 26,
+    minWidth: 168,
     height: 46,
     borderRadius: 23,
     backgroundColor: '#1c1a27',

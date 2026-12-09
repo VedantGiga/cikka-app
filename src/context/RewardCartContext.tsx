@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
@@ -87,8 +87,13 @@ export const RewardCartProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const cartCount = cartItem ? 1 : 0;
 
+  const value = useMemo<RewardCartContextType>(
+    () => ({ cartItem, cartCount, addToCart, removeFromCart, clearCart }),
+    [cartItem, cartCount, addToCart, removeFromCart, clearCart]
+  );
+
   return (
-    <RewardCartContext.Provider value={{ cartItem, cartCount, addToCart, removeFromCart, clearCart }}>
+    <RewardCartContext.Provider value={value}>
       {children}
     </RewardCartContext.Provider>
   );
