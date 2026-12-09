@@ -113,10 +113,11 @@ const RewardProductCard = React.memo(({
           <View style={[styles.cardImageArea, isTablet && { height: Math.round(150 * rScale) }]}>
             <Image
               source={{ uri: item.image }}
+              recyclingKey={String(item.id)}
               style={StyleSheet.absoluteFillObject}
               contentFit="cover"
               cachePolicy="memory-disk"
-              transition={150}
+              transition={0}
             />
           </View>
 
@@ -293,6 +294,22 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
+
+  const listHeaderElement = useMemo(
+    () => (
+      <View style={styles.productListHeader}>
+        <RewardStoreAdCarousel
+          onNavigate={onNavigate}
+          style={styles.adCarouselContainer}
+        />
+        <View style={[styles.trendingHeaderRow, isTablet && { marginBottom: 16, marginTop: 8 }]}>
+          <Text style={[styles.trendingTitle, isTablet && { fontSize: Math.round(18 * rScale) }]}>Trending Offers</Text>
+          <Text style={[styles.trendingSubtitle, isTablet && { fontSize: Math.round(12 * rScale), marginTop: 4 }]}>Most popular rewards to redeem</Text>
+        </View>
+      </View>
+    ),
+    [onNavigate, isTablet, rScale]
+  );
 
   // Sync tab whenever selected externally (e.g. from bottom navigation drag or route param changes)
   React.useEffect(() => {
@@ -567,6 +584,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               renderItem={renderProductItem}
               keyExtractor={keyExtractor}
               numColumns={productColumns}
+              drawDistance={450}
+              removeClippedSubviews={Platform.OS === 'android'}
               contentContainerStyle={
                 isTablet
                   ? { ...styles.flashListContent, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 130 }
@@ -579,18 +598,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               scrollEventThrottle={16}
               onScrollEndDrag={onScrollEndHandler}
               onMomentumScrollEnd={onScrollEndHandler}
-              ListHeaderComponent={
-                <View style={styles.productListHeader}>
-                  <RewardStoreAdCarousel
-                    onNavigate={onNavigate}
-                    style={styles.adCarouselContainer}
-                  />
-                  <View style={[styles.trendingHeaderRow, isTablet && { marginBottom: 16, marginTop: 8 }]}>
-                    <Text style={[styles.trendingTitle, isTablet && { fontSize: Math.round(18 * rScale) }]}>Trending Offers</Text>
-                    <Text style={[styles.trendingSubtitle, isTablet && { fontSize: Math.round(12 * rScale), marginTop: 4 }]}>Most popular rewards to redeem</Text>
-                  </View>
-                </View>
-              }
+              ListHeaderComponent={listHeaderElement}
               ListEmptyComponent={
                 <View style={{ paddingVertical: 48, alignItems: 'center', paddingHorizontal: 24 }}>
                   <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center' }}>
