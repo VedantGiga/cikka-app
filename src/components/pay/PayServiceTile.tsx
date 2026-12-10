@@ -340,7 +340,7 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
                 },
               ]}
               contentFit={isBiller ? 'contain' : 'cover'}
-              transition={150}
+              transition={0}
               onError={() => {
                 if (!imgError && item.imageSource) {
                   setImgError(true);

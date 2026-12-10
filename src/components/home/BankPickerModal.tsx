@@ -93,15 +93,6 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="hdfc" size={26} />,
   },
   {
-    id: 'hdfc_pixel',
-    name: 'HDFC Bank Pixel',
-    network: 'VISA',
-    bgGradient: ['#0c1026', '#312e81', '#090d1f'],
-    logoSource: BANK_IMAGE_MAP.hdfc_pixel,
-    logoComponent: <RealBankLogo bankId="hdfc_pixel" size={26} />,
-    aliases: 'pixel play born digital hdfc',
-  },
-  {
     id: 'sbi',
     name: 'SBI Card',
     network: 'MASTERCARD',
@@ -598,7 +589,7 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
           keyboardDismissMode="on-drag"
           initialNumToRender={10}
           maxToRenderPerBatch={8}
-          windowSize={7}
+          windowSize={5}
           removeClippedSubviews={Platform.OS === 'android'}
           ListFooterComponent={<View style={{ height: 12 }} />}
         />

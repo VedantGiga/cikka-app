@@ -342,7 +342,7 @@ const requiredCIPoints = (p as any).ptsNum
                           style={styles.previewImage}
                           contentFit="cover"
                           contentPosition="center"
-                          transition={120}
+                          transition={0}
                           onLoad={
                             idx === 0
                               ? (e) => {

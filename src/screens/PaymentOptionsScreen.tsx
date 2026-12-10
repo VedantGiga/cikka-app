@@ -1,4 +1,5 @@
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { GPayLogo, PhonePeLogo, PaytmLogo } from '../components/pay/UpiBrandLogos';
 import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
@@ -678,20 +679,9 @@ export default function PaymentOptionsScreen({
                   }}
                 >
                   <View style={styles.upiIconSquircle}>
-                    {methodItem.type === 'gpay' && (
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                        <Path d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z" fill="#EA4335" />
-                        <Path d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z" fill="#4285F4" />
-                        <Path d="M5.6 13.8c-.2-.7-.4-1.4-.4-2.2s.2-1.5.4-2.2L1.9 6.5C.7 8.9 0 11.6 0 14.5s.7 5.6 1.9 8l3.7-8.7z" fill="#FBBC05" />
-                        <Path d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.3-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z" fill="#34A853" />
-                      </Svg>
-                    )}
-                    {methodItem.type === 'phonepe' && (
-                      <Text style={styles.phonePeLogoText}>पे</Text>
-                    )}
-                    {methodItem.type === 'paytm' && (
-                      <Text style={styles.paytmLogoText}>Paytm</Text>
-                    )}
+                    {methodItem.type === 'gpay' && <GPayLogo size={24} />}
+                    {methodItem.type === 'phonepe' && <PhonePeLogo size={26} />}
+                    {methodItem.type === 'paytm' && <PaytmLogo size={14} />}
                     {methodItem.type === 'bhim' && (
                       <Text style={styles.bhimLogoText}>BHIM</Text>
                     )}
@@ -1088,9 +1078,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

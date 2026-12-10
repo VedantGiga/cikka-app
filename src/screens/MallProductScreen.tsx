@@ -1520,7 +1520,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       <Modal
         visible={!!selectedReviewPhoto}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setSelectedReviewPhoto(null)}
       >
         <Pressable

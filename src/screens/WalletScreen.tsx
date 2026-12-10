@@ -1155,7 +1155,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                       style={styles.cautionProductImg}
                       contentFit="cover"
                       cachePolicy="memory-disk"
-                      transition={150}
+                      transition={0}
                     />
                   </View>
                   <View style={styles.cautionProductInfo}>

@@ -104,32 +104,32 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const scrollRef = useRef<ScrollView>(null);
   const animProgress = useState(() => new Animated.Value(0))[0];
 
-  const SECTION_SWAP_HEIGHT = 285;
+  const SECTION_SWAP_HEIGHT = 275;
 
   const topSectionHeight = animProgress.interpolate({
     inputRange: [0, 1],
     outputRange: [SECTION_SWAP_HEIGHT, 0],
   });
   const topSectionOpacity = animProgress.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [1, 0.1, 0],
+    inputRange: [0, 0.35, 1],
+    outputRange: [1, 0, 0],
   });
   const topSectionTranslateY = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -16],
+    outputRange: [0, -12],
   });
 
   const trackingTimelineHeight = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, 260],
+    outputRange: [0, SECTION_SWAP_HEIGHT - 14],
   });
   const trackingContentOpacity = animProgress.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0, 0.3, 1],
+    inputRange: [0, 0.45, 1],
+    outputRange: [0, 0.2, 1],
   });
   const trackingContentTranslateY = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [16, 0],
+    outputRange: [12, 0],
   });
   const trackingMarginTop = animProgress.interpolate({
     inputRange: [0, 1],
@@ -140,8 +140,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     setIsTrackingView(show);
     Animated.timing(animProgress, {
       toValue: show ? 1 : 0,
-      duration: 320,
-      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
   };
@@ -228,7 +228,11 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const userPhone = effectiveData?.phone || effectiveData?.userPhone || user?.phone || '';
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
   const paymentMethodName = effectiveData?.paymentMethod || 'HDFC Regalia Credit card';
-  const orderAmount = Number(effectiveData?.finalTotal || effectiveData?.amount || effectiveData?.totalAmount || 0);
+  const rawTotalAmount = Number(effectiveData?.finalTotal || effectiveData?.amount || effectiveData?.totalAmount || 0);
+  const explicitSubtotal = Number(effectiveData?.subtotal || effectiveData?.itemsTotal || effectiveData?.productTotal || 0);
+  const orderAmount = explicitSubtotal > 0
+    ? explicitSubtotal
+    : (rawTotalAmount > 11.79 ? Math.round((rawTotalAmount - 11.79) * 100) / 100 : rawTotalAmount);
   const rawCashback = effectiveData?.cashbackEarned ?? effectiveData?.cashback;
   const rawCiPoints = effectiveData?.ciPointsEarned ?? effectiveData?.ciPoints;
   const earnedCashback =
@@ -985,16 +989,12 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
             <TouchableOpacity
               style={{
-                backgroundColor: '#FFFFFF',
-                borderWidth: 1.5,
-                borderColor: '#334155',
-                borderRadius: 999,
-                paddingHorizontal: 32,
-                paddingVertical: 14,
+                paddingHorizontal: 24,
+                paddingVertical: 10,
                 alignSelf: 'center',
               }}
               onPress={handleGoToMall}
-              activeOpacity={0.85}
+              activeOpacity={0.7}
             >
               <Text style={{ fontSize: 15, fontWeight: '600', color: '#0F172A' }}>
                 Continue Shopping

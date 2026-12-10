@@ -295,7 +295,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
                         },
                       ]}
                       contentFit="contain"
-                      transition={150}
+                      transition={0}
                     />
                   ) : null}
 
@@ -311,7 +311,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
                       },
                     ]}
                     contentFit="contain"
-                    transition={150}
+                    transition={0}
                   />
                 </View>
               </LinearGradient>

@@ -1484,15 +1484,16 @@ export const getCIPointsForPrice = (
 
   let pts = 0;
   if (isSpecial) {
-    // Special seller: committed 25% rewards at 6 CI Points = ₹1 -> total * 0.25 * 6 = total * 1.5
-    pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
+    // Special seller: committed 25% rewards at 6 CI Points = ₹1 (matches HTML simulator)
+    const rewardRupees = Math.round((total * 0.25 + Number.EPSILON) * 100) / 100;
+    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
   } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
-    pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
+    const rewardRupees = Math.round((total * (isSpecialOrPercent / 100) + Number.EPSILON) * 100) / 100;
+    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
   } else {
-    // Normal seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV
-    // CI Points = (GSV * 0.085) * 6 = GSV * 0.51
-    // e.g. ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI points
-    pts = Math.round(total * NORMAL_SELLER_BUYER_REWARD_RATE * (CI_POINTS_PER_RUPEE || 6));
+    // Normal seller: Buyer Reward Rate (r) = 8.5% of GSV, 6 CI Points per ₹1 (matches HTML simulator)
+    const rewardRupees = Math.round((total * NORMAL_SELLER_BUYER_REWARD_RATE + Number.EPSILON) * 100) / 100;
+    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
   }
   return pts.toLocaleString('en-IN');
 };
