@@ -5,6 +5,8 @@ import {
   Dimensions,
   Image,
   Keyboard,
+  AppState,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -34,7 +36,7 @@ import Svg, {
   Rect as SvgRect,
   Stop as SvgStop,
 } from 'react-native-svg';
-import { getActiveBaseUrl } from '../api/client';
+import { apiRequest, getActiveBaseUrl } from '../api/client';
 import {
   CheckoutSuccessResponse,
   describePaymentError,
@@ -47,6 +49,7 @@ import {
   buildRazorpayCustomBridgeHtml,
   CustomCheckoutPaymentPayload,
   RazorpayMethodsResponse,
+  UpiAppId,
 } from '../services/razorpayCustomCheckout';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
@@ -56,6 +59,18 @@ import type { RazorpayCheckoutResult } from './RazorpayModal';
 const HIDE_RAZORPAY_BRANDING_JS = `(function(){
   try {
     var root = document.head || document.documentElement;
+    if (!window.__cikkaHookedUpiOpen) {
+      window.__cikkaHookedUpiOpen = true;
+      var upiRe = new RegExp('^(upi|tez|gpay|phonepe|paytmmp|bhim|credpay|intent)://', 'i');
+      var origOpen = window.open;
+      window.open = function(url) {
+        if (typeof url === 'string' && upiRe.test(url)) {
+          window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'OPEN_UPI_INTENT', url: url }));
+          return null;
+        }
+        return origOpen ? origOpen.apply(window, arguments) : null;
+      };
+    }
     if (root && !document.getElementById('__cikka_hide_rzp_brand')) {
       var st = document.createElement('style');
       st.id = '__cikka_hide_rzp_brand';
@@ -66,6 +81,103 @@ const HIDE_RAZORPAY_BRANDING_JS = `(function(){
         'button[type="submit"], input[type="submit"], [class*="submit" i], [class*="btn-primary" i] { background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important; background-color: #7C3AED !important; border-color: #7C3AED !important; color: #FFFFFF !important; border-radius: 14px !important; }'
       ].join('\\n');
       root.appendChild(st);
+    }
+    // Re-theme Razorpay/bank OTP pages: blue -> Cikka purple, page background -> white.
+    if (!window.__cikkaRetheme) {
+      window.__cikkaRetheme = true;
+      var parseRgb = function(c) {
+        var m = c && c.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)(?:[,\\s\\/]+([\\d.]+))?/i);
+        if (!m) return null;
+        return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] };
+      };
+      var isBlue = function(c) { return c && c.a > 0.05 && c.b > 120 && c.b - c.r > 50 && c.b >= c.g && c.g >= c.r - 10; };
+      var hasBlueStop = function(img) {
+        if (!img || !/gradient/i.test(img)) return false;
+        var stops = img.match(/rgba?\\([^)]*\\)/gi) || [];
+        for (var k = 0; k < stops.length; k++) { if (isBlue(parseRgb(stops[k]))) return true; }
+        return false;
+      };
+      var rethemeDoc = function(doc) {
+        var win = doc.defaultView || window;
+        if (doc.body) doc.body.style.setProperty('background', '#FFFFFF', 'important');
+        doc.documentElement.style.setProperty('background', '#FFFFFF', 'important');
+        var all = doc.body ? doc.body.getElementsByTagName('*') : [];
+        for (var i = 0; i < all.length; i++) {
+          var el = all[i];
+          var cs = win.getComputedStyle(el);
+          if (isBlue(parseRgb(cs.backgroundColor))) el.style.setProperty('background-color', '#6D28D9', 'important');
+          if (hasBlueStop(cs.backgroundImage)) {
+            el.style.setProperty('background-image', 'linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%)', 'important');
+            el.style.setProperty('background-color', '#6D28D9', 'important');
+          }
+          if (isBlue(parseRgb(cs.color))) el.style.setProperty('color', '#6D28D9', 'important');
+          if (isBlue(parseRgb(cs.borderTopColor)) || isBlue(parseRgb(cs.borderBottomColor))) el.style.setProperty('border-color', '#7C3AED', 'important');
+          if (isBlue(parseRgb(cs.fill))) el.style.setProperty('fill', '#6D28D9', 'important');
+          if (isBlue(parseRgb(cs.stroke))) el.style.setProperty('stroke', '#6D28D9', 'important');
+          if (el.tagName === 'stop' && isBlue(parseRgb(cs.stopColor))) el.style.setProperty('stop-color', '#6D28D9', 'important');
+          if (el.tagName === 'IFRAME') {
+            try { if (el.contentDocument) rethemeDoc(el.contentDocument); } catch (e) {}
+          }
+        }
+      };
+      var retheme = function() {
+        try { rethemeDoc(document); } catch (e) {}
+      };
+      var pending = false;
+      var schedule = function() {
+        if (pending) return;
+        pending = true;
+        setTimeout(function() { pending = false; retheme(); }, 120);
+      };
+      retheme();
+      document.addEventListener('DOMContentLoaded', retheme);
+      window.addEventListener('load', retheme);
+      try {
+        new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      } catch (e) {}
+    }
+    // Keep the page pinned to the top when the OTP keyboard opens, so the header isn't cut.
+    if (!window.__cikkaPinTop) {
+      window.__cikkaPinTop = true;
+      var pin = function() {
+        try {
+          window.scrollTo(0, 0);
+          if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        } catch (e) {}
+      };
+      // Bank OTP pages are usually vertically centred in a 100%-height body, so when the
+      // keyboard shrinks the WebView the top of the page overflows upward and gets cut.
+      // Measure the page's natural height and zoom it down so everything fits.
+      var fit = function() {
+        try {
+          var body = document.body;
+          if (!body) return;
+          body.style.zoom = '';
+          var prevH = body.style.height, prevMin = body.style.minHeight;
+          body.style.setProperty('height', 'auto', 'important');
+          body.style.setProperty('min-height', '0', 'important');
+          var natural = Math.max(body.scrollHeight, body.offsetHeight);
+          body.style.height = prevH;
+          body.style.minHeight = prevMin;
+          var avail = window.innerHeight;
+          if (natural > 0 && avail > 0 && natural > avail) {
+            var ratio = Math.max(0.55, (avail - 4) / natural);
+            body.style.setProperty('zoom', String(ratio), 'important');
+            body.style.setProperty('height', (avail / ratio) + 'px', 'important');
+            body.style.setProperty('min-height', '0', 'important');
+          } else {
+            body.style.removeProperty('height');
+            body.style.removeProperty('min-height');
+          }
+          pin();
+        } catch (e) {}
+      };
+      var refit = function() { setTimeout(fit, 60); setTimeout(fit, 320); setTimeout(fit, 650); };
+      document.addEventListener('focusin', refit, true);
+      document.addEventListener('focusout', refit, true);
+      window.addEventListener('resize', refit);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
     }
     if (!window.__cikkaLockScroll) {
       window.__cikkaLockScroll = true;
@@ -158,6 +270,45 @@ const CikkaLogoFillLoader: React.FC = () => {
   );
 };
 
+const UPI_APP_SCHEMES: Record<UpiAppId, string> = {
+  gpay: 'tez://upi/pay',
+  phonepe: 'phonepe://pay',
+  paytm: 'paytmmp://pay',
+  bhim: 'bhim://upi/pay',
+  cred: 'credpay://upi/pay',
+};
+
+const isUpiIntentScheme = (url: string) =>
+  /^(upi|tez|gpay|phonepe|paytmmp|bhim|credpay|intent):\/\//i.test(url);
+
+const launchUpiAppUrl = async (rawUrl: string, preferredApp: UpiAppId | null): Promise<boolean> => {
+  try {
+    const qIdx = rawUrl.indexOf('?');
+    const query = qIdx >= 0 ? rawUrl.slice(qIdx + 1).replace(/#Intent;.*$/i, '') : '';
+    const candidates: string[] = [];
+    if (preferredApp && UPI_APP_SCHEMES[preferredApp] && query) {
+      candidates.push(`${UPI_APP_SCHEMES[preferredApp]}?${query}`);
+    }
+    if (rawUrl.startsWith('intent://') && query) {
+      candidates.push(`upi://pay?${query}`);
+    } else {
+      candidates.push(rawUrl);
+    }
+    if (query && !candidates.includes(`upi://pay?${query}`)) {
+      candidates.push(`upi://pay?${query}`);
+    }
+    for (const candidate of candidates) {
+      try {
+        await Linking.openURL(candidate);
+        return true;
+      } catch {
+        // Try next candidate
+      }
+    }
+  } catch { }
+  return false;
+};
+
 const getNativeWebView = () => {
   if (Platform.OS === 'web') return null;
   try {
@@ -214,6 +365,11 @@ export const RazorpayCustomBridge = React.forwardRef<
   const webRzpRef = useRef<any>(null);
   const verifyExtraRef = useRef<Record<string, any>>({});
   const orderIdRef = useRef<string>('');
+  const preferredUpiAppRef = useRef<UpiAppId | null>(null);
+  const upiAwaitingReturnRef = useRef(false);
+  const finishedOrderRef = useRef<string>('');
+  const finishPaymentRef = useRef<(resp: CheckoutSuccessResponse) => Promise<void>>(async () => {});
+  const upiTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const webInFlightRef = useRef(false);
   const callbacksRef = useRef({ onMethodsReady, onSuccess, onFailure });
   callbacksRef.current = { onMethodsReady, onSuccess, onFailure };
@@ -235,7 +391,9 @@ export const RazorpayCustomBridge = React.forwardRef<
   const pendingSavedCardRef = useRef<{ number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string } | null>(null);
   const insets = useSafeAreaInsets();
   const [kbHeight, setKbHeight] = useState(0);
+  const [overlayHeight, setOverlayHeight] = useState(0);
   const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
+  const cardScrollRef = useRef<ScrollView>(null);
   const cardExpiryRef = useRef<TextInput>(null);
   const cardCvvRef = useRef<TextInput>(null);
   const cardNameRef = useRef<TextInput>(null);
@@ -245,6 +403,7 @@ export const RazorpayCustomBridge = React.forwardRef<
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const subShow = Keyboard.addListener(showEvt, (e) => {
       setKbHeight(e?.endCoordinates?.height || 0);
+      setTimeout(() => cardScrollRef.current?.scrollToEnd({ animated: true }), 120);
     });
     const subHide = Keyboard.addListener(hideEvt, () => {
       setKbHeight(0);
@@ -323,6 +482,9 @@ export const RazorpayCustomBridge = React.forwardRef<
   }, [keyId]);
 
   const finishPayment = async (resp: CheckoutSuccessResponse) => {
+    const finishKey = orderIdRef.current || resp.razorpay_order_id;
+    if (finishKey && finishedOrderRef.current === finishKey) return;
+    finishedOrderRef.current = finishKey;
     setVerifying(true);
     setStatusText(PAYMENT_CONFIRMING_MESSAGE);
     try {
@@ -368,10 +530,14 @@ export const RazorpayCustomBridge = React.forwardRef<
   const dispatchCustomPayment = (payload: CustomCheckoutPaymentPayload, verifyExtra: Record<string, any> = {}) => {
     verifyExtraRef.current = verifyExtra;
     orderIdRef.current = payload.order.order_id;
+    preferredUpiAppRef.current = payload.method === 'upi' ? (payload.upiApp || null) : null;
     const baseApi = getActiveBaseUrl();
     const publicCallback = /^https:\/\//i.test(baseApi)
       ? `${baseApi}/payment/custom-callback`
       : 'https://api.cikka.club/api/payment/custom-callback';
+    // All methods (incl. UPI intent) redirect to the deployed /payment/custom-callback,
+    // which posts PAYMENT_SUCCESS / PAYMENT_ERROR back to the app.
+    upiAwaitingReturnRef.current = false;
     const effectivePayload: CustomCheckoutPaymentPayload =
       Platform.OS !== 'web' && !payload.callbackUrl
         ? { ...payload, callbackUrl: publicCallback }
@@ -514,6 +680,74 @@ export const RazorpayCustomBridge = React.forwardRef<
     },
   }));
 
+  finishPaymentRef.current = finishPayment;
+
+  const clearUpiWait = () => {
+    upiAwaitingReturnRef.current = false;
+    if (upiTimeoutRef.current) {
+      clearTimeout(upiTimeoutRef.current);
+      upiTimeoutRef.current = null;
+    }
+  };
+
+  const markUpiLaunched = () => {
+    upiAwaitingReturnRef.current = true;
+    setStatusText('Complete the payment in your UPI app...');
+  };
+
+  // When the user comes back from the UPI app, razorpay.js resumes polling and
+  // emits PAYMENT_SUCCESS / PAYMENT_ERROR. If nothing arrives, treat it as not completed.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !upiAwaitingReturnRef.current) return;
+      setStatusText('Confirming your payment...');
+      // razorpay.js often can't report back (its own success page takes over the
+      // WebView), so ask the backend directly whether this order has been paid.
+      const orderId = orderIdRef.current;
+      const poll = async (attempt: number) => {
+        if (!upiAwaitingReturnRef.current || orderIdRef.current !== orderId) return;
+        try {
+          const res: any = await apiRequest(`/payment/order-status/${encodeURIComponent(orderId)}`, { method: 'GET' });
+          if (!upiAwaitingReturnRef.current) return;
+          if (res?.status === 'paid') {
+            clearUpiWait();
+            await finishPaymentRef.current({
+              razorpay_order_id: res.razorpay_order_id,
+              razorpay_payment_id: res.razorpay_payment_id,
+              razorpay_signature: res.razorpay_signature,
+            } as CheckoutSuccessResponse);
+            return;
+          }
+          if (res?.status === 'failed') {
+            clearUpiWait();
+            setChallengeVisible(false);
+            setVerifying(false);
+            bridgeReadyRef.current = false;
+            setBridgeKey((k) => k + 1);
+            callbacksRef.current.onFailure('UPI payment failed. Any amount debited will be refunded.');
+            return;
+          }
+        } catch { }
+        if (attempt < 15) setTimeout(() => poll(attempt + 1), 3000);
+      };
+      if (orderId) setTimeout(() => poll(1), 1500);
+      if (upiTimeoutRef.current) clearTimeout(upiTimeoutRef.current);
+      upiTimeoutRef.current = setTimeout(() => {
+        if (!upiAwaitingReturnRef.current) return;
+        clearUpiWait();
+        setChallengeVisible(false);
+        setVerifying(false);
+        bridgeReadyRef.current = false;
+        setBridgeKey((k) => k + 1);
+        callbacksRef.current.onFailure("Payment wasn't completed in your UPI app.");
+      }, 50000);
+    });
+    return () => {
+      sub.remove();
+      if (upiTimeoutRef.current) clearTimeout(upiTimeoutRef.current);
+    };
+  }, []);
+
   const handleBridgeMessage = async (raw: string) => {
     let data: any;
     try {
@@ -524,10 +758,19 @@ export const RazorpayCustomBridge = React.forwardRef<
 
     if (data.event === 'METHODS_READY') {
       onMethodsReady?.(data.methods || {});
+    } else if (data.event === 'OPEN_UPI_INTENT' && data.url) {
+      launchUpiAppUrl(String(data.url), preferredUpiAppRef.current).then((opened) => {
+        if (opened) markUpiLaunched();
+        if (!opened) {
+          onFailure('Could not open the selected UPI app. Please ensure it is installed on your device.');
+        }
+      });
     } else if (data.event === 'PAYMENT_SUCCESS') {
+      clearUpiWait();
       await finishPayment(data as CheckoutSuccessResponse);
     } else if (data.event === 'PAYMENT_ERROR' || data.event === 'BRIDGE_ERROR') {
       console.warn('[RazorpayCustomBridge Error]', data);
+      clearUpiWait();
       setChallengeVisible(false);
       setVerifying(false);
       bridgeReadyRef.current = false;
@@ -552,13 +795,19 @@ export const RazorpayCustomBridge = React.forwardRef<
   }
 
   const screenHeight = Dimensions.get('window').height;
+  // If Android already shrank the window for the keyboard (adjustResize), don't
+  // subtract the keyboard a second time — that pushed the sheet's top off-screen.
+  const windowResized = kbHeight > 0 && overlayHeight > 0 && overlayHeight < screenHeight - kbHeight / 2;
+  const kbPad = kbHeight > 0 && !windowResized ? kbHeight : 0;
+  const usableHeight = (overlayHeight > 0 ? overlayHeight : screenHeight) - kbPad - Math.max(insets.top, 24) - 12;
 
   return (
     <View
       pointerEvents={challengeVisible ? 'auto' : 'none'}
+      onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}
       style={[
         challengeVisible ? styles.fullscreenOverlay : styles.hiddenBridge,
-        challengeVisible && kbHeight > 0 ? { paddingBottom: kbHeight } : null,
+        challengeVisible && kbPad > 0 ? { paddingBottom: kbPad } : null,
         challengeVisible && !cardFormMode ? { backgroundColor: 'rgba(9, 9, 15, 0.48)' } : null,
       ]}
     >
@@ -569,11 +818,11 @@ export const RazorpayCustomBridge = React.forwardRef<
           cardFormMode
             ? {
               height: undefined,
-              maxHeight: kbHeight > 0 ? Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12) : '88%',
+              maxHeight: kbHeight > 0 ? Math.max(260, usableHeight) : '88%',
             }
             : kbHeight > 0
               ? {
-                height: Math.min(480, Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12)),
+                height: Math.max(260, usableHeight),
               }
               : null,
           { transform: [{ translateY: slideAnim }] },
@@ -606,7 +855,7 @@ export const RazorpayCustomBridge = React.forwardRef<
                 }}
                 style={styles.closeBtn}
               >
-                <CikkaIcon name="X" size={16} color="#475569" />
+                <CikkaIcon name="X" size={19} color="#475569" />
               </TouchableOpacity>
             )}
           </View>
@@ -619,9 +868,13 @@ export const RazorpayCustomBridge = React.forwardRef<
           </View>
         ) : cardFormMode ? (
           <ScrollView
+            ref={cardScrollRef}
+            onContentSizeChange={() => {
+              if (kbHeight > 0) cardScrollRef.current?.scrollToEnd({ animated: true });
+            }}
             contentContainerStyle={[
               styles.cardFormScroll,
-              { paddingBottom: kbHeight > 0 ? 18 : Math.max(insets.bottom, 24) },
+              { paddingBottom: kbHeight > 0 ? 18 + Math.max(insets.bottom, 28) : Math.max(insets.bottom, 24) },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -856,6 +1109,19 @@ export const RazorpayCustomBridge = React.forwardRef<
             injectedJavaScriptBeforeContentLoaded={HIDE_RAZORPAY_BRANDING_JS}
             injectedJavaScriptForMainFrameOnly={false}
             onMessage={(e: any) => handleBridgeMessage(e.nativeEvent.data)}
+            onShouldStartLoadWithRequest={(req: any) => {
+              const url = String(req?.url || '');
+              if (isUpiIntentScheme(url)) {
+                launchUpiAppUrl(url, preferredUpiAppRef.current).then((opened) => {
+                  if (opened) markUpiLaunched();
+                  if (!opened) {
+                    onFailure('Could not open the selected UPI app. Please ensure it is installed on your device.');
+                  }
+                });
+                return false;
+              }
+              return true;
+            }}
             onLoadEnd={() => {
               bridgeReadyRef.current = true;
               if (!cardFormMode && webViewRef.current) {
@@ -935,7 +1201,7 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   sheetTopBar: {
-    height: 28,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
@@ -950,9 +1216,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     top: 4,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',

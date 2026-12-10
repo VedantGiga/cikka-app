@@ -14,6 +14,7 @@ export interface RazorpayMethodsResponse {
 }
 
 export type CustomPaymentMethodType = 'card' | 'upi' | 'netbanking' | 'wallet';
+export type UpiAppId = 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'cred';
 
 export interface CustomCheckoutCardInput {
   number: string;
@@ -34,6 +35,8 @@ export interface CustomCheckoutPaymentPayload {
   saveCard?: boolean;
   card?: CustomCheckoutCardInput;
   vpa?: string;
+  upiFlow?: 'intent' | 'collect';
+  upiApp?: UpiAppId;
   bank?: string;
   wallet?: string;
   callbackUrl?: string;
@@ -79,8 +82,13 @@ export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload
     }
   } else if (input.method === 'upi') {
     const vpa = (input.vpa || '').trim();
-    base.vpa = vpa;
-    base.upi = { vpa, flow: 'collect' };
+    if (input.upiFlow === 'intent' || !vpa) {
+      base.upi = { flow: 'intent' };
+      base['_[flow]'] = 'intent';
+    } else {
+      base.vpa = vpa;
+      base.upi = { vpa, flow: 'collect' };
+    }
   } else if (input.method === 'netbanking') {
     base.bank = input.bank || 'HDFC';
   } else if (input.method === 'wallet') {
@@ -174,10 +182,30 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string, c
       } catch (e) {}
     }
 
-r    function initCustomRazorpay(useRedirect, custIdOverride) {
+    (function hookUpiIntentLinks() {
+      var upiRe = new RegExp('^(upi|tez|gpay|phonepe|paytmmp|bhim|credpay|intent)://', 'i');
+      var origOpen = window.open;
+      window.open = function(url) {
+        if (typeof url === 'string' && upiRe.test(url)) {
+          postMsg({ event: 'OPEN_UPI_INTENT', url: url });
+          return null;
+        }
+        return origOpen ? origOpen.apply(window, arguments) : null;
+      };
+      document.addEventListener('click', function(e) {
+        var el = e.target;
+        while (el && el.tagName !== 'A') el = el.parentElement;
+        if (el && el.href && upiRe.test(el.href)) {
+          e.preventDefault();
+          postMsg({ event: 'OPEN_UPI_INTENT', url: el.href });
+        }
+      }, true);
+    })();
+
+    function initCustomRazorpay(useRedirect, custIdOverride) {
       try {
         var nextCustId = custIdOverride || ${safeCustomerId};
-        if (rzpInstance && (!nextCustId || rzpInstance._cikkaCustId === nextCustId)) return;
+        if (rzpInstance && rzpInstance._cikkaRedirect === Boolean(useRedirect) && (!nextCustId || rzpInstance._cikkaCustId === nextCustId)) return;
         if (typeof Razorpay === 'undefined') {
           postMsg({ event: 'BRIDGE_ERROR', error: 'Razorpay JS SDK failed to load' });
           return;
@@ -189,6 +217,7 @@ r    function initCustomRazorpay(useRedirect, custIdOverride) {
 
         rzpInstance = new Razorpay(opts);
         rzpInstance._cikkaCustId = nextCustId || '';
+        rzpInstance._cikkaRedirect = Boolean(useRedirect);
         rzpInstance.once('ready', function(response) {
           postMsg({ event: 'METHODS_READY', methods: response && response.methods ? response.methods : {} });
         });
@@ -218,7 +247,7 @@ r    function initCustomRazorpay(useRedirect, custIdOverride) {
       try {
         if (data && data.callback_url) {
           initCustomRazorpay(true, data.customer_id || '');
-        } else if (!rzpInstance || (data && data.customer_id && rzpInstance._cikkaCustId !== data.customer_id)) {
+        } else {
           initCustomRazorpay(false, data && data.customer_id ? data.customer_id : '');
         }
         if (!rzpInstance) {
