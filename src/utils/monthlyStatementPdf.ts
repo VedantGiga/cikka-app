@@ -226,7 +226,7 @@ export async function downloadMonthlyStatementPdf(params: {
     if (!dirUri) {
       const initialUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
       const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(initialUri ?? undefined);
-      if (permissions.granted) {
+      if (permissions.granted && permissions.directoryUri) {
         dirUri = permissions.directoryUri;
         await AsyncStorage.setItem(STORAGE_KEY, dirUri);
       }

@@ -48,6 +48,7 @@ import {
   Modal,
   PanResponder,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -1298,13 +1299,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setShowNewAddressForm(false);
     }
     setAddressSheetVisible(true);
-    Animated.spring(addressSheetAnim, {
-      toValue: 0,
-      damping: 24,
-      mass: 0.85,
-      stiffness: 200,
-      useNativeDriver: true,
-    }).start();
+    requestAnimationFrame(() => {
+      Animated.spring(addressSheetAnim, {
+        toValue: 0,
+        damping: 26,
+        mass: 0.8,
+        stiffness: 260,
+        useNativeDriver: true,
+      }).start();
+    });
   };
 
   const closeAddressSheet = () => {
@@ -3311,7 +3314,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     : maxModalContentHeight,
               }}
               contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
               bounces={false}
@@ -3356,17 +3359,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                 )}
 
-                {/* Toggle Add Address Form */}
-                {!showNewAddressForm ? (
-                  <TouchableOpacity
-                    style={styles.addAddressToggleBtn}
-                    onPress={() => setShowNewAddressForm(true)}
-                    activeOpacity={0.85}
-                  >
-                    <CikkaIcon name="Plus" size={16} color="#ffffff" />
-                    <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
-                  </TouchableOpacity>
-                ) : (
+                {/* Add Address Form */}
+                {showNewAddressForm && (
                   <View style={styles.sheetForm}>
                     <View style={styles.addrFormTopRow}>
                       <Text style={styles.newAddrHeading}>New Address Details</Text>
@@ -3519,6 +3513,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 )}
               </View>
             </ScrollView>
+
+            {!showNewAddressForm && (
+              <Pressable
+                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
+                onPress={() => setShowNewAddressForm(true)}
+              >
+                <CikkaIcon name="Plus" size={16} color="#ffffff" />
+                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
+              </Pressable>
+            )}
           </Animated.View>
         </View>
       </Modal>
@@ -3569,7 +3573,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               }}
               contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
               showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               bounces={false}
               overScrollMode="never"
             >
@@ -3579,7 +3583,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.bankChipsScroll}
-                  keyboardShouldPersistTaps="handled"
+                  keyboardShouldPersistTaps="always"
                 >
                   {CIKKA_BANKS.map((bank) => {
                     const active = addCardBank.id === bank.id;
@@ -3727,6 +3731,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 </TouchableOpacity>
               </View>
             </ScrollView>
+
+            {!showNewAddressForm && (
+              <Pressable
+                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
+                onPress={() => setShowNewAddressForm(true)}
+              >
+                <CikkaIcon name="Plus" size={16} color="#ffffff" />
+                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
+              </Pressable>
+            )}
           </Animated.View>
         </View>
       </Modal>
@@ -3758,7 +3772,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <ScrollView
               style={{ maxHeight: maxModalContentHeight }}
               contentContainerStyle={{ paddingBottom: 24 }}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               showsVerticalScrollIndicator={false}
               bounces={false}
               overScrollMode="never"
@@ -3965,7 +3979,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <ScrollView
               style={{ maxHeight: maxModalContentHeight }}
               contentContainerStyle={{ paddingBottom: 24 }}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
               showsVerticalScrollIndicator={false}
               bounces={false}
               overScrollMode="never"
@@ -4084,6 +4098,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 </Text>
               </View>
             </ScrollView>
+
+            {!showNewAddressForm && (
+              <Pressable
+                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
+                onPress={() => setShowNewAddressForm(true)}
+              >
+                <CikkaIcon name="Plus" size={16} color="#ffffff" />
+                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
+              </Pressable>
+            )}
           </Animated.View>
         </View>
       </Modal>
