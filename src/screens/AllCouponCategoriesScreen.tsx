@@ -199,24 +199,17 @@ function brandMatchesCategory(brand: BrandItem, def: CategoryChipDef): boolean {
     if (slugs.has(target)) return true;
   }
 
-  // Fallback keyword matching across category/subCategory/tags for clean discovery even if metadata uses a variant
-  const haystack = `${brand.title} ${brand.category} ${brand.subCategory || ''} ${(brand.categories || []).join(' ')} ${(brand.tags || []).join(' ')}`.toLowerCase();
-  if (def.id === 'FOOD') return /\b(food|dining|restaurant|cafe|coffee|pizza|burger|biryani|beverage|swiggy|zomato|starbucks)\b/.test(haystack);
-  if (def.id === 'GROCERY') return /\b(grocery|supermarket|mart|zepto|blinkit|bigbasket|jiomart|fresh)\b/.test(haystack);
-  if (def.id === 'FASHION') return /\b(fashion|apparel|clothing|myntra|ajio|westside|lifestyle)\b/.test(haystack);
-  if (def.id === 'BEAUTY') return /\b(beauty|cosmetic|skincare|makeup|nykaa|body shop|plum|mamaearth)\b/.test(haystack);
-  if (def.id === 'TRAVEL') return /\b(travel|flight|cab|airline|makemytrip|yatra|uber|indigo|easemytrip)\b/.test(haystack);
-  if (def.id === 'HOTELS') return /\b(hotel|resort|stay|taj|itc|oberoi|cleartrip|makemytrip)\b/.test(haystack);
-  if (def.id === 'GAMING') return /\b(game|gaming|playstation|xbox|steam|esports|fancode|unipin)\b/.test(haystack);
-  if (def.id === 'WATCHES') return /\b(watch|watches|titan|fastrack|helios|citizen|casio)\b/.test(haystack);
-  if (def.id === 'ENTERTAINMENT') return /\b(entertainment|movie|music|ott|cinema|pvr|inox|sonyliv|hotstar|district)\b/.test(haystack);
-  if (def.id === 'ELECTRONICS') return /\b(electronic|appliance|mobile|laptop|croma|reliance digital|vijay sales)\b/.test(haystack);
-  if (def.id === 'JEWELLERY') return /\b(jewel|gold|diamond|tanishq|kalyan|caratlane|bluestone|mia|indriya)\b/.test(haystack);
-  if (def.id === 'PHARMACY') return /\b(health|pharmacy|medicine|apollo|netmeds|pharmeasy|1mg)\b/.test(haystack);
-  if (def.id === 'FITNESS') return /\b(fitness|gym|sport|cult|decathlon|healthkart|healthify)\b/.test(haystack);
-  if (def.id === 'FOOTWARE') return /\b(footwear|footware|shoe|sneaker|bata|birkenstock|puma|nike|adidas)\b/.test(haystack);
-  if (def.id === 'OTT') return /\b(ott|streaming|prime|hotstar|sonyliv|zee5|spotify|music)\b/.test(haystack);
-  if (def.id === 'HOT_DEALS') return (brand.discountPercentage || 0) >= 5;
+  // Only fall back to title matching for uncategorized brands (e.g. Zepto with empty category[])
+  if (slugs.size > 0) return false;
+
+  const titleLower = (brand.title || '').toLowerCase();
+  if (def.id === 'GROCERY') return /\b(zepto|blinkit|bigbasket|jiomart|instamart)\b/.test(titleLower);
+  if (def.id === 'FOOD') return /\b(swiggy|zomato|starbucks|domino|pizza|burger|eatsure)\b/.test(titleLower);
+  if (def.id === 'FASHION') return /\b(myntra|ajio|westside|lifestyle|pantaloons)\b/.test(titleLower);
+  if (def.id === 'BEAUTY') return /\b(nykaa|sephora|body shop|sugar|mamaearth)\b/.test(titleLower);
+  if (def.id === 'TRAVEL') return /\b(makemytrip|uber|yatra|cleartrip|indigo|ixigo)\b/.test(titleLower);
+  if (def.id === 'ENTERTAINMENT') return /\b(pvr|bookmyshow|district|sonyliv|hotstar)\b/.test(titleLower);
+  if (def.id === 'JEWELLERY') return /\b(tanishq|kalyan|caratlane|bluestone|mia|indriya|joyalukkas)\b/.test(titleLower);
   return false;
 }
 
@@ -702,7 +695,9 @@ export default function AllCouponCategoriesScreen() {
 
     const firstBatchSize = numColumns * 4; // 12 on 3-column phone
     const popularFirstBatch = prioritized.slice(0, firstBatchSize);
-    const remainingCatalog = prioritized.slice(firstBatchSize);
+    const remainingCatalog = prioritized
+      .slice(firstBatchSize)
+      .sort((a, b) => a.title.localeCompare(b.title));
 
     return {
       dealBrand,
@@ -723,8 +718,15 @@ export default function AllCouponCategoriesScreen() {
   const { filteredBrands, isRelatedFallback } = useMemo(() => {
     const categoryPool =
       selectedCategory === 'ALL'
-        ? brands
-        : brands.filter((b) => brandMatchesCategory(b, activeCategoryDef));
+        ? [...brands].sort((a, b) => a.title.localeCompare(b.title))
+        : brands
+            .filter((b) => brandMatchesCategory(b, activeCategoryDef))
+            .sort((a, b) => {
+              const aPrimary = activeCategoryDef.matchSlugs.includes(normalizeSlug(a.category)) ? 0 : 1;
+              const bPrimary = activeCategoryDef.matchSlugs.includes(normalizeSlug(b.category)) ? 0 : 1;
+              if (aPrimary !== bPrimary) return aPrimary - bPrimary;
+              return a.title.localeCompare(b.title);
+            });
 
     if (!debouncedQuery.trim()) {
       return { filteredBrands: categoryPool, isRelatedFallback: false };

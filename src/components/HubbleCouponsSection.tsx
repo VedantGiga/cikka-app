@@ -1668,10 +1668,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     fetchFullCatalog();
   }, []);
 
-  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id)
+  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id) or All Categories
   useEffect(() => {
     const rawTarget = String(initialBrandId || '').trim();
-    if (!rawTarget || handledDeepLinkBrandRef.current === rawTarget) return;
+    if (!rawTarget) {
+      handledDeepLinkBrandRef.current = null;
+      return;
+    }
+    if (handledDeepLinkBrandRef.current === rawTarget) return;
     const pool = [...allCatalogBrands, ...brands, ...INITIAL_FEATURED_BRANDS];
     const targetLower = rawTarget.toLowerCase();
     const matched = pool.find(
@@ -1682,7 +1686,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
     if (matched) {
       handledDeepLinkBrandRef.current = rawTarget;
-      handleSelectBrand(matched);
+      const timer = setTimeout(() => {
+        handleSelectBrand(matched);
+      }, 180);
+      return () => clearTimeout(timer);
     }
   }, [initialBrandId, allCatalogBrands, brands]);
 
