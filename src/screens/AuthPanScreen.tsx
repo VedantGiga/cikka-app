@@ -1,24 +1,23 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { apiRequest } from '@/api/client';
+import { CikkaIcon } from '@/components/CikkaComponents';
+import { useAuth } from '@/context/AuthContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  Platform,
-  ScrollView,
   ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
   useWindowDimensions,
+  View
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiRequest } from '@/api/client';
-import { CikkaIcon } from '@/components/CikkaComponents';
-import { useAuth } from '@/context/AuthContext';
 
 import { runTryAsync } from '@/utils/tryFlow';
 export interface AuthPanScreenProps {

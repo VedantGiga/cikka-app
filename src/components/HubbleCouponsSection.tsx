@@ -1630,7 +1630,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setLoading(immediateLocal.length === 0);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
-      const res = await apiRequest(`/hubble/brands?limit=1000${catParam}`);
+      const res = await apiRequest(`/hubble/brands?limit=1000${catParam}`, { timeoutMs: 25000 });
       if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const mapped = res.data.map(mapApiBrandToItem);
         setBrands(mapped);
@@ -1650,11 +1650,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   // Fetch full catalog in background on mount for instant zero-latency search
   const fetchFullCatalog = async () => {
     try {
-      const res = await apiRequest('/hubble/brands?limit=1000');
+      const res = await apiRequest('/hubble/brands?limit=1000', { timeoutMs: 25000 });
       if (res && res.data && Array.isArray(res.data)) {
         const mapped = res.data.map(mapApiBrandToItem);
         setAllCatalogBrands(mapped);
         setCachedHubbleBrands(mapped);
+        setBrands((prev) => (prev.length === 0 ? mapped : prev));
       }
     } catch (err: any) {
       console.warn('[HubbleCoupons] Failed to fetch full catalog:', sanitizeHubbleError(err));
@@ -3067,9 +3068,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 ]}
                 value={searchTerm}
                 placeholder="Search"
-                placeholderTextColor="rgba(255, 255, 255, 0.92)"
-                cursorColor="#FFFFFF"
-                selectionColor="rgba(255, 255, 255, 0.35)"
+                placeholderTextColor="#64748B"
+                cursorColor="#2B8AE8"
+                selectionColor="rgba(43, 138, 232, 0.25)"
                 onChangeText={(text) => {
                   setSearchTerm(text);
                 }}
@@ -3093,7 +3094,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   activeOpacity={0.7}
                   style={styles.whiteSearchClearBtn}
                 >
-                  <CikkaIcon name="X" size={12} color="#FFFFFF" />
+                  <CikkaIcon name="X" size={12} color="#475569" />
                 </TouchableOpacity>
               )}
             </View>
@@ -3160,7 +3161,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             >
               <TouchableOpacity
                 activeOpacity={0.88}
-                onPress={() => handleSelectCategoryShortcut('Travel')}
+                onPress={() => handleSelectCategoryShortcut('Fashion')}
                 style={StyleSheet.absoluteFillObject}
               >
                 <ExpoImage source={FLOAT_TRAVEL_BAG_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
@@ -4494,9 +4495,8 @@ const styles = StyleSheet.create({
     width: 224,
     height: 48,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.52)',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 0,
     overflow: 'hidden',
     position: 'relative',
     flexDirection: 'row',
@@ -4506,15 +4506,15 @@ const styles = StyleSheet.create({
     gap: 10,
     shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
-    elevation: 0,
+    elevation: 3,
   },
   whiteSearchIconCircle: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -4533,7 +4533,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     height: '100%',
-    color: '#FFFFFF',
+    color: '#0F172A',
     fontSize: 15,
     fontWeight: '700',
     paddingVertical: 0,
@@ -4550,7 +4550,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(255, 255, 255, 0.26)',
+    backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
