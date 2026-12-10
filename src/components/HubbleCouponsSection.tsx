@@ -44,7 +44,6 @@ import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { getFloatingNavMetrics } from './home/FloatingBottomNav';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
-import { playCouponScrollFeedback, preloadCouponFeedback } from '../utils/couponFeedback';
 import { setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
@@ -361,343 +360,7 @@ const getBrandTerms = (brand: BrandItem | null): string[] => {
   ];
 };
 
-export const INITIAL_FEATURED_BRANDS: BrandItem[] = [
-  {
-    id: '01GTXQKWM3ZQNFH0TGXK8GKNHQ',
-    title: 'MakeMyTrip',
-    category: 'TRAVEL',
-    subCategory: 'TRAVEL',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the MakeMyTrip app or website and select your flights or hotels.',
-      'Proceed to the payments page and select "Gift Cards & E-Vouchers".',
-      'Enter your 16-digit voucher number and 6-digit PIN to pay.',
-      'The voucher amount will be applied towards your total booking.',
-    ],
-    termsAndConditions: [
-      'Valid for domestic and international flight, hotel, and holiday bookings.',
-      'Up to 3 gift cards can be clubbed in a single transaction on MakeMyTrip.',
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Gift cards cannot be refunded or exchanged for cash.',
-    ],
-  },
-  {
-    id: '01HFBM1T0MZ8C3M7PDRWRA8TKE',
-    title: 'PlayStation',
-    category: 'GAMING',
-    subCategory: 'GAMING',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/playstation/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/playstation/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/playstation/square-logo/active.webp',
-    howToUseInstructions: [
-      'Log in to your PlayStation Network account on your console or browser.',
-      'Navigate to PlayStation Store and select "Redeem Code".',
-      'Enter the 12-digit voucher code provided and confirm.',
-      'The funds are instantly added to your wallet for games and subscriptions.',
-    ],
-    termsAndConditions: [
-      'Redeemable only on Indian PlayStation Network accounts.',
-      'Funds do not expire once added to your PlayStation wallet.',
-      'Applicable for PlayStation Plus, games, add-ons, and downloadable content.',
-      'Cannot be returned, refunded, or redeemed for cash.',
-    ],
-  },
-  {
-    id: '01HGATG9DMWSZJXHHPCTVHY4YZ',
-    title: 'Apple Gift',
-    category: 'GIFT CARD',
-    subCategory: 'GIFT CARD',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the App Store app on your iPhone, iPad, or Mac.',
-      'Tap your profile icon at the top and select "Redeem Gift Card or Code".',
-      'Enter the 16-character code manually and confirm.',
-      'Your Apple Account balance updates immediately for apps, games, iCloud, and music.',
-    ],
-    termsAndConditions: [
-      'Valid for purchases at apple.com and the App Store in India.',
-      'Redeemable into your Apple Account balance.',
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Cannot be redeemed for cash or refunded.',
-    ],
-  },
-  {
-    id: '01GMB2SS3ZBQXW2X3K1KW9B9XR',
-    title: 'Swiggy',
-    category: 'FOOD & DINING',
-    subCategory: 'FOOD & DINING',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the Swiggy app and click on "Profile"',
-      'Click on "Swiggy Money" and select "Add Gift Card"',
-      'Enter your 16 digit code and 6 digit PIN, then tap "Add Gift Card"',
-      'The amount of the gift card can now be used at checkout',
-    ],
-    termsAndConditions: [
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Applicable across Food Delivery, Instamart, and Dineout.',
-      'Multiple gift cards can be added to your Swiggy Money wallet.',
-      'Non-refundable and non-transferable.',
-    ],
-  },
-  {
-    id: '01GMAW9HTBB70C8WQQTHW6R8SR',
-    title: 'Myntra',
-    category: 'FASHION',
-    subCategory: 'FASHION',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/myntra/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/myntra/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/myntra/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the Myntra app and go to Profile > Payments & Currencies.',
-      'Tap on "Gift Cards" and select "Add Gift Card".',
-      'Enter your 16-digit card number and PIN to add to your balance.',
-      'Select Myntra Credit at checkout to pay with your voucher balance.',
-    ],
-    termsAndConditions: [
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Up to 15 gift cards can be clubbed in a single order.',
-      'Can be used multiple times as long as there is an available balance.',
-      'Gift cards cannot be cancelled or refunded.',
-    ],
-  },
-  {
-    id: '01GN6QQJFZ244GN6XWE3TY82EC',
-    title: 'Starbucks',
-    category: 'BEVERAGES',
-    subCategory: 'BEVERAGES',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/square-logo/active.webp',
-    howToUseInstructions: [
-      'In-Store: Present the 16-digit card number and PIN to the barista at billing.',
-      'App: Open Starbucks India app, go to Cards > Add Card, and enter details.',
-      'Your Starbucks card balance is ready to pay for handcrafted beverages and food.',
-    ],
-    termsAndConditions: [
-      'Valid at all participating Starbucks outlets across India and Starbucks India app.',
-      'Can be added to your Starbucks Rewards card balance.',
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Cannot be exchanged for cash.',
-    ],
-  },
-  {
-    id: '01HDRPKWFE2SMVM54TWD8S1927',
-    title: 'Amazon',
-    category: 'GIFT CARD',
-    subCategory: 'GIFT CARD',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the Amazon app and click on "Profile"',
-      'In the money section, click on "Claim gift card"',
-      'Enter the 16 digit card number and 6 digit pin and tap on claim',
-      'The amount of the gift card can now be used at checkout',
-    ],
-    termsAndConditions: [
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Eligible for physical products across Amazon.in.',
-      'Can be combined with credit/debit card or UPI for remaining balance.',
-      'Cannot be transferred or exchanged for cash.',
-    ],
-  },
-  {
-    id: '01GMAW822RPDJ5C50XK24QC2C4',
-    title: 'Zomato',
-    category: 'FOOD & DINING',
-    subCategory: 'FOOD & DINING',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/zomato/square-thumbnail/active.webp',
-    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/zomato/portrait-thumbnail/active.webp',
-    logoUrl: 'https://cdn.myhubble.money/voucher-products/zomato/square-logo/active.webp',
-    howToUseInstructions: [
-      'Open the Zomato app and click on "Profile"',
-      'In the money section, click on "Claim gift card"',
-      'Enter the 16 digit card number and 6 digit pin and tap on claim',
-      'The amount of the gift card can now be used at checkout',
-    ],
-    termsAndConditions: [
-      'No expiry date — Cikka Reward Store coupons never expire.',
-      'Multiple gift cards can be loaded into Zomato Money at once.',
-      'The gift card can be used multiple times until balance is exhausted.',
-      'Cannot be refunded or exchanged for cash.',
-    ],
-  },
-  {
-    id: '01GMAW7305MKR542CD4D218D0M',
-    title: 'Uber',
-    category: 'TRAVEL_AND_TRANSPORT',
-    categories: ['TRAVEL_AND_TRANSPORT'],
-    subCategory: 'TRAVEL',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/550-uber-6fylar.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/uber-tile.webp',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/550-uber-gwosba.webp',
-    howToUseInstructions: [
-      'Open the Uber app and go to Account > Wallet.',
-      'Tap "Add Payment Method" and select "Gift Card".',
-      'Enter your gift code to add credits to your Uber Cash balance.',
-    ],
-    termsAndConditions: [
-      'Valid for rides on Uber across India.',
-      'Credits never expire once added to Uber Cash.',
-      'Non-refundable and cannot be redeemed for cash.',
-    ],
-  },
-  {
-    id: '01GXT9EEPJ4W78J12WBPXXA5Z2',
-    title: 'EaseMyTrip',
-    category: 'TRAVEL_AND_TRANSPORT',
-    categories: ['TRAVEL_AND_TRANSPORT'],
-    subCategory: 'TRAVEL',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 500,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/154-easemytrip-qam398.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/icon-images/Icon_Easemytrip_0207.png',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/154-easemytrip-l50xaj.webp',
-    howToUseInstructions: [
-      'Visit EaseMyTrip website or mobile app.',
-      'Select your flight, hotel, or bus booking.',
-      'Enter voucher code on the payment page under Gift Cards.',
-    ],
-    termsAndConditions: [
-      'Valid on flight, hotel, and holiday bookings on EaseMyTrip.',
-      'Cannot be clubbed with other promotional coupons.',
-    ],
-  },
-  {
-    id: '01HDEMHWDPRXZHMKF9TD92QJRE',
-    title: 'Reliance Smart',
-    category: 'GROCERY',
-    categories: ['GROCERY'],
-    subCategory: 'GROCERY',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Offline',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/426-reliance-smart-pr2jcu.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/reliance-smart-tile.webp',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/426-reliance-smart-t6kbnw.webp',
-    howToUseInstructions: [
-      'Visit any Reliance Smart or Smart Bazaar store near you.',
-      'Show the gift voucher code and PIN to the cashier at billing.',
-    ],
-    termsAndConditions: [
-      'Valid at all Reliance Smart and Reliance Smart Bazaar stores across India.',
-      'Can be used for all grocery and household purchases.',
-    ],
-  },
-  {
-    id: '01J1W4D2KRHMJZKPAQWXCEMF4M',
-    title: 'Jio Mart',
-    category: 'GROCERY',
-    categories: ['GROCERY'],
-    subCategory: 'GROCERY',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/253-jio-mart-g5cs7a.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/icon-images/Icon_Jio%20mart.png',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/253-jio-mart-g5cs7a.webp',
-    howToUseInstructions: [
-      'Open JioMart app or visit jiomart.com.',
-      'Select groceries and proceed to checkout.',
-      'Apply voucher on the payment step.',
-    ],
-    termsAndConditions: [
-      'Valid on groceries and staples on JioMart.',
-      'Can be combined with wallet and UPI payments.',
-    ],
-  },
-  {
-    id: '01GN6QENQPA50CP3DJ5Y0J4KWB',
-    title: 'BigBasket',
-    category: 'GROCERY',
-    categories: ['GROCERY'],
-    subCategory: 'GROCERY',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 250,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/79-bigbasket-xu59zm.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/bigbasket-tile.webp',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/79-bigbasket-zvwuwo.webp',
-    howToUseInstructions: [
-      'Open the BigBasket app and navigate to My Account > My Wallet.',
-      'Enter gift card code and PIN to claim into BB wallet.',
-    ],
-    termsAndConditions: [
-      'Applicable on all products across BigBasket and BB Daily.',
-      'No expiry date — Cikka Reward Store coupons never expire.',
-    ],
-  },
-  {
-    id: '01GMMNJECTDZAG2YS61K58HVG8',
-    title: 'Flipkart',
-    category: 'ONE_STOP_SHOPS',
-    categories: ['ONE_STOP_SHOPS', 'ELECTRONICS'],
-    subCategory: 'RETAIL',
-    cardType: 'CARD_AND_PIN_NO_SECURED',
-    redemptionType: 'Online',
-    voucherExpiryInMonths: 12,
-    defaultDenomination: 500,
-    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/182-flipkart-xrvtvg.webp',
-    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/flipkart-tile.webp',
-    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/182-flipkart-6ye577.webp',
-    howToUseInstructions: [
-      'Open the Flipkart app and go to My Account > Gift Cards.',
-      'Add Gift Card to Wallet by entering 16-digit card number and PIN.',
-    ],
-    termsAndConditions: [
-      'Valid on physical products across Flipkart India.',
-      'Can be clubbed with UPI or card payments.',
-    ],
-  },
-];
+export const INITIAL_FEATURED_BRANDS: BrandItem[] = [];
 
 interface CircularGalleryItem {
   id?: string;
@@ -1036,17 +699,12 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
 
   const count = items.length;
 
-  useEffect(() => {
-    preloadCouponFeedback();
-  }, []);
-
   const syncSlot = useCallback(
     (nextSlot: number) => {
       if (nextSlot !== activeSlotRef.current) {
         activeSlotRef.current = nextSlot;
         setCenterSlot(nextSlot);
         if (count > 0) {
-          playCouponScrollFeedback();
           const wrappedIdx = cgWrap(nextSlot, count);
           React.startTransition(() => {
             onActiveChange?.(wrappedIdx);
@@ -1972,7 +1630,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setLoading(immediateLocal.length === 0);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
-      const res = await apiRequest(`/hubble/brands?limit=400${catParam}`);
+      const res = await apiRequest(`/hubble/brands?limit=1000${catParam}`, { timeoutMs: 25000 });
       if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const mapped = res.data.map(mapApiBrandToItem);
         setBrands(mapped);
@@ -1992,11 +1650,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   // Fetch full catalog in background on mount for instant zero-latency search
   const fetchFullCatalog = async () => {
     try {
-      const res = await apiRequest('/hubble/brands?limit=400');
+      const res = await apiRequest('/hubble/brands?limit=1000', { timeoutMs: 25000 });
       if (res && res.data && Array.isArray(res.data)) {
         const mapped = res.data.map(mapApiBrandToItem);
         setAllCatalogBrands(mapped);
         setCachedHubbleBrands(mapped);
+        setBrands((prev) => (prev.length === 0 ? mapped : prev));
       }
     } catch (err: any) {
       console.warn('[HubbleCoupons] Failed to fetch full catalog:', sanitizeHubbleError(err));
@@ -2009,10 +1668,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     fetchFullCatalog();
   }, []);
 
-  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id)
+  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id) or All Categories
   useEffect(() => {
     const rawTarget = String(initialBrandId || '').trim();
-    if (!rawTarget || handledDeepLinkBrandRef.current === rawTarget) return;
+    if (!rawTarget) {
+      handledDeepLinkBrandRef.current = null;
+      return;
+    }
+    if (handledDeepLinkBrandRef.current === rawTarget) return;
     const pool = [...allCatalogBrands, ...brands, ...INITIAL_FEATURED_BRANDS];
     const targetLower = rawTarget.toLowerCase();
     const matched = pool.find(
@@ -2023,7 +1686,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
     if (matched) {
       handledDeepLinkBrandRef.current = rawTarget;
-      handleSelectBrand(matched);
+      const timer = setTimeout(() => {
+        handleSelectBrand(matched);
+      }, 180);
+      return () => clearTimeout(timer);
     }
   }, [initialBrandId, allCatalogBrands, brands]);
 
@@ -3409,9 +3075,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 ]}
                 value={searchTerm}
                 placeholder="Search"
-                placeholderTextColor="rgba(255, 255, 255, 0.92)"
-                cursorColor="#FFFFFF"
-                selectionColor="rgba(255, 255, 255, 0.35)"
+                placeholderTextColor="#64748B"
+                cursorColor="#2B8AE8"
+                selectionColor="rgba(43, 138, 232, 0.25)"
                 onChangeText={(text) => {
                   setSearchTerm(text);
                 }}
@@ -3435,7 +3101,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   activeOpacity={0.7}
                   style={styles.whiteSearchClearBtn}
                 >
-                  <CikkaIcon name="X" size={12} color="#FFFFFF" />
+                  <CikkaIcon name="X" size={12} color="#475569" />
                 </TouchableOpacity>
               )}
             </View>
@@ -3502,7 +3168,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             >
               <TouchableOpacity
                 activeOpacity={0.88}
-                onPress={() => handleSelectCategoryShortcut('Travel')}
+                onPress={() => handleSelectCategoryShortcut('Fashion')}
                 style={StyleSheet.absoluteFillObject}
               >
                 <ExpoImage source={FLOAT_TRAVEL_BAG_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
@@ -3553,7 +3219,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 11.5 }]}>
                 {availableCiPoints > 0
                   ? `≈ ₹${approxRupeesFormatted} instant value`
-                  : '140+ partner vouchers'}
+                  : (allCatalogBrands.length > 0 ? allCatalogBrands.length : brands.length) > 0
+                    ? `${allCatalogBrands.length > 0 ? allCatalogBrands.length : brands.length} partner vouchers`
+                    : 'Partner vouchers'}
               </Text>
             </View>
           </View>
@@ -3590,7 +3258,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
                   ]}
                 >
-                  469 Brands  •  All Categories
+                  521 Brands  •  All Categories
                 </Text>
                 <CikkaIcon name="ChevronRight" size={isTablet ? 16 : 14} color="#FFFFFF" />
               </TouchableOpacity>
@@ -4834,9 +4502,8 @@ const styles = StyleSheet.create({
     width: 224,
     height: 48,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.52)',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 0,
     overflow: 'hidden',
     position: 'relative',
     flexDirection: 'row',
@@ -4846,15 +4513,15 @@ const styles = StyleSheet.create({
     gap: 10,
     shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
-    elevation: 0,
+    elevation: 3,
   },
   whiteSearchIconCircle: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -4873,7 +4540,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     height: '100%',
-    color: '#FFFFFF',
+    color: '#0F172A',
     fontSize: 15,
     fontWeight: '700',
     paddingVertical: 0,
@@ -4890,7 +4557,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(255, 255, 255, 0.26)',
+    backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },

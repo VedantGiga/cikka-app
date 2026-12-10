@@ -22,6 +22,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   ActivityIndicator,
   Animated,
@@ -1169,7 +1170,7 @@ export default function PayScreen({
             />
           </TouchableWithoutFeedback>
 
-          <View style={[styles.warningCardSheet, isTablet && { maxWidth: 460, borderRadius: 34, padding: 32 }]}>
+          <BottomSlideSheet visible={Boolean(cardToRemove)} style={[styles.warningCardSheet, isTablet && { maxWidth: 460, borderRadius: 34, padding: 32 }]}>
             <View style={[styles.warningIconCircle, isTablet && { width: 76, height: 76, borderRadius: 38, marginBottom: 20 }]}>
               <Svg width={isTablet ? 36 : 28} height={isTablet ? 36 : 28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
@@ -1206,7 +1207,7 @@ export default function PayScreen({
                 <Text style={[styles.warningCancelBtnText, isTablet && { fontSize: 17 }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </BottomSlideSheet>
         </View>
       </Modal>
       {/* ── 3. CARD ATELIER STUDIO (premium card customization) ── */}
@@ -1244,7 +1245,7 @@ export default function PayScreen({
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={[styles.receiptCard, isTablet && { maxWidth: 560, borderRadius: 38, padding: 30 }]}>
+            <BottomSlideSheet style={[styles.receiptCard, isTablet && { maxWidth: 560, borderRadius: 38, padding: 30 }]}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
                 <Image
@@ -1362,7 +1363,7 @@ export default function PayScreen({
               >
                 <Text style={styles.havingIssueText}>Having an issue?</Text>
               </TouchableOpacity>
-            </View>
+            </BottomSlideSheet>
           )}
         </View>
       </Modal>

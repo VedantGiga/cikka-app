@@ -1,6 +1,7 @@
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   StyleSheet,
   Text,
@@ -925,7 +926,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={styles.receiptCard}>
+            <BottomSlideSheet style={styles.receiptCard}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
                 <Image
@@ -1048,7 +1049,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               >
                 <Text style={styles.havingIssueText}>Having an issue?</Text>
               </TouchableOpacity>
-            </View>
+            </BottomSlideSheet>
           )}
         </View>
       </Modal>

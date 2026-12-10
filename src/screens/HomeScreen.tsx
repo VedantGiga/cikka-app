@@ -1154,30 +1154,28 @@ export default function HomeScreen({
           },
         ]}
       >
-        {/* Obsidian bottom-left to vivid purple-orchid top-right atmospheric background matching reference across all screens */}
+        {/* Deep obsidian base (#080B0D) with centered top cyan-teal spotlight glow */}
         <View
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: '#08070B',
+              backgroundColor: '#080B0D',
             },
           ]}
           pointerEvents="none"
         >
-          {/* Base obsidian depth gradient with rich upper purple wash */}
           <LinearGradient
-            colors={['#250B47', '#140826', '#08070B']}
-            locations={[0, 0.48, 1.0]}
+            colors={['#0B1E26', '#081014', '#080B0D']}
+            locations={[0, 0.42, 1.0]}
             style={StyleSheet.absoluteFill}
           />
-          {/* Broad, rich top-right & right-side atmospheric purple shade extending behind Pay Now & Statements */}
           {Platform.OS === 'web' ? (
             <View
               style={[
                 StyleSheet.absoluteFill,
                 {
                   backgroundImage:
-                    'radial-gradient(ellipse 68% 46% at 96% 42%, rgba(126, 34, 206, 0.36) 0%, rgba(88, 28, 135, 0.16) 52%, rgba(8, 7, 11, 0) 88%), radial-gradient(ellipse 130% 82% at 90% 20%, rgba(147, 51, 234, 0.78) 0%, rgba(126, 34, 206, 0.54) 30%, rgba(88, 28, 135, 0.28) 58%, rgba(59, 7, 100, 0.10) 84%, rgba(8, 7, 11, 0) 100%)',
+                    'radial-gradient(ellipse 48% 54% at 50% 0%, #347488 0%, #2C677C 11%, #205366 23%, #113747 42%, #0A212A 64%, #071116 84%, rgba(8, 11, 13, 0) 100%)',
                   backgroundRepeat: 'no-repeat',
                   backgroundSize: '100% 100%',
                 } as any,
@@ -1187,38 +1185,25 @@ export default function HomeScreen({
             <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
               <Defs>
                 <RadialGradient
-                  id="homePlumUpperGlow"
-                  cx="90%"
-                  cy="20%"
-                  rx="130%"
-                  ry="82%"
-                  r="110%"
-                  fx="90%"
-                  fy="20%"
+                  id="homeTealTopSpotlight"
+                  cx="50%"
+                  cy="0%"
+                  rx="48%"
+                  ry="54%"
+                  r="54%"
+                  fx="50%"
+                  fy="0%"
                 >
-                  <Stop offset="0%" stopColor="#9333EA" stopOpacity={0.78} />
-                  <Stop offset="30%" stopColor="#7E22CE" stopOpacity={0.54} />
-                  <Stop offset="58%" stopColor="#581C87" stopOpacity={0.28} />
-                  <Stop offset="84%" stopColor="#3B0764" stopOpacity={0.10} />
-                  <Stop offset="100%" stopColor="#08070B" stopOpacity={0} />
-                </RadialGradient>
-                <RadialGradient
-                  id="homeVioletRightGlow"
-                  cx="96%"
-                  cy="42%"
-                  rx="68%"
-                  ry="46%"
-                  r="60%"
-                  fx="96%"
-                  fy="42%"
-                >
-                  <Stop offset="0%" stopColor="#7E22CE" stopOpacity={0.36} />
-                  <Stop offset="52%" stopColor="#581C87" stopOpacity={0.16} />
-                  <Stop offset="88%" stopColor="#08070B" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#347488" stopOpacity={1} />
+                  <Stop offset="12%" stopColor="#2C677C" stopOpacity={0.95} />
+                  <Stop offset="24%" stopColor="#205366" stopOpacity={0.86} />
+                  <Stop offset="42%" stopColor="#113747" stopOpacity={0.68} />
+                  <Stop offset="64%" stopColor="#0A212A" stopOpacity={0.42} />
+                  <Stop offset="84%" stopColor="#071116" stopOpacity={0.18} />
+                  <Stop offset="100%" stopColor="#080B0D" stopOpacity={0} />
                 </RadialGradient>
               </Defs>
-              <Rect width="100%" height="100%" fill="url(#homePlumUpperGlow)" />
-              <Rect width="100%" height="100%" fill="url(#homeVioletRightGlow)" />
+              <Rect width="100%" height="100%" fill="url(#homeTealTopSpotlight)" />
             </Svg>
           )}
         </View>
@@ -2454,12 +2439,12 @@ export default function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#08070B',
+    backgroundColor: '#080B0D',
   },
-  /* ── TOP SECTION: LUXURY OBSIDIAN-ORCHID PORTION (38% VIEWPORT) ── */
+  /* ── TOP SECTION: DEEP OBSIDIAN WITH TOP CYAN-TEAL SPOTLIGHT ── */
   blackSection: {
     width: '100%',
-    backgroundColor: '#08070B',
+    backgroundColor: '#080B0D',
     paddingHorizontal: 20,
     paddingBottom: 20,
     position: 'relative',

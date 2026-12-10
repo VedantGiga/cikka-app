@@ -18,6 +18,7 @@ import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-s
 import { apiRequest, isApiError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -502,14 +503,14 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
       <Modal
         visible={Boolean(selectedOrderForTracking)}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setSelectedOrderForTracking(null)}
       >
         <CikkaBlurBackdrop
           inModal
           onPress={() => setSelectedOrderForTracking(null)}
         />
-        <View style={styles.modalSheetContainer}>
+        <BottomSlideSheet visible={Boolean(selectedOrderForTracking)} style={styles.modalSheetContainer}>
           <View style={styles.modalDragHandle} />
 
           <View style={styles.modalHeader}>
@@ -628,7 +629,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
             )}
             <View style={{ height: 40 }} />
           </ScrollView>
-        </View>
+        </BottomSlideSheet>
       </Modal>
     </View>
   );

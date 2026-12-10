@@ -19,6 +19,7 @@ import {
   X
 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   Image,
   Modal,
@@ -680,7 +681,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
               activeOpacity={1}
               onPress={() => setShowTopicPicker(false)}
             >
-              <View style={styles.modalContent}>
+              <BottomSlideSheet visible={showTopicPicker} style={styles.modalContent}>
                 <View style={styles.modalHeader}>
                   <Text style={styles.modalTitle}>Select Issue Topic</Text>
                   <TouchableOpacity
@@ -719,7 +720,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
                     );
                   })}
                 </View>
-              </View>
+              </BottomSlideSheet>
             </TouchableOpacity>
           </Modal>
         )}
@@ -733,7 +734,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           onRequestClose={() => setTicketSuccessModal(false)}
         >
           <View style={styles.customDialogOverlay}>
-            <View style={styles.customDialogCard}>
+            <BottomSlideSheet visible={ticketSuccessModal} style={styles.customDialogCard}>
               {/* Minimal Emerald Check Badge */}
               <View style={styles.dialogSuccessBadge}>
                 <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
@@ -771,7 +772,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
                   <Text style={styles.dialogPrimaryBtnText}>View Ticket</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </BottomSlideSheet>
           </View>
         </Modal>
 
@@ -784,7 +785,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           onRequestClose={() => setCustomAlertModal((prev) => ({ ...prev, visible: false }))}
         >
           <View style={styles.customDialogOverlay}>
-            <View style={styles.customDialogCard}>
+            <BottomSlideSheet visible={customAlertModal.visible} style={styles.customDialogCard}>
               <View style={styles.dialogInfoBadge}>
                 <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                   <Circle cx="12" cy="12" r="10" />
@@ -803,7 +804,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
               >
                 <Text style={styles.dialogOkBtnText}>OK</Text>
               </TouchableOpacity>
-            </View>
+            </BottomSlideSheet>
           </View>
         </Modal>
       </View>

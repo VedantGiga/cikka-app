@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Line } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { useCards, AppCardItem } from '@/context/CardContext';
 
 export interface SavedCardsScreenProps {
@@ -88,7 +89,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
             />
           </TouchableWithoutFeedback>
 
-          <View style={styles.warningCardSheet}>
+          <BottomSlideSheet visible={Boolean(cardToRemove)} style={styles.warningCardSheet}>
             <View style={styles.warningIconCircle}>
               <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
@@ -124,7 +125,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                 <Text style={styles.warningCancelBtnText}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </BottomSlideSheet>
         </View>
       </Modal>
     </View>

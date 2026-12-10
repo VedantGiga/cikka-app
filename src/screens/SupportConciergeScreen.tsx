@@ -1,5 +1,6 @@
 import '@/utils/applyGlobalFont';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   Image,
   KeyboardAvoidingView,
@@ -718,7 +719,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
           onRequestClose={() => setSubmittedModalTicket(null)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={styles.confirmCard}>
+            <BottomSlideSheet visible={Boolean(submittedModalTicket)} style={styles.confirmCard}>
               <View style={styles.confirmCheckCircle}>
                 <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#16A34A" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="20 6 9 17 4 12" />
@@ -755,7 +756,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
                   <Text style={styles.primaryHalfBtnText}>View Ticket</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </BottomSlideSheet>
           </View>
         </Modal>
       </KeyboardAvoidingView>
