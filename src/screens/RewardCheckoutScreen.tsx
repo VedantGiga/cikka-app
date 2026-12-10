@@ -1483,7 +1483,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       <ScrollView
         ref={checkoutScrollRef}
         style={styles.checkoutScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onScroll={(e) => {
           currentScrollYRef.current = e.nativeEvent.contentOffset.y;
         }}

@@ -235,7 +235,7 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
     : '';
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onCancel}>
+    <Modal visible={visible} animationType="none" transparent={false} onRequestClose={onCancel}>
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Save Card for Cikka Mall</Text>

@@ -331,7 +331,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="none"
       transparent={true}
       statusBarTranslucent
       onRequestClose={verifying ? () => {} : onClose}

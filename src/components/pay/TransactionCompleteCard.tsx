@@ -796,7 +796,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
         <Modal
           visible={isHelpDrawerOpen}
           transparent
-          animationType="slide"
+          animationType="none"
           onRequestClose={() => setIsHelpDrawerOpen(false)}
         >
           <Pressable

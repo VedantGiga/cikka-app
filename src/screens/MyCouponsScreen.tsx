@@ -387,7 +387,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
               source={{ uri: group.brandLogo }}
               style={styles.brandLogoImg}
               contentFit="contain"
-              transition={120}
+              transition={0}
               onError={() =>
                 setFailedLogos((prev) => ({ ...prev, [group.brandTitle]: true }))
               }

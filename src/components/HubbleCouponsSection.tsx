@@ -3730,7 +3730,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       {/* ========================================================================= */}
       <Modal
         visible={!!selectedBrand && !generatedVoucher}
-        animationType="slide"
+        animationType="none"
         transparent={false}
       >
         {selectedBrand && (() => {
@@ -4303,7 +4303,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       {/* ========================================================================= */}
       <Modal
         visible={!!generatedVoucher}
-        animationType="slide"
+        animationType="none"
         transparent={false}
       >
         {generatedVoucher && (() => {
@@ -4644,7 +4644,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       {/* ========================================================================= */}
       <Modal
         visible={showHelpSupport}
-        animationType="slide"
+        animationType="none"
         onRequestClose={() => setShowHelpSupport(false)}
       >
         <HelpSupportScreen

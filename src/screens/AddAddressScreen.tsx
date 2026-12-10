@@ -587,7 +587,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="none"
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onTouchStart={(e) => {
           touchStartPosRef.current = {
             x: e.nativeEvent.pageX,

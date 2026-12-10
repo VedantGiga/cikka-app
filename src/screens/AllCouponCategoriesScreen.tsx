@@ -375,8 +375,8 @@ export default function AllCouponCategoriesScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={7}
+        maxToRenderPerBatch={8}
+        windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         ListHeaderComponent={
           isSearching && isRelatedFallback && filteredBrands.length > 0 ? (

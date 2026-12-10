@@ -697,8 +697,6 @@ export default function PayScreen({
               isFlipped={isCardFlipped}
               defaultRegisteredNumber={user?.phone || ''}
               onToggleExpand={handleToggleExpand}
-              onDragStart={() => setIsDeckDragging(true)}
-              onDragEnd={() => setIsDeckDragging(false)}
               artMap={cardArtMap}
               activeCardRef={activeDeckCardRef}
               hideActiveCard={isCardLifted}
