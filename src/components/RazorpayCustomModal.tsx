@@ -60,7 +60,7 @@ const HIDE_RAZORPAY_BRANDING_JS = `(function(){
       var st = document.createElement('style');
       st.id = '__cikka_hide_rzp_brand';
       st.textContent = [
-        'html, body { overflow: hidden !important; overscroll-behavior: none !important; touch-action: none !important; }',
+        'html, body { overflow: hidden !important; overscroll-behavior: none !important; touch-action: none !important; position: fixed !important; width: 100% !important; height: 100% !important; max-height: 100% !important; }',
         'img[alt*="razorpay" i], svg[aria-label*="razorpay" i] { display: none !important; }',
         'button, input[type="submit"], [type="submit"], [role="button"] { border-radius: 14px !important; }',
         'button[type="submit"], input[type="submit"], [class*="submit" i], [class*="btn-primary" i] { background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important; background-color: #7C3AED !important; border-color: #7C3AED !important; color: #FFFFFF !important; border-radius: 14px !important; }'
@@ -175,7 +175,10 @@ export interface CardFormOptions {
   defaultName?: string;
   onRequestOrder: () => Promise<RazorpayOrderInfo>;
   verifyExtra?: Record<string, any>;
-  onCardSaved?: (card: { number: string; expiry_month: string; expiry_year: string; name: string }, rawResponse?: any) => void;
+  onCardSaved?: (
+    card: { number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
+    rawResponse?: any
+  ) => void;
 }
 
 export interface RazorpayCustomBridgeHandle {
@@ -185,6 +188,7 @@ export interface RazorpayCustomBridgeHandle {
 
 export interface RazorpayCustomBridgeProps {
   keyId: string;
+  customerId?: string | null;
   verifyEndpoint?: string;
   onMethodsReady?: (methods: RazorpayMethodsResponse) => void;
   onSuccess: (result: RazorpayCheckoutResult) => void;
@@ -202,7 +206,7 @@ export interface RazorpayCustomBridgeProps {
 export const RazorpayCustomBridge = React.forwardRef<
   RazorpayCustomBridgeHandle,
   RazorpayCustomBridgeProps
->(({ keyId, verifyEndpoint = '/payment/verify-payment', onMethodsReady, onSuccess, onFailure, onCancel }, ref) => {
+>(({ keyId, customerId, verifyEndpoint = '/payment/verify-payment', onMethodsReady, onSuccess, onFailure, onCancel }, ref) => {
   const NativeWebViewComponent = getNativeWebView();
   const webViewRef = useRef<any>(null);
   const bridgeReadyRef = useRef(false);
@@ -228,7 +232,7 @@ export const RazorpayCustomBridge = React.forwardRef<
   const [cardFormError, setCardFormError] = useState('');
   const [cardSubmitting, setCardSubmitting] = useState(false);
   const cardFormOptsRef = useRef<CardFormOptions | null>(null);
-  const pendingSavedCardRef = useRef<{ number: string; expiry_month: string; expiry_year: string; name: string } | null>(null);
+  const pendingSavedCardRef = useRef<{ number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string } | null>(null);
   const insets = useSafeAreaInsets();
   const [kbHeight, setKbHeight] = useState(0);
   const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
@@ -265,8 +269,8 @@ export const RazorpayCustomBridge = React.forwardRef<
   }, [challengeVisible, cardFormMode, slideAnim]);
 
   const bridgeHtml = useMemo(
-    () => (keyId ? buildRazorpayCustomBridgeHtml(keyId) : ''),
-    [keyId]
+    () => (keyId ? buildRazorpayCustomBridgeHtml(keyId, undefined, customerId) : ''),
+    [keyId, customerId]
   );
 
   // Web platform: load https://checkout.razorpay.com/v1/razorpay.js directly
@@ -278,7 +282,10 @@ export const RazorpayCustomBridge = React.forwardRef<
     const initWebRzp = () => {
       if (!active || typeof w.Razorpay === 'undefined') return;
       try {
-        const rzp = new w.Razorpay({ key: keyId });
+        const rzp = new w.Razorpay({
+          key: keyId,
+          ...(customerId && /^cust_/.test(customerId) ? { customer_id: customerId } : {}),
+        });
         webRzpRef.current = rzp;
         rzp.once('ready', (resp: any) => {
           if (active && resp?.methods) {
@@ -374,9 +381,11 @@ export const RazorpayCustomBridge = React.forwardRef<
       order_id: createData.order_id,
       amount: createData.amount,
       method: createData.method,
+      customer_id: createData.customer_id || null,
       hasCard: Boolean(createData.card),
       hasToken: Boolean(createData.token),
       save: createData.save,
+      consent_to_save_card: createData.consent_to_save_card,
       callback_url: createData.callback_url,
     });
 
@@ -432,9 +441,11 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardFormError('Please enter an unexpired MM/YY date.');
       return;
     }
+    const isAmex = /^3[47]/.test(digits);
     const cvvDigits = cardCvv.replace(/\D/g, '');
-    if (cvvDigits.length < 3 || cvvDigits.length > 4) {
-      setCardFormError('Please enter a valid 3 or 4 digit CVV.');
+    const expectedCvvLen = isAmex ? 4 : 3;
+    if (cvvDigits.length !== expectedCvvLen) {
+      setCardFormError(`Please enter a valid ${expectedCvvLen}-digit CVV.`);
       return;
     }
     const holderName = (cardName || opts.defaultName || 'Cikka Member').trim();
@@ -448,7 +459,13 @@ export const RazorpayCustomBridge = React.forwardRef<
     try {
       const orderInfo = await opts.onRequestOrder();
       pendingSavedCardRef.current = saveCard
-        ? { number: digits, expiry_month: exp[1], expiry_year: exp[2], name: holderName.toUpperCase() }
+        ? {
+            number: digits,
+            expiry_month: exp[1],
+            expiry_year: exp[2],
+            name: holderName.toUpperCase(),
+            bankName: selectedBank?.name || 'Card',
+          }
         : null;
       dispatchCustomPayment(
         {
@@ -671,7 +688,9 @@ export const RazorpayCustomBridge = React.forwardRef<
                 })}
               </ScrollView>
 
-              <Text style={styles.fieldLabel}>16-DIGIT CARD NUMBER</Text>
+              <Text style={styles.fieldLabel}>
+                {/^3[47]/.test(cardNumber.replace(/\D/g, '')) ? '15-DIGIT CARD NUMBER' : '16-DIGIT CARD NUMBER'}
+              </Text>
               <View style={styles.cardNumberRow}>
                 <TextInput
                   style={styles.cardNumberInput}
@@ -681,10 +700,19 @@ export const RazorpayCustomBridge = React.forwardRef<
                   maxLength={19}
                   value={cardNumber}
                   onChangeText={(txt) => {
-                    const digits = txt.replace(/\D/g, '').slice(0, 16);
-                    setCardNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                    const raw = txt.replace(/\D/g, '');
+                    const isAmex = /^3[47]/.test(raw);
+                    const maxDigits = isAmex ? 15 : 16;
+                    const digits = raw.slice(0, maxDigits);
+                    const formatted = isAmex
+                      ? [digits.slice(0, 4), digits.slice(4, 10), digits.slice(10, 15)].filter(Boolean).join(' ')
+                      : digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                    setCardNumber(formatted);
+                    if (!isAmex && cardCvv.length > 3) {
+                      setCardCvv(cardCvv.slice(0, 3));
+                    }
                     if (cardFormError) setCardFormError('');
-                    if (digits.length === 16) {
+                    if (digits.length === maxDigits) {
                       cardExpiryRef.current?.focus();
                     }
                   }}
@@ -736,26 +764,32 @@ export const RazorpayCustomBridge = React.forwardRef<
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>CVV</Text>
-                  <TextInput
-                    ref={cardCvvRef}
-                    style={[styles.fieldInput, { marginTop: 6 }]}
-                    placeholder="•••"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={4}
-                    value={cardCvv}
-                    onChangeText={(txt) => {
-                      const digits = txt.replace(/\D/g, '').slice(0, 4);
-                      setCardCvv(digits);
-                      if (cardFormError) setCardFormError('');
-                      if (digits.length === 3) {
-                        cardNameRef.current?.focus();
-                      }
-                    }}
-                    returnKeyType="next"
-                    onSubmitEditing={() => cardNameRef.current?.focus()}
-                  />
+                  {(() => {
+                    const isAmexCard = /^3[47]/.test(cardNumber.replace(/\D/g, ''));
+                    const cvvMax = isAmexCard ? 4 : 3;
+                    return (
+                      <TextInput
+                        ref={cardCvvRef}
+                        style={[styles.fieldInput, { marginTop: 6 }]}
+                        placeholder={isAmexCard ? '••••' : '•••'}
+                        placeholderTextColor="#94a3b8"
+                        keyboardType="number-pad"
+                        secureTextEntry
+                        maxLength={cvvMax}
+                        value={cardCvv}
+                        onChangeText={(txt) => {
+                          const digits = txt.replace(/\D/g, '').slice(0, cvvMax);
+                          setCardCvv(digits);
+                          if (cardFormError) setCardFormError('');
+                          if (digits.length === cvvMax) {
+                            cardNameRef.current?.focus();
+                          }
+                        }}
+                        returnKeyType="next"
+                        onSubmitEditing={() => cardNameRef.current?.focus()}
+                      />
+                    );
+                  })()}
                 </View>
               </View>
 

@@ -74,6 +74,7 @@ export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload
       };
       if (input.order.customer_id && input.saveCard) {
         base.save = 1;
+        base.consent_to_save_card = 1;
       }
     }
   } else if (input.method === 'upi') {
@@ -98,9 +99,10 @@ export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload
  * (Step 1.3.1), instantiates `new Razorpay(...)` (Step 1.3.2), fetches activated
  * methods via `razorpay.once('ready')` (Step 1.2), and executes `createPayment(data)` (Step 1.3.3).
  */
-export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): string {
+export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string, customerId?: string | null): string {
   const safeKey = JSON.stringify(keyId || '');
   const safeImage = JSON.stringify(logoUrl || '');
+  const safeCustomerId = JSON.stringify(customerId && /^cust_/.test(customerId) ? customerId : '');
 
   return `<!DOCTYPE html>
 <html>
@@ -172,9 +174,10 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
       } catch (e) {}
     }
 
-    function initCustomRazorpay(useRedirect) {
+r    function initCustomRazorpay(useRedirect, custIdOverride) {
       try {
-        if (rzpInstance) return;
+        var nextCustId = custIdOverride || ${safeCustomerId};
+        if (rzpInstance && (!nextCustId || rzpInstance._cikkaCustId === nextCustId)) return;
         if (typeof Razorpay === 'undefined') {
           postMsg({ event: 'BRIDGE_ERROR', error: 'Razorpay JS SDK failed to load' });
           return;
@@ -182,8 +185,10 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
         var opts = { key: ${safeKey}, redirect: Boolean(useRedirect) };
         var img = ${safeImage};
         if (img) opts.image = img;
+        if (nextCustId) opts.customer_id = nextCustId;
 
         rzpInstance = new Razorpay(opts);
+        rzpInstance._cikkaCustId = nextCustId || '';
         rzpInstance.once('ready', function(response) {
           postMsg({ event: 'METHODS_READY', methods: response && response.methods ? response.methods : {} });
         });
@@ -212,9 +217,9 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
     window.__cikkaSubmitCustomPayment = function(data) {
       try {
         if (data && data.callback_url) {
-          initCustomRazorpay(true);
-        } else if (!rzpInstance) {
-          initCustomRazorpay(false);
+          initCustomRazorpay(true, data.customer_id || '');
+        } else if (!rzpInstance || (data && data.customer_id && rzpInstance._cikkaCustId !== data.customer_id)) {
+          initCustomRazorpay(false, data && data.customer_id ? data.customer_id : '');
         }
         if (!rzpInstance) {
           postMsg({ event: 'PAYMENT_ERROR', error: 'Payment gateway not ready. Please retry.' });

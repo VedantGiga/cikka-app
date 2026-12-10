@@ -1911,7 +1911,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         hasCached: Boolean(cached),
         hasValidRzpToken,
       });
-      if (card && (cached || hasValidRzpToken) && customBridgeRef.current) {
+      if (card && hasValidRzpToken) {
         setPaying(true);
         try {
           const orderRes = await apiRequest<{
@@ -1935,34 +1935,65 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
             currency: orderRes.currency || 'INR',
             customer_id: orderRes.customer_id || customerId,
-            token_id: cached ? undefined : card.razorpayTokenId,
+            token_id: card.razorpayTokenId,
+          };
+          setCheckoutTotal(effectiveTotal);
+          setCheckoutCardLabel(`${card.bankName || card.name}${card.last ? ` •••• ${card.last}` : ''}`);
+          setPaying(false);
+          // Open Razorpay Standard Checkout / QuickBuy confirmation popup for saved card
+          setCheckoutOrder(orderInfo);
+        } catch (err: any) {
+          setPaying(false);
+          resetSlider();
+          if (!handlePricingError(err)) {
+            setErrorMsg(describePaymentError(err));
+          }
+        }
+        return;
+      }
+      if (card && cached && customBridgeRef.current) {
+        setPaying(true);
+        try {
+          const orderRes = await apiRequest<{
+            success: boolean;
+            order_id: string;
+            key_id: string;
+            amount: number;
+            currency?: string;
+            customer_id?: string | null;
+            quote?: MallQuote;
+          }>('/payment/create-order', {
+            method: 'POST',
+            body: JSON.stringify(buildCheckoutBody(quote)),
+          });
+          if (orderRes?.quote) acceptQuote(orderRes.quote);
+          const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+          if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
+          const orderInfo: RazorpayOrderInfo = {
+            order_id: orderRes.order_id,
+            key_id: orderRes.key_id || rzpKeyId,
+            amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
+            currency: orderRes.currency || 'INR',
+            customer_id: orderRes.customer_id || customerId,
           };
           setCheckoutTotal(effectiveTotal);
           setCheckoutCardLabel(`${card.bankName || card.name}${card.last ? ` •••• ${card.last}` : ''}`);
           setPaying(false);
           customBridgeRef.current.submitPayment(
-            cached
-              ? {
-                order: orderInfo,
-                method: 'card',
-                saveCard: cached.saveCard,
-                card: {
-                  number: cached.number,
-                  name: cached.name,
-                  expiry_month: cached.expiry_month,
-                  expiry_year: cached.expiry_year,
-                  cvv: cached.cvv,
-                },
-                email: userEmail,
-                contact: activeAddress?.phone || welcomePhone || '',
-              }
-              : {
-                order: orderInfo,
-                method: 'card',
-                token: card.razorpayTokenId,
-                email: userEmail,
-                contact: activeAddress?.phone || welcomePhone || '',
+            {
+              order: orderInfo,
+              method: 'card',
+              saveCard: cached.saveCard,
+              card: {
+                number: cached.number,
+                name: cached.name,
+                expiry_month: cached.expiry_month,
+                expiry_year: cached.expiry_year,
+                cvv: cached.cvv,
               },
+              email: userEmail,
+              contact: activeAddress?.phone || welcomePhone || '',
+            },
             buildVerificationPayload(orderInfo.amount)
           );
         } catch (err: any) {
@@ -2007,25 +2038,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               customer_id: orderRes.customer_id || customerId,
             };
           },
-          onCardSaved: async (saved, rawResponse) => {
+          onCardSaved: async () => {
             try {
-              const backendSaved = rawResponse?.saved_card;
-              if (!backendSaved?.tokenId) {
-                await apiRequest('/cards/save', {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    bankName: card?.bankName || 'Card',
-                    cardNetwork: saved.number.startsWith('5') ? 'mastercard' : saved.number.startsWith('6') ? 'rupay' : 'visa',
-                    cardType: 'credit',
-                    last4: saved.number.slice(-4),
-                    cardholderName: saved.name,
-                    expiryMonth: saved.expiry_month,
-                    expiryYear: saved.expiry_year,
-                    ...(welcomePhone ? { phone: welcomePhone } : {}),
-                    isDefault: cardsList.length === 0,
-                  }),
-                });
-              }
               await fetchSavedCards();
             } catch { }
           },
@@ -2902,33 +2916,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         customer_id: orderRes.customer_id || customerId,
                       };
                     },
-                    onCardSaved: async (saved, rawResponse) => {
+                    onCardSaved: async () => {
                       try {
-                        const backendSaved = rawResponse?.saved_card;
-                        if (!backendSaved?.tokenId) {
-                          await apiRequest('/cards/save', {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              bankName: 'Card',
-                              cardNetwork: saved.number.startsWith('5') ? 'mastercard' : saved.number.startsWith('6') ? 'rupay' : 'visa',
-                              cardType: 'credit',
-                              last4: saved.number.slice(-4),
-                              cardholderName: saved.name,
-                              expiryMonth: saved.expiry_month,
-                              expiryYear: saved.expiry_year,
-                              ...(welcomePhone ? { phone: welcomePhone } : {}),
-                              isDefault: cardsList.length === 0,
-                            }),
-                          });
-                        }
-                        await addCardToWallet({
-                          name: `${backendSaved?.bankName || 'Card'} Credit Card`,
-                          bankName: backendSaved?.bankName || 'Card',
-                          last4: saved.number.slice(-4),
-                          expiry: `${saved.expiry_month}/${saved.expiry_year}`,
-                          cardholder: saved.name,
-                          network: saved.number.startsWith('5') ? 'mastercard' : saved.number.startsWith('6') ? 'rupay' : 'visa',
-                        }).catch(() => { });
                         await fetchSavedCards();
                       } catch { }
                     },
@@ -4103,6 +4092,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <RazorpayCustomBridge
         ref={customBridgeRef}
         keyId={rzpKeyId}
+        customerId={customerId}
         verifyEndpoint="/payment/verify-payment"
         onMethodsReady={(methods) => setRzpMethods(methods)}
         onSuccess={(result) => {
