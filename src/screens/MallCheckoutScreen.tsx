@@ -50,7 +50,6 @@ import {
   Modal,
   PanResponder,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -1332,15 +1331,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setShowNewAddressForm(false);
     }
     setAddressSheetVisible(true);
-    requestAnimationFrame(() => {
-      Animated.spring(addressSheetAnim, {
-        toValue: 0,
-        damping: 26,
-        mass: 0.8,
-        stiffness: 260,
-        useNativeDriver: true,
-      }).start();
-    });
+    Animated.spring(addressSheetAnim, {
+      toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
+      useNativeDriver: true,
+    }).start();
   };
 
   const closeAddressSheet = () => {
@@ -2884,220 +2881,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 })}
             </ScrollView>
 
-          {quote && quote.discounts.cashback > 0 ? (
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Cashback applied</Text>
-              <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.cashback)}</Text>
-            </View>
-          ) : null}
-          {quote && quote.discounts.coupon > 0 ? (
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Coupon</Text>
-              <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.coupon)}</Text>
-            </View>
-          ) : null}
-
-          {quote ? (
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>
-                Delivery {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
-              </Text>
-              <Text style={[styles.breakdownVal, { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' }]}>
-                {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
-              </Text>
-            </View>
-          ) : null}
-          {quote && (quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Platform fee (incl. 18% GST)</Text>
-              <Text style={styles.breakdownVal}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
-            </View>
-          ) : null}
-
-          {quote && quote.notes.length > 0 ? (
-            <View style={{ marginTop: 4, gap: 2 }}>
-              {quote.notes.map((note) => (
-                <Text key={note} style={styles.cardItemDue}>{note}</Text>
-              ))}
-            </View>
-          ) : null}
-        </View>
-      </ScrollView>
-
-      {/* ── FIXED BOTTOM ACTION BAR WITH SLIDE TO PAY (RESPONSIVE TO ANDROID NAV BAR) ── */}
-      <View
-        style={[
-          styles.bottomBar,
-          {
-            paddingBottom: Platform.OS === 'android'
-              ? Math.max(insets.bottom, 48) + 16
-              : Math.max(insets.bottom, 16) + 12,
-          },
-        ]}
-      >
-        {errorMsg ? (
-          <Text style={styles.errorText}>{errorMsg}</Text>
-        ) : null}
-        {infoMsg && !errorMsg ? (
-          <Text style={[styles.errorText, { color: '#A78BFA' }]}>{infoMsg}</Text>
-        ) : null}
-        {priceChangedTotal !== null ? (
-          <View style={styles.priceChangedBanner}>
-            <Text style={styles.priceChangedTitle}>Price updated</Text>
-            <Text style={styles.priceChangedText}>
-              The total is now {formatRupees(priceChangedTotal)}. Please review it and slide again to confirm.
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Total Summary Row & Card Pill */}
-        <View style={styles.sliderHeaderRow}>
-          <View>
-            <Text style={styles.sliderTotalLabel}>{quoteStale ? 'Total (updating…)' : 'Total'}</Text>
-            <Text style={[styles.sliderTotalAmount, quoteStale && { opacity: 0.45 }]}>
-              {quote ? formatRupees(finalTotal) : '—'}
-            </Text>
-          </View>
-          {safeCardIdx >= 0 ? (
-            <View style={styles.sliderCardPill}>
-              {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
-              <Text style={styles.sliderCardPillText} numberOfLines={1}>
-                {selectedCard.bankName
-                  ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
-                  : selectedCard.name}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* Sliding Track (Brex-Style "Slide to pay with card") */}
-        <View
-          style={[styles.sliderTrack, !hasSelectedPayment && styles.sliderTrackLocked]}
-          onLayout={(e) => {
-            const w = e.nativeEvent.layout.width;
-            if (w > 0) setSliderTrackWidth(w);
-          }}
-        >
-          {/* Centered Guide Text */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.sliderLabelWrap,
-              {
-                opacity: slideX.interpolate({
-                  inputRange: [0, Math.max(1, maxDrag * 0.55)],
-                  outputRange: [1, 0],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ]}
-          >
-            <Text style={styles.sliderLabelText}>
-              {!quoteReady
-                ? 'Updating price…'
-                : exchangeContext && quote && !quote.requires_payment
-                  ? 'Slide to confirm exchange'
-                  : priceChangedTotal !== null
-                    ? `Slide to pay ${formatRupees(finalTotal)}`
-                    : 'Slide to pay'}
-            </Text>
-          </Animated.View>
-
-          {/* Sliding Knob (Thumb) */}
-          <Animated.View
-            style={[
-              styles.sliderThumb,
-              !hasSelectedPayment && { elevation: 0, shadowOpacity: 0 },
-              {
-                transform: [{ translateX: slideX }],
-              },
-            ]}
-            {...panResponder.panHandlers}
-          >
-            {paying ? (
-              <ActivityIndicator size="small" color="#5d45fd" />
-            ) : (
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#5d45fd" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="5" y1="12" x2="19" y2="12" />
-                <Polyline points="12 5 19 12 12 19" />
-              </Svg>
-            )}
-          </Animated.View>
-        </View>
-      </View>
-
-      {/* ── DYNAMIC ADDRESS BOTTOM SHEET (Dropdown & Multiple Addresses) ── */}
-      <Modal
-        visible={addressSheetVisible}
-        transparent
-        animationType="none"
-        statusBarTranslucent={true}
-        navigationBarTranslucent={true}
-        onRequestClose={closeAddressSheet}
-      >
-        <CikkaBlurBackdrop onPress={closeAddressSheet} />
-        <View style={styles.sheetModalContainer} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.bottomSheet,
-              styles.addrGradientSheet,
-              {
-                paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
-                transform: [
-                  { translateY: addressSheetAnim },
-                  { translateY: keyboardShiftAnim },
-                ],
-              },
-            ]}
-          >
-            {/* Solid mist bottom skirt extending below so no blur/gap shows when lifted */}
-            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#F3F3F6' }]} pointerEvents="none" />
-            <LinearGradient
-              colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
-              locations={[0, 0.2, 0.42, 0.72]}
-              style={StyleSheet.absoluteFillObject}
-              pointerEvents="none"
-            />
-            <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
-            <View style={styles.sheetHeaderRow}>
-              <View style={styles.addrHeaderLeft}>
-                <CikkaIcon name="MapPin" size={20} color="#1E1B4B" />
-                <View>
-                  <Text style={styles.sheetTitle}>Delivery Addresses</Text>
-                  <Text style={styles.addrHeaderSubtitle}>
-                    {showNewAddressForm ? 'Enter recipient & shipping details' : 'Choose a saved shipping location'}
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={styles.addrDonePillBtn}
-                onPress={closeAddressSheet}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.addrDonePillText}>Done</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              style={{
-                maxHeight:
-                  addrSheetKbHeight > 0
-                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
-                    : maxModalContentHeight,
-              }}
-              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
-              keyboardShouldPersistTaps="always"
-              keyboardDismissMode="on-drag"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-              overScrollMode="never"
-            >
-              <View>
-                {/* List Saved Addresses */}
-                {addressesList.length > 0 && !showNewAddressForm && (
-                  <View style={{ gap: 10, marginBottom: 14 }}>
-                    {addressesList.map((addr, idx) => {
-                      const isSelected = idx === selectedAddressIdx;
+            {paymentMode === 'saved_card' && (
+              <>
+                {loadingCards ? (
+                  <ActivityIndicator size="small" color="#7c3aed" style={{ marginVertical: 12 }} />
+                ) : (
+                  <View style={styles.cardsListGap}>
+                    {cardsList.map((c, idx) => {
+                      const isSel = idx === safeCardIdx;
+                      const isTokenised = Boolean(c.razorpayTokenId && String(c.razorpayTokenId).startsWith('token_'));
                       return (
                         <TouchableOpacity
                           key={c.id || idx}
@@ -3134,23 +2926,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                 )}
 
-                {/* Add Address Form */}
-                {showNewAddressForm && (
-                  <View style={styles.sheetForm}>
-                    <View style={styles.addrFormTopRow}>
-                      <Text style={styles.newAddrHeading}>New Address Details</Text>
-                      {addressesList.length > 0 && (
-                        <TouchableOpacity
-                          style={styles.addrBackToListPill}
-                          onPress={() => setShowNewAddressForm(false)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          activeOpacity={0.75}
-                        >
-                          <CikkaIcon name="ChevronLeft" size={13} color="#7c3aed" />
-                          <Text style={styles.addrBackToListText}>Saved list</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
+                {cardsNotice ? <Text style={[styles.cardItemDue, { marginTop: 8 }]}>{cardsNotice}</Text> : null}
 
                 {/* Add New Card — opens Razorpay Custom Checkout card popup */}
                 <TouchableOpacity
@@ -3264,20 +3040,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   <Text style={styles.upiAppLabel}>No UPI apps found on this phone. Please install GPay, PhonePe, Paytm or BHIM, or choose another payment method.</Text>
                 )}
               </View>
-            </ScrollView>
-
-            {!showNewAddressForm && (
-              <Pressable
-                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
-                onPress={() => setShowNewAddressForm(true)}
-              >
-                <CikkaIcon name="Plus" size={16} color="#ffffff" />
-                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
-              </Pressable>
             )}
-          </Animated.View>
-        </View>
-      </Modal>
 
             {paymentMode === 'netbanking' && (
               <View style={styles.rzpChipGrid}>
@@ -3362,26 +3125,281 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               ) : null}
             </View>
 
-            <ScrollView
-              style={{
-                maxHeight:
-                  addrSheetKbHeight > 0
-                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
-                    : maxModalContentHeight,
-              }}
-              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="always"
-              bounces={false}
-              overScrollMode="never"
+            {pricingMessage ? (
+              <View style={{ gap: 8, marginBottom: 8 }}>
+                <Text style={[styles.errorText, { textAlign: 'left' }]}>{pricingMessage}</Text>
+                {blockedItems.length > 0 ? (
+                  <Text style={styles.cardItemDue}>Not available to buy: {blockedItems.join(', ')}</Text>
+                ) : (
+                  <TouchableOpacity onPress={refreshQuote} activeOpacity={0.8}>
+                    <Text style={styles.retryQuoteText}>Try again</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : null}
+
+            {exchangeContext ? (
+              <View style={{ gap: 6, marginBottom: 6 }}>
+                {eligibilityLoading ? (
+                  <Text style={styles.cardItemDue}>Checking exchange eligibility…</Text>
+                ) : eligibility && !eligibility.eligible ? (
+                  <View style={{ gap: 4 }}>
+                    <Text style={[styles.errorText, { textAlign: 'left' }]}>This order cannot be exchanged:</Text>
+                    {eligibility.reasons.map((r) => (
+                      <Text key={r.code} style={styles.cardItemDue}>• {r.message}</Text>
+                    ))}
+                  </View>
+                ) : eligibilityError ? (
+                  <Text style={[styles.errorText, { textAlign: 'left' }]}>{eligibilityError}</Text>
+                ) : eligibility ? (
+                  <>
+                    <View style={styles.breakdownRow}>
+                      <Text style={styles.breakdownLabel}>Replacement item price</Text>
+                      <Text style={styles.breakdownVal}>{formatRupees(eligibility.new_price)}</Text>
+                    </View>
+                    <View style={styles.breakdownRow}>
+                      <Text style={[styles.breakdownLabel, { color: '#4f46e5', fontWeight: '600' }]}>
+                        Original order credit{exchangeRef?.orderNumber ? ` (#${exchangeRef.orderNumber.slice(-6).toUpperCase()})` : ''}
+                      </Text>
+                      <Text style={[styles.breakdownVal, { color: '#4f46e5', fontWeight: '700' }]}>
+                        -{formatRupees(eligibility.credit)}
+                      </Text>
+                    </View>
+                    {eligibility.refund_due > 0 ? (
+                      <View style={styles.breakdownRow}>
+                        <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>Refund due to you</Text>
+                        <Text style={[styles.breakdownVal, { color: '#059669', fontWeight: '800' }]}>
+                          {formatRupees(eligibility.refund_due)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.breakdownRow}>
+                        <Text style={styles.breakdownLabel}>Price difference due</Text>
+                        <Text style={styles.breakdownVal}>{formatRupees(eligibility.amount_due)}</Text>
+                      </View>
+                    )}
+                  </>
+                ) : null}
+              </View>
+            ) : quote ? (
+              <>
+                {quote.lines.map((line) => (
+                  <View key={`${line.product_id}_${line.variant_id || ''}`} style={styles.breakdownRow}>
+                    <Text style={[styles.breakdownLabel, { flex: 1, paddingRight: 8 }]} numberOfLines={1}>
+                      {line.name}{line.variant ? ` (${line.variant})` : ''} × {line.qty}
+                    </Text>
+                    <Text style={styles.breakdownVal}>{formatRupees(line.line_total)}</Text>
+                  </View>
+                ))}
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>Subtotal</Text>
+                  <Text style={styles.breakdownVal}>{formatRupees(quote.subtotal)}</Text>
+                </View>
+                {(quote.mrp_savings || 0) > 0 ? (
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>You save vs MRP (already in price)</Text>
+                    <Text style={[styles.breakdownVal, { color: '#059669' }]}>{formatRupees(quote.mrp_savings)}</Text>
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+
+            {quote && quote.discounts.cashback > 0 ? (
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Cashback applied</Text>
+                <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.cashback)}</Text>
+              </View>
+            ) : null}
+            {quote && quote.discounts.coupon > 0 ? (
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Coupon</Text>
+                <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.coupon)}</Text>
+              </View>
+            ) : null}
+
+            {quote ? (
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>
+                  Delivery {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
+                </Text>
+                <Text style={[styles.breakdownVal, { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' }]}>
+                  {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
+                </Text>
+              </View>
+            ) : null}
+            {quote && (quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Platform fee (incl. 18% GST)</Text>
+                <Text style={styles.breakdownVal}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
+              </View>
+            ) : null}
+
+            {quote && quote.notes.length > 0 ? (
+              <View style={{ marginTop: 4, gap: 2 }}>
+                {quote.notes.map((note) => (
+                  <Text key={note} style={styles.cardItemDue}>{note}</Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+
+        {/* ── FIXED BOTTOM ACTION BAR WITH SLIDE TO PAY (RESPONSIVE TO ANDROID NAV BAR) ── */}
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingBottom: Platform.OS === 'android'
+                ? Math.max(insets.bottom, 48) + 16
+                : Math.max(insets.bottom, 16) + 12,
+            },
+          ]}
+        >
+          {errorMsg ? (
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          ) : null}
+          {infoMsg && !errorMsg ? (
+            <Text style={[styles.errorText, { color: '#A78BFA' }]}>{infoMsg}</Text>
+          ) : null}
+          {priceChangedTotal !== null ? (
+            <View style={styles.priceChangedBanner}>
+              <Text style={styles.priceChangedTitle}>Price updated</Text>
+              <Text style={styles.priceChangedText}>
+                The total is now {formatRupees(priceChangedTotal)}. Please review it and slide again to confirm.
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Total Summary Row & Card Pill */}
+          <View style={styles.sliderHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={[styles.sliderTotalLabel, { marginBottom: 0 }]}>
+                {quoteStale ? 'Total (updating…) : ' : 'Total : '}
+              </Text>
+              <Text style={[styles.sliderTotalAmount, quoteStale && { opacity: 0.45 }]}>
+                {quote ? formatRupees(finalTotal) : '—'}
+              </Text>
+            </View>
+            {paymentMode === 'upi' && selectedUpiApp ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[styles.sliderTotalLabel, { marginBottom: 0 }]}>Pay using</Text>
+                <UpiAppLogo app={selectedUpiApp} size={selectedUpiApp === 'paytm' ? 22 : 28} />
+              </View>
+            ) : paymentMode !== 'upi' && safeCardIdx >= 0 ? (
+              <View style={styles.sliderCardPill}>
+                {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
+                <Text style={styles.sliderCardPillText} numberOfLines={1}>
+                  {selectedCard.bankName
+                    ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
+                    : selectedCard.name}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Sliding Track (Brex-Style "Slide to pay with card") */}
+          <View
+            style={[styles.sliderTrack, !hasSelectedPayment && styles.sliderTrackLocked]}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0) setSliderTrackWidth(w);
+            }}
+          >
+            {/* Centered Guide Text */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.sliderLabelWrap,
+                {
+                  opacity: slideX.interpolate({
+                    inputRange: [0, Math.max(1, maxDrag * 0.55)],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
+                  }),
+                },
+              ]}
             >
-              <View style={styles.sheetForm}>
-                <Text style={styles.addCardFieldLabel}>SELECT BANK</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.bankChipsScroll}
-                  keyboardShouldPersistTaps="always"
+              <Text style={styles.sliderLabelText}>
+                {!quoteReady
+                  ? 'Updating price…'
+                  : exchangeContext && quote && !quote.requires_payment
+                    ? 'Slide to confirm exchange'
+                    : priceChangedTotal !== null
+                      ? `Slide to pay ${formatRupees(finalTotal)}`
+                      : 'Slide to pay'}
+              </Text>
+            </Animated.View>
+
+            {/* Sliding Knob (Thumb) */}
+            <Animated.View
+              style={[
+                styles.sliderThumb,
+                !hasSelectedPayment && { elevation: 0, shadowOpacity: 0 },
+                {
+                  transform: [{ translateX: slideX }],
+                },
+              ]}
+              {...panResponder.panHandlers}
+            >
+              {paying ? (
+                <ActivityIndicator size="small" color="#5d45fd" />
+              ) : (
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#5d45fd" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                  <Polyline points="12 5 19 12 12 19" />
+                </Svg>
+              )}
+            </Animated.View>
+          </View>
+        </View>
+
+        {/* ── DYNAMIC ADDRESS BOTTOM SHEET (Dropdown & Multiple Addresses) ── */}
+        <Modal
+          visible={addressSheetVisible}
+          transparent
+          animationType="none"
+          statusBarTranslucent={true}
+          navigationBarTranslucent={true}
+          onRequestClose={closeAddressSheet}
+        >
+          <CikkaBlurBackdrop onPress={closeAddressSheet} />
+          <View style={styles.sheetModalContainer} pointerEvents="box-none">
+            <Animated.View
+              style={[
+                styles.bottomSheet,
+                styles.addrGradientSheet,
+                {
+                  paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
+                  transform: [
+                    { translateY: addressSheetAnim },
+                    { translateY: keyboardShiftAnim },
+                  ],
+                },
+              ]}
+            >
+              {/* Solid mist bottom skirt extending below so no blur/gap shows when lifted */}
+              <View style={[styles.sheetBottomSkirt, { backgroundColor: '#F3F3F6' }]} pointerEvents="none" />
+              <LinearGradient
+                colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+                locations={[0, 0.2, 0.42, 0.72]}
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
+              <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
+              <View style={styles.sheetHeaderRow}>
+                <View style={styles.addrHeaderLeft}>
+                  <CikkaIcon name="MapPin" size={20} color="#1E1B4B" />
+                  <View>
+                    <Text style={styles.sheetTitle}>Delivery Addresses</Text>
+                    <Text style={styles.addrHeaderSubtitle}>
+                      {showNewAddressForm ? 'Enter recipient & shipping details' : 'Choose a saved shipping location'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.addrDonePillBtn}
+                  onPress={closeAddressSheet}
+                  activeOpacity={0.75}
                 >
                   <Text style={styles.addrDonePillText}>Done</Text>
                 </TouchableOpacity>
@@ -3955,198 +3973,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   <View style={[styles.cardVerifyFieldGroup, { flex: 1 }]}>
                     <Text style={styles.cardVerifyLabel}>CVV</Text>
                     <TextInput
-                      ref={cardCvvRef}
-                      style={[styles.sheetInput, { marginTop: 6 }]}
-                      placeholder="123"
-                      placeholderTextColor="#94a3b8"
-                      keyboardType="number-pad"
-                      secureTextEntry
-                      maxLength={4}
-                      value={addCardCvv}
-                      onChangeText={(val) => {
-                        const digits = val.replace(/\D/g, '').slice(0, 4);
-                        setAddCardCvv(digits);
-                        if (addCardError) setAddCardError('');
-                        if (digits.length === 3) {
-                          cardHolderRef.current?.focus();
-                        }
-                      }}
-                      returnKeyType="next"
-                      onSubmitEditing={() => cardHolderRef.current?.focus()}
-                    />
-                  </View>
-                </View>
-
-                <View>
-                  <Text style={styles.addCardFieldLabel}>CARDHOLDER NAME</Text>
-                  <TextInput
-                    ref={cardHolderRef}
-                    style={[styles.sheetInput, { marginTop: 6 }]}
-                    placeholder="Name on card"
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    spellCheck={false}
-                    value={addCardHolderName}
-                    onChangeText={(val) => {
-                      setAddCardHolderName(val.toUpperCase());
-                      if (addCardError) setAddCardError('');
-                    }}
-                    returnKeyType="done"
-                    onSubmitEditing={handleSaveNewCard}
-                  />
-                </View>
-
-                {addCardError ? (
-                  <Text style={[styles.errorText, { textAlign: 'left', marginBottom: 0 }]}>
-                    {addCardError}
-                  </Text>
-                ) : null}
-
-                <TouchableOpacity
-                  style={styles.rzpSaveRow}
-                  onPress={() => setCustomSaveCard((v) => !v)}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.rzpCheck, customSaveCard && styles.rzpCheckActive]}>
-                    {customSaveCard ? <Text style={styles.rzpCheckMark}>✓</Text> : null}
-                  </View>
-                  <Text style={styles.rzpSaveLabel}>Save card securely via Razorpay (RBI Tokenised)</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.sheetSaveBtn, addCardSaving && { opacity: 0.7 }]}
-                  onPress={handleSaveNewCard}
-                  disabled={addCardSaving}
-                  activeOpacity={0.88}
-                >
-                  {addCardSaving ? (
-                    <ActivityIndicator color="#ffffff" size="small" />
-                  ) : (
-                    <Text style={styles.sheetSaveBtnText}>{customSaveCard ? 'Save & Use Card' : 'Use Card'}</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-
-            {!showNewAddressForm && (
-              <Pressable
-                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
-                onPress={() => setShowNewAddressForm(true)}
-              >
-                <CikkaIcon name="Plus" size={16} color="#ffffff" />
-                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
-              </Pressable>
-            )}
-          </Animated.View>
-        </View>
-      </Modal>
-
-      {/* ── PRE-OTP CARD DETAILS CONFIRMATION POPUP MODAL ── */}
-      <Modal
-        visible={cardVerifyModalVisible}
-        transparent
-        animationType="none"
-        statusBarTranslucent={true}
-        navigationBarTranslucent={true}
-        onRequestClose={() => closeCardVerifyModal()}
-      >
-        <CikkaBlurBackdrop onPress={() => closeCardVerifyModal()} />
-        <View style={styles.sheetModalContainer} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.otpModalSheet,
-              {
-                transform: [
-                  { translateY: Animated.add(cardVerifySheetAnim, keyboardShiftAnim) },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-            <View style={styles.sheetHandle} />
-
-            <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              keyboardShouldPersistTaps="always"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-              overScrollMode="never"
-            >
-              <View style={styles.otpModalHeader}>
-                <View style={styles.otpAuthBadge}>
-                  <BankLogo name={selectedCard.bankName || ''} size={32} />
-                  <View>
-                    <Text style={styles.otpAuthBadgeText}>
-                      {selectedCard.bankName || 'Card'}{selectedCard.last ? ` •••• ${selectedCard.last}` : ''}
-                    </Text>
-                    <Text style={styles.otpSubBadgeText}>
-                      {selectedCard.cardNetwork || 'CARD'} • Verify Card Details
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity onPress={() => closeCardVerifyModal()} activeOpacity={0.7} style={styles.otpCloseBtn}>
-                  <Text style={styles.otpCloseBtnText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              <Text style={styles.cardVerifyTitle}>Confirm Card Details</Text>
-              <Text style={styles.cardVerifySubtitle}>
-                Enter your full 16-digit card number, expiry, and CVV to pay {formatRupees(finalTotal)}.
-              </Text>
-
-              <View style={styles.cardVerifyFieldGroup}>
-                <Text style={styles.cardVerifyLabel}>16-Digit Card Number</Text>
-                <View style={styles.cardVerifyNumberBox}>
-                  {selectedCard.last && selectedCard.last.length === 4 ? (
-                    <>
-                      <View pointerEvents="none" style={styles.cardVerifySlotsRow}>
-                        {[0, 1, 2].map((groupIdx) => {
-                          const rawDigits = verifyCardNumber.replace(/\D/g, '').slice(0, 12);
-                          return (
-                            <View key={groupIdx} style={styles.cardVerifySlotGroup}>
-                              {[0, 1, 2, 3].map((slotIdx) => {
-                                const pos = groupIdx * 4 + slotIdx;
-                                const ch = rawDigits[pos];
-                                const isActive = pos === rawDigits.length;
-                                return (
-                                  <Text
-                                    key={slotIdx}
-                                    style={[
-                                      styles.cardVerifySlotChar,
-                                      !ch && styles.cardVerifySlotDot,
-                                      isActive && styles.cardVerifySlotActive,
-                                    ]}
-                                  >
-                                    {ch || '•'}
-                                  </Text>
-                                );
-                              })}
-                            </View>
-                          );
-                        })}
-                        <Text style={styles.cardVerifyFixedLast4}>{selectedCard.last}</Text>
-                      </View>
-                      <TextInput
-                        style={styles.cardVerifyHiddenOverlayInput}
-                        value={verifyCardNumber.replace(/\D/g, '').slice(0, 12)}
-                        onChangeText={(txt) => {
-                          const onlyDigits = txt.replace(/\D/g, '').slice(0, 12);
-                          setVerifyCardNumber(formatCardFirst12Input(onlyDigits));
-                          if (verifyCardError) setVerifyCardError('');
-                        }}
-                        keyboardType="number-pad"
-                        maxLength={12}
-                        caretHidden
-                        returnKeyType="next"
-                      />
-                    </>
-                  ) : (
-                    <TextInput
-                      style={[styles.cardVerifyNumberInput, { flex: 1 }]}
-                      value={verifyCardNumber}
+                      style={styles.cardVerifyInput}
+                      value={verifyCardCvv}
                       onChangeText={(txt) => {
                         setVerifyCardCvv(txt.replace(/\D/g, '').slice(0, selectedCard.cardNetwork === 'AMEX' ? 4 : 3));
                         if (verifyCardError) setVerifyCardError('');
@@ -4159,139 +3987,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       returnKeyType="done"
                       onSubmitEditing={handleConfirmCardDetails}
                     />
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.cardVerifyRow}>
-                <View style={[styles.cardVerifyFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.cardVerifyLabel}>Expiry</Text>
-                  <TextInput
-                    style={styles.cardVerifyInput}
-                    value={verifyCardExpiry}
-                    onChangeText={(txt) => {
-                      setVerifyCardExpiry(formatExpiryInput(txt));
-                      if (verifyCardError) setVerifyCardError('');
-                    }}
-                    placeholder="MM/YY"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="number-pad"
-                    maxLength={5}
-                    returnKeyType="next"
-                  />
-                </View>
-
-                <View style={[styles.cardVerifyFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.cardVerifyLabel}>CVV</Text>
-                  <TextInput
-                    style={styles.cardVerifyInput}
-                    value={verifyCardCvv}
-                    onChangeText={(txt) => {
-                      setVerifyCardCvv(txt.replace(/\D/g, '').slice(0, selectedCard.cardNetwork === 'AMEX' ? 4 : 3));
-                      if (verifyCardError) setVerifyCardError('');
-                    }}
-                    placeholder={selectedCard.cardNetwork === 'AMEX' ? '••••' : '•••'}
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="number-pad"
-                    maxLength={selectedCard.cardNetwork === 'AMEX' ? 4 : 3}
-                    secureTextEntry
-                    returnKeyType="done"
-                    onSubmitEditing={handleConfirmCardDetails}
-                  />
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.consentRow, { marginTop: 2, marginBottom: 10 }]}
-                onPress={() => {
-                  setVerifyCardConsent((prev) => !prev);
-                  if (verifyCardError) setVerifyCardError('');
-                }}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.checkbox, verifyCardConsent && styles.checkboxActive]}>
-                  {verifyCardConsent && <Text style={styles.checkmark}>✓</Text>}
-                </View>
-                <Text style={styles.consentText}>
-                  Securely save this card for Cikka Mall purchases as per RBI guidelines
-                </Text>
-              </TouchableOpacity>
-
-              {verifyCardError ? (
-                <Text style={styles.cardVerifyErrorText}>{verifyCardError}</Text>
-              ) : null}
-
-              {(() => {
-                const digitsLen = verifyCardNumber.replace(/\D/g, '').length;
-                const hasFixedLast4 = Boolean(selectedCard.last && selectedCard.last.length === 4);
-                const cardOk = hasFixedLast4 ? digitsLen === 12 : digitsLen === 16;
-                const expMatch = verifyCardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
-                const expMonth = expMatch ? parseInt(expMatch[1], 10) : 0;
-                const expiryOk = Boolean(expMatch && expMonth >= 1 && expMonth <= 12);
-                const cvvNeed = selectedCard.cardNetwork === 'AMEX' ? 4 : 3;
-                const cvvOk = verifyCardCvv.replace(/\D/g, '').length === cvvNeed;
-                const isCardVerifyReady = cardOk && expiryOk && cvvOk && verifyCardConsent;
-                return (
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    disabled={!isCardVerifyReady}
-                    onPress={handleConfirmCardDetails}
-                    style={[
-                      styles.cardVerifyContinueBtn,
-                      !isCardVerifyReady && { opacity: 0.4 },
-                    ]}
-                  >
-                    <Text style={styles.cardVerifyContinueBtnText}>Continue</Text>
-                  </TouchableOpacity>
-                );
-              })()}
-            </ScrollView>
-          </Animated.View>
-        </View>
-      </Modal>
-
-      {/* ── BANK 3D SECURE OTP POPUP MODAL (Brex Reference & Bank Authenticity) ── */}
-      <Modal
-        visible={otpModalVisible}
-        transparent
-        animationType="none"
-        statusBarTranslucent={true}
-        navigationBarTranslucent={true}
-        onRequestClose={closeOtpModal}
-      >
-        <CikkaBlurBackdrop onPress={closeOtpModal} />
-        <View style={styles.sheetModalContainer} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.otpModalSheet,
-              {
-                transform: [
-                  { translateY: Animated.add(otpSheetAnim, keyboardShiftAnim) },
-                ],
-              },
-            ]}
-          >
-            {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
-            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-            <View style={styles.sheetHandle} />
-
-            <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              keyboardShouldPersistTaps="always"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-              overScrollMode="never"
-            >
-              {/* Header with Bank Badge & Close Button */}
-              <View style={styles.otpModalHeader}>
-                <View style={styles.otpAuthBadge}>
-                  <BankLogo name={transactionSession?.bank_name || selectedCard.bankName || ''} size={32} />
-                  <View>
-                    <Text style={styles.otpAuthBadgeText}>
-                      {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} NetSafe™
-                    </Text>
-                    <Text style={styles.otpSubBadgeText}>3D Secure 2.0 Challenge</Text>
                   </View>
                 </View>
 
@@ -4450,30 +4145,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </TouchableOpacity>
                 </View>
 
-              {/* Compliance Footer */}
-              <View style={styles.otpFooterRow}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="11" width="18" height="11" rx="2" />
-                  <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </Svg>
-                <Text style={styles.otpFooterNotice}>
-                  Verified by VISA • Mastercard Identity Check • 256-Bit Encrypted
-                </Text>
-              </View>
-            </ScrollView>
-
-            {!showNewAddressForm && (
-              <Pressable
-                style={({ pressed }) => [styles.addAddressToggleBtn, pressed && { opacity: 0.85 }]}
-                onPress={() => setShowNewAddressForm(true)}
-              >
-                <CikkaIcon name="Plus" size={16} color="#ffffff" />
-                <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
-              </Pressable>
-            )}
-          </Animated.View>
-        </View>
-      </Modal>
+                {/* Inline Error Message */}
+                {errorMsg ? (
+                  <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
+                ) : null}
+                {infoMsg && !errorMsg ? (
+                  <Text style={[styles.errorText, { marginVertical: 6, color: '#A78BFA' }]}>{infoMsg}</Text>
+                ) : null}
 
                 {/* Authorize Button */}
                 <TouchableOpacity
