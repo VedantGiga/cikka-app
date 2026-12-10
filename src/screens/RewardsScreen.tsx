@@ -170,7 +170,9 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
   React.useEffect(() => {
-    if (!isActive) {
+    if (isActive) {
+      refreshWallet();
+    } else {
       Keyboard.dismiss();
       searchInputRef.current?.blur();
       setIsSearchFocused(false);

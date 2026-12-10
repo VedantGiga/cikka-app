@@ -1729,6 +1729,126 @@ const MallHeroBannerCarousel = React.memo(({
   );
 });
 
+const MallSearchInput = React.memo<{
+  isActive: boolean;
+  isTablet: boolean;
+  mScale: number;
+  searchInputRef: React.RefObject<TextInput | null>;
+  isSearchFocused: boolean;
+  setIsSearchFocused: (v: boolean) => void;
+  searchTickerOpacity: Animated.Value;
+  onSearchChange: (text: string) => void;
+}>(({
+  isActive,
+  isTablet,
+  mScale,
+  searchInputRef,
+  isSearchFocused,
+  setIsSearchFocused,
+  searchTickerOpacity,
+  onSearchChange,
+}) => {
+  const [localText, setLocalText] = useState('');
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      setLocalText(text);
+      if (text) searchTickerOpacity.setValue(0);
+      React.startTransition(() => {
+        onSearchChange(text);
+      });
+    },
+    [onSearchChange, searchTickerOpacity]
+  );
+
+  const handleClear = useCallback(
+    (e: any) => {
+      e.stopPropagation();
+      setLocalText('');
+      React.startTransition(() => {
+        onSearchChange('');
+      });
+    },
+    [onSearchChange]
+  );
+
+  return (
+    <>
+      <Pressable
+        style={styles.searchInputContainer}
+        onPress={() => {
+          if (!isActive) {
+            searchInputRef.current?.blur();
+            return;
+          }
+          searchTickerOpacity.setValue(0);
+          setIsSearchFocused(true);
+          searchInputRef.current?.focus();
+        }}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFillObject,
+            {
+              opacity: searchTickerOpacity,
+              display: isSearchFocused || !!localText ? 'none' : 'flex',
+            },
+          ]}
+        >
+          <MallSmartSearchTicker
+            isActive={isActive && !isSearchFocused && !localText}
+            fontSize={isTablet ? Math.round(14 * mScale) : undefined}
+          />
+        </Animated.View>
+
+        <TextInput
+          ref={searchInputRef}
+          style={[styles.searchInput, isTablet && { fontSize: Math.round(14 * mScale) }]}
+          value={localText}
+          onChangeText={handleChangeText}
+          onTouchStart={() => {
+            searchTickerOpacity.setValue(0);
+            setIsSearchFocused(true);
+          }}
+          onFocus={() => {
+            searchTickerOpacity.setValue(0);
+            setIsSearchFocused(true);
+          }}
+          onBlur={() => {
+            setIsSearchFocused(false);
+            if (!localText) {
+              Animated.timing(searchTickerOpacity, {
+                toValue: 1,
+                duration: 150,
+                useNativeDriver: true,
+              }).start();
+            }
+          }}
+          returnKeyType="search"
+          autoCapitalize="none"
+          cursorColor="#7C3AED"
+          selectionColor="rgba(124, 58, 237, 0.25)"
+        />
+      </Pressable>
+
+      {localText.length > 0 && (
+        <TouchableOpacity
+          style={styles.searchClearBtn}
+          onPress={handleClear}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.7}
+        >
+          <Svg width={isTablet ? 18 : 14} height={isTablet ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+            <Line x1="18" y1="6" x2="6" y2="18" />
+            <Line x1="6" y1="6" x2="18" y2="18" />
+          </Svg>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+});
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
@@ -1736,6 +1856,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     ? Math.min(1.26, Math.max(1.16, Math.min(appWidth, appHeight) / 620))
     : 1;
   const [search, setSearch] = useState('');
+  const deferredSearch = React.useDeferredValue(search);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
   const searchTickerOpacity = useState(() => new Animated.Value(search ? 0 : 1))[0];
@@ -1823,8 +1944,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
+    if (deferredSearch.trim()) {
+      const q = deferredSearch.trim().toLowerCase();
       list = catalogList.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
@@ -1847,7 +1968,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     return list;
-  }, [search, sortBy, catalogList]);
+  }, [deferredSearch, sortBy, catalogList]);
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
@@ -2494,7 +2615,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             isTablet && { paddingHorizontal: 28 },
           ]}
         >
-          {search.trim().length === 0 && sortBy === 'popularity' && (
+          {deferredSearch.trim().length === 0 && sortBy === 'popularity' && (
             <Reanimated.View
               pointerEvents="none"
               style={[
@@ -2623,84 +2744,17 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     </Svg>
                   </TouchableOpacity>
 
-                  <Pressable
-                    style={styles.searchInputContainer}
-                    onPress={() => {
-                      if (!isActive) {
-                        searchInputRef.current?.blur();
-                        return;
-                      }
-                      searchTickerOpacity.setValue(0);
-                      setIsSearchFocused(true);
-                      searchInputRef.current?.focus();
-                    }}
-                  >
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        StyleSheet.absoluteFillObject,
-                        {
-                          opacity: searchTickerOpacity,
-                          display: isSearchFocused || !!search ? 'none' : 'flex',
-                        },
-                      ]}
-                    >
-                      <MallSmartSearchTicker
-                        isActive={isActive && !isSearchFocused && !search}
-                        fontSize={isTablet ? Math.round(14 * mScale) : undefined}
-                      />
-                    </Animated.View>
-
-                    <TextInput
-                      ref={searchInputRef}
-                      style={[styles.searchInput, isTablet && { fontSize: Math.round(14 * mScale) }]}
-                      value={search}
-                      onChangeText={(text) => {
-                        setSearch(text);
-                        if (text) searchTickerOpacity.setValue(0);
-                      }}
-                      onTouchStart={() => {
-                        searchTickerOpacity.setValue(0);
-                        setIsSearchFocused(true);
-                      }}
-                      onFocus={() => {
-                        searchTickerOpacity.setValue(0);
-                        setIsSearchFocused(true);
-                      }}
-                      onBlur={() => {
-                        setIsSearchFocused(false);
-                        if (!search) {
-                          Animated.timing(searchTickerOpacity, {
-                            toValue: 1,
-                            duration: 150,
-                            useNativeDriver: true,
-                          }).start();
-                        }
-                      }}
-                      returnKeyType="search"
-                      autoCapitalize="none"
-                      cursorColor="#7C3AED"
-                      selectionColor="rgba(124, 58, 237, 0.25)"
-                    />
-                  </Pressable>
+                  <MallSearchInput
+                    isActive={isActive}
+                    isTablet={isTablet}
+                    mScale={mScale}
+                    searchInputRef={searchInputRef}
+                    isSearchFocused={isSearchFocused}
+                    setIsSearchFocused={setIsSearchFocused}
+                    searchTickerOpacity={searchTickerOpacity}
+                    onSearchChange={setSearch}
+                  />
                 </View>
-
-                {search.length > 0 && (
-                  <TouchableOpacity
-                    style={styles.searchClearBtn}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      setSearch('');
-                    }}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    activeOpacity={0.7}
-                  >
-                    <Svg width={isTablet ? 18 : 14} height={isTablet ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                      <Line x1="18" y1="6" x2="6" y2="18" />
-                      <Line x1="6" y1="6" x2="18" y2="18" />
-                    </Svg>
-                  </TouchableOpacity>
-                )}
 
                 <TouchableOpacity
                   ref={filterBtnRef}
@@ -2752,11 +2806,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           keyboardShouldPersistTaps="handled"
         >
 
-          {search.trim().length > 0 || sortBy !== 'popularity' ? (
+          {deferredSearch.trim().length > 0 || sortBy !== 'popularity' ? (
             <View
               style={[
                 styles.sectionWrap,
-                search.trim().length > 0 && {
+                deferredSearch.trim().length > 0 && {
                   minHeight: Math.max(380, appHeight - (insets.top || 24) - 240),
                   justifyContent: 'space-between',
                 },
@@ -2765,7 +2819,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               <View>
                 <View style={styles.sectionHeaderRow}>
                   <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>
-                    {search.trim().length > 0
+                    {deferredSearch.trim().length > 0
                       ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
                       : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
                   </Text>
@@ -2781,7 +2835,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </View>
                 {filteredProducts.length === 0 ? (
                   <View style={styles.emptySearchContainer}>
-                    <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
+                    <Text style={styles.emptySearchTitle}>No products found for "{deferredSearch}"</Text>
                     <Text style={styles.emptySearchSubtitle}>
                       Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
                     </Text>
@@ -2791,7 +2845,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 )}
               </View>
 
-              {search.trim().length > 0 && (
+              {deferredSearch.trim().length > 0 && (
                 <View style={styles.searchBharatFooter}>
                   <Text style={styles.searchBharatFooterText}>
                     Built in Karnavati, for Bharat
@@ -3141,7 +3195,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           )}
 
           {/* Generous bottom spacing for floating bottom navigation bar */}
-          <View style={{ height: search.trim().length > 0 ? 6 : 130 }} />
+          <View style={{ height: deferredSearch.trim().length > 0 ? 6 : 130 }} />
         </ScrollView>
       </Animated.View>
 

@@ -598,7 +598,7 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
           keyboardDismissMode="on-drag"
           initialNumToRender={10}
           maxToRenderPerBatch={8}
-          windowSize={7}
+          windowSize={5}
           removeClippedSubviews={Platform.OS === 'android'}
           ListFooterComponent={<View style={{ height: 12 }} />}
         />
