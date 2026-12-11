@@ -198,13 +198,15 @@ const handleOpenShare = () => {
   try {
     Vibration.vibrate(20);
 } catch (_) { }
-setModalMode('share');
-shareMorphProgress.value = 0;
-shareMorphProgress.value = withSpring(1, {
-  damping: 22,
-  stiffness: 250,
-  mass: 0.75,
-});
+    shareMorphProgress.value = 0;
+    setModalMode('share');
+    requestAnimationFrame(() => {
+      shareMorphProgress.value = withSpring(1, {
+        damping: 24,
+        stiffness: 280,
+        mass: 0.75,
+      });
+    });
   };
 
 const handleOpenProduct = () => {

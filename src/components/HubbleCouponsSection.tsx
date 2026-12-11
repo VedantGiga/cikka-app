@@ -121,6 +121,8 @@ export interface HubbleCouponsSectionProps {
   initialBrand?: BrandItem;
   /** Changes on every open request so the same brand can be opened again. */
   initialBrandNonce?: string | number;
+  headlessDetailOnly?: boolean;
+  onDetailClose?: () => void;
 }
 
 export interface BrandItem {
@@ -1052,6 +1054,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   initialBrandId,
   initialBrand,
   initialBrandNonce,
+  headlessDetailOnly = false,
+  onDetailClose,
   onOrderSuccess,
   onNavigate,
   isActive = true,
@@ -1735,11 +1739,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     fetchFullCatalog();
   }, []);
 
-  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id)
+  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id) or All Categories
   useEffect(() => {
     const rawTarget = String(initialBrandId || initialBrand?.id || '').trim();
+    if (!rawTarget) {
+      handledDeepLinkBrandRef.current = null;
+      return;
+    }
     const requestKey = `${rawTarget}::${initialBrandNonce ?? ''}`;
-    if (!rawTarget || handledDeepLinkBrandRef.current === requestKey) return;
+    if (handledDeepLinkBrandRef.current === requestKey) return;
     const pool = [...allCatalogBrands, ...brands, ...INITIAL_FEATURED_BRANDS];
     const targetLower = rawTarget.toLowerCase();
     const matched = pool.find(
@@ -1753,9 +1761,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     const target = matched || (initialBrand && initialBrand.id ? initialBrand : null);
     if (target) {
       handledDeepLinkBrandRef.current = requestKey;
-      handleSelectBrand(target);
+      if (headlessDetailOnly) {
+        handleSelectBrand(target);
+        return;
+      }
+      const timer = setTimeout(() => {
+        handleSelectBrand(target);
+      }, 180);
+      return () => clearTimeout(timer);
     }
-  }, [initialBrandId, initialBrand, initialBrandNonce, allCatalogBrands, brands]);
+  }, [initialBrandId, initialBrand, initialBrandNonce, headlessDetailOnly, allCatalogBrands, brands]);
 
   // When active category changes, fetch brands for that category
   useEffect(() => {
@@ -1820,6 +1835,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setShowDenomPicker(false);
     setTicketBackSide('none');
     ticketFlipAnim.setValue(0);
+    onDetailClose?.();
   };
 
   // Coupon valuation matching backend POST /hubble/orders (6 CI Points = ₹1 face value)
@@ -3080,7 +3096,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       : 0;
 
   return (
-    <View style={styles.container}>
+    <View style={headlessDetailOnly ? undefined : styles.container}>
+      {!headlessDetailOnly && (
+        <>
       {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
       <View style={styles.contentContainer}>
         {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
@@ -3457,6 +3475,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           )}
         </ScrollView>
       </View>
+        </>
+      )}
 
       {/* ========================================================================= */}
       {/* 4. BRAND VOUCHER DETAIL MODAL — Ticket / Boarding Pass Design            */}

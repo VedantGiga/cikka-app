@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -452,6 +453,7 @@ const MemoizedMallProductCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedMallProductCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
   const cardBg = isSpecial ? '#DBEAFE' : '#EDF3F9';
@@ -550,6 +552,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedCuratedEssentialCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
   const rewardPts = getCIPointsForPrice(item.price, 1, true);
   const discount = getProductDiscount(item.id, item.title);
@@ -1850,6 +1853,7 @@ const MallSearchInput = React.memo<{
 });
 
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
+  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const { appWidth, appHeight } = useResponsiveLayout();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
   const mScale = isTablet

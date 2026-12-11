@@ -1,12 +1,25 @@
-import { navigateToMainTab } from '@/utils/mainNavigation';
+import { apiRequest } from '@/api/client';
+import type { BrandItem } from '@/components/HubbleCouponsSection';
+import { rupeesToCiPoints } from '@/constants/rewards';
+import {
+  MALL_PRODUCTS,
+  MallProduct,
+  getCIPointsForPrice,
+  getCashbackForPrice,
+  optimizeImageUrl,
+} from '@/data/mallCatalog';
+import { fetchActiveProductsFromApi, getInMemoryCatalog } from '@/services/mallService';
+import { getCachedHubbleBrands, setCachedHubbleBrands } from '@/utils/hubbleCatalogCache';
+import { handleMainNavigate, navigateToMainTab } from '@/utils/mainNavigation';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
-  LayoutChangeEvent,
+  Image,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,27 +29,47 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, {
-  ClipPath,
-  Defs,
-  Ellipse,
-  G,
-  Line,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-  LinearGradient as SvgLinearGradient,
-} from 'react-native-svg';
 
-const ANIMATION_DURATION_MS = 1900;
-const STUB_HEIGHT = 43;
-const NOTCH_RADIUS = 10;
-const TICKET_RADIUS = 21;
+const GIFT_BOX_IMAGE = require('../../../assets/images/reward-gift-box.jpg');
+const PERCENT_JAR_IMAGE = require('../../../assets/images/reward-percent-jar.jpg');
+const CAT_OTT_IMAGE = require('../../../assets/images/coupon-ott.jpg');
+const CAT_FASHION_IMAGE = require('../../../assets/images/coupon-fashion.jpg');
+const CAT_FOOD_IMAGE = require('../../../assets/images/coupon-food.jpg');
+const CAT_TRAVEL_IMAGE = require('../../../assets/images/coupon-travel.jpg');
+const MALL_BANNER_IMAGE = require('../../../assets/images/cat-one-stop.jpg');
 
-// Crisp barcode bar pattern matching the ticket stub barcode aesthetic (100px wide, blended into purple)
-const BARCODE_PATTERN = [
-  2, 1, 3, 1, 1, 2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 2, 1, 3, 1, 2,
+interface CouponBoxItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: any;
+}
+
+const COUPON_BOXES: CouponBoxItem[] = [
+  {
+    id: 'ott',
+    title: 'OTT Subscriptions\nfrom 600 CI',
+    subtitle: 'Prime, Hotstar & SonyLIV',
+    image: CAT_OTT_IMAGE,
+  },
+  {
+    id: 'fashion',
+    title: 'Explore Fashion\nUp to 15% Off',
+    subtitle: 'Myntra, Ajio & Nykaa',
+    image: CAT_FASHION_IMAGE,
+  },
+  {
+    id: 'food',
+    title: 'Save 8% on\nFood & Delivery',
+    subtitle: 'Swiggy, Zomato & Eats',
+    image: CAT_FOOD_IMAGE,
+  },
+  {
+    id: 'travel',
+    title: 'Travel & Stays\nMember Deals',
+    subtitle: 'MakeMyTrip, Uber & Taj',
+    image: CAT_TRAVEL_IMAGE,
+  },
 ];
 
 const formatRupees = (val: number) => {
@@ -59,170 +92,64 @@ export interface RewardRevealViewProps {
   onOpenRewardStore?: () => void;
 }
 
-function buildTicketPath(width: number, height: number, notchY: number): string {
-  const w = Math.max(width, TICKET_RADIUS * 2 + 4);
-  const h = Math.max(height, TICKET_RADIUS * 2 + NOTCH_RADIUS * 2 + 4);
-  const r = TICKET_RADIUS;
-  const nr = NOTCH_RADIUS;
-  const ny = Math.min(Math.max(notchY, r + nr + 4), h - r - nr - 4);
-
-  return [
-    `M ${r} 0`,
-    `L ${w - r} 0`,
-    `Q ${w} 0 ${w} ${r}`,
-    `L ${w} ${ny - nr}`,
-    `A ${nr} ${nr} 0 0 0 ${w} ${ny + nr}`,
-    `L ${w} ${h - r}`,
-    `Q ${w} ${h} ${w - r} ${h}`,
-    `L ${r} ${h}`,
-    `Q 0 ${h} 0 ${h - r}`,
-    `L 0 ${ny + nr}`,
-    `A ${nr} ${nr} 0 0 0 0 ${ny - nr}`,
-    `L 0 ${r}`,
-    `Q 0 0 ${r} 0`,
-    'Z',
-  ].join(' ');
+interface FeaturedCouponItem {
+  id: string;
+  title: string;
+  category: string;
+  discountPercentage: number;
+  minDenom: number;
+  imageUrl?: string;
+  accentColors: [string, string];
+  isLiveBrand?: boolean;
 }
 
-const COIN_RIDGE_LINES = [
-  'M46.70 5.15l11 3',
-  'M49.38 5.61l11 3',
-  'M52.02 6.36l11 3',
-  'M54.60 7.41l11 3',
-  'M57.10 8.75l11 3',
-  'M59.50 10.36l11 3',
-  'M61.78 12.23l11 3',
-  'M63.93 14.36l11 3',
-  'M65.92 16.72l11 3',
-  'M67.75 19.29l11 3',
-  'M69.39 22.06l11 3',
-  'M70.85 25.00l11 3',
-  'M72.10 28.10l11 3',
-  'M73.13 31.32l11 3',
-  'M73.94 34.65l11 3',
-  'M74.53 38.05l11 3',
-  'M74.88 41.51l11 3',
-  'M75.00 45.00l11 3',
-  'M74.88 48.49l11 3',
-  'M74.53 51.95l11 3',
-  'M73.94 55.35l11 3',
-  'M73.13 58.68l11 3',
-  'M72.10 61.90l11 3',
-  'M70.85 65.00l11 3',
-  'M69.39 67.94l11 3',
-  'M67.75 70.71l11 3',
-  'M65.92 73.28l11 3',
-  'M63.93 75.64l11 3',
-  'M61.78 77.77l11 3',
-  'M59.50 79.64l11 3',
-  'M57.10 81.25l11 3',
-  'M54.60 82.59l11 3',
-  'M52.02 83.64l11 3',
-  'M49.38 84.39l11 3',
-  'M46.70 84.85l11 3',
-  'M44.00 85.00l11 3',
-].join(' ');
+type DiscoverAdItem =
+  | { kind: 'product'; key: string; product: MallProduct }
+  | { kind: 'coupon'; key: string; coupon: FeaturedCouponItem };
 
-const STAMP_PATH = 'M43 23 Q46 39 61 44 Q46 47 43 65 Q39 49 25 44 Q40 40 43 23Z';
+const STORY_GAP = 10;
 
-function GoldRewardCoin() {
-  return (
-    <Svg width={76} height={76} viewBox="0 0 100 100">
-      <Defs>
-        <SvgLinearGradient id="edge" x1="0" y1="0" x2="0.25" y2="1">
-          <Stop offset="0%" stopColor="#ffe9a0" />
-          <Stop offset="28%" stopColor="#ac641a" />
-          <Stop offset="50%" stopColor="#ffce64" />
-          <Stop offset="72%" stopColor="#ae691c" />
-          <Stop offset="100%" stopColor="#794012" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id="rim" x1="0" y1="0" x2="0.85" y2="1">
-          <Stop offset="0%" stopColor="#fff8ce" />
-          <Stop offset="22%" stopColor="#ffdb77" />
-          <Stop offset="47%" stopColor="#ac661d" />
-          <Stop offset="64%" stopColor="#fff0a5" />
-          <Stop offset="100%" stopColor="#c08228" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id="field" x1="0" y1="0" x2="0.8" y2="1">
-          <Stop offset="0%" stopColor="#99591a" />
-          <Stop offset="27%" stopColor="#da9b36" />
-          <Stop offset="52%" stopColor="#ffe39a" />
-          <Stop offset="68%" stopColor="#f3c15b" />
-          <Stop offset="100%" stopColor="#b77722" />
-        </SvgLinearGradient>
-      </Defs>
+const COUPON_GRADIENTS: [string, string][] = [
+  ['#1E1B4B', '#0F0D24'],
+  ['#0D241C', '#06120D'],
+  ['#2A140C', '#140905'],
+  ['#11243E', '#08111F'],
+];
 
-      {/* Soft elliptical shadow beneath the coin */}
-      <Ellipse cx="52" cy="84" rx="26" ry="5" fill="#210d36" fillOpacity="0.34" />
-
-      <G rotation={23} origin="50, 49">
-        {/* Extruded metallic 3D edge */}
-        <Path
-          d="M44 5l11 3a31 40 0 0 1 0 80l-11-3a31 40 0 0 0 0-80Z"
-          fill="url(#edge)"
-          stroke="#a56522"
-          strokeWidth={0.8}
-        />
-        {/* Thick ridged edge ticks */}
-        <Path
-          d={COIN_RIDGE_LINES}
-          stroke="#754518"
-          strokeOpacity={0.55}
-          strokeWidth={1.1}
-        />
-        {/* Front outer rim & recessed coin field */}
-        <Ellipse cx="44" cy="45" rx="31" ry="40" fill="url(#rim)" stroke="#ffe6a3" />
-        <Ellipse cx="44" cy="45" rx="26.5" ry="35" fill="url(#field)" stroke="#9a611d" strokeWidth={2} />
-        <Ellipse cx="44" cy="45" rx="24.5" ry="33" fill="none" stroke="#ffdf88" strokeWidth={0.8} />
-
-        {/* Embossed four-point star (only star on screen) */}
-        <Path d={STAMP_PATH} transform="translate(2, 2.5)" fill="#995b20" />
-        <Path d={STAMP_PATH} fill="url(#rim)" stroke="#ffe5a1" strokeWidth={1.1} />
-        <Path d="M43 23L43 44 25 44Q40 40 43 23Z" fill="#fff5c0" />
-        <Path d="M43 44L61 44Q46 47 43 65Z" fill="#c0822a" />
-      </G>
-    </Svg>
-  );
-}
-
-function TicketBarcode({ orderId }: { orderId?: string }) {
-  const bars = useMemo(() => {
-    const seed = String(orderId || 'CIKKAREWARD');
-    const widths = BARCODE_PATTERN.map((w, idx) => {
-      const code = seed.charCodeAt(idx % seed.length) || 65;
-      return idx % 6 === 0 ? ((code % 3) + 1) : w;
-    });
-
-    const gap = 1.25;
-    const totalUnits = widths.reduce((sum, w, idx) => sum + w + (idx < widths.length - 1 ? gap : 0), 0);
-    const targetWidth = 100;
-    const unitPx = targetWidth / totalUnits;
-
-    let xCursor = 0;
-    return widths.map((w, idx) => {
-      const rectWidth = Math.max(0.9, w * unitPx);
-      const x = xCursor;
-      xCursor += (w + gap) * unitPx;
-      return { key: idx, x, width: rectWidth };
-    });
-  }, [orderId]);
-
-  return (
-    <Svg width={100} height={22} viewBox="0 0 100 22">
-      {bars.map((bar) => (
-        <Rect
-          key={bar.key}
-          x={bar.x}
-          y={0}
-          width={bar.width}
-          height={22}
-          fill="#EBD9FF"
-          fillOpacity={0.52}
-        />
-      ))}
-    </Svg>
-  );
-}
+const FALLBACK_COUPON_ADS: FeaturedCouponItem[] = [
+  {
+    id: 'swiggy-voucher',
+    title: 'Swiggy',
+    category: 'Food & Dining',
+    discountPercentage: 6,
+    minDenom: 100,
+    accentColors: ['#431407', '#1C0903'],
+  },
+  {
+    id: 'myntra-voucher',
+    title: 'Myntra',
+    category: 'Fashion',
+    discountPercentage: 8,
+    minDenom: 250,
+    accentColors: ['#3B0764', '#1E0336'],
+  },
+  {
+    id: 'zepto-voucher',
+    title: 'Zepto',
+    category: 'Grocery',
+    discountPercentage: 5,
+    minDenom: 100,
+    accentColors: ['#1E1B4B', '#0F0D24'],
+  },
+  {
+    id: 'zomato-voucher',
+    title: 'Zomato',
+    category: 'Dining',
+    discountPercentage: 7,
+    minDenom: 100,
+    accentColors: ['#450A0A', '#1F0404'],
+  },
+];
 
 interface RollingDigitProps {
   targetDigit: number;
@@ -326,7 +253,7 @@ function CasinoRewardCounter({
   reduceMotion,
   replayKey,
 }: CasinoRewardCounterProps) {
-  const slotHeight = Math.round(fontSize * 1.14);
+  const slotHeight = Math.round(fontSize * 1.15);
   const chars = useMemo(() => formattedValue.split(''), [formattedValue]);
   const digitIndices = useMemo(
     () => chars.map((ch, idx) => (/[0-9]/.test(ch) ? idx : -1)).filter((idx) => idx >= 0),
@@ -345,7 +272,7 @@ function CasinoRewardCounter({
                 {
                   height: slotHeight,
                   lineHeight: slotHeight,
-                  fontSize: ch === '₹' ? Math.round(fontSize * 0.92) : fontSize,
+                  fontSize: ch === '₹' ? Math.round(fontSize * 0.9) : fontSize,
                   color,
                 },
               ]}
@@ -360,8 +287,8 @@ function CasinoRewardCounter({
         const baseCycles = hasReward ? 1 : 0;
         const cycles = baseCycles + (digitPos % 3);
         const staggerRatio = totalDigits > 1 ? digitPos / (totalDigits - 1) : 0;
-        const delayMs = Math.round(staggerRatio * 220);
-        const durationMs = Math.round(1450 + staggerRatio * 480);
+        const delayMs = Math.round(staggerRatio * 180);
+        const durationMs = Math.round(1250 + staggerRatio * 420);
 
         return (
           <RollingDigit
@@ -382,20 +309,34 @@ function CasinoRewardCounter({
   );
 }
 
+function getCouponItemsFromBrands(brands: BrandItem[]): FeaturedCouponItem[] {
+  const usable = (brands || []).filter((b) => b?.id && b?.title);
+  if (usable.length === 0) return FALLBACK_COUPON_ADS;
+
+  return usable.slice(0, 6).map((b, idx) => ({
+    id: String(b.id),
+    title: b.title,
+    category: b.category || b.subCategory || 'Brand Voucher',
+    discountPercentage: Math.max(2, Math.round(Number(b.discountPercentage || 0))),
+    minDenom: Math.max(50, Math.round(Number(b.defaultDenomination || 100))),
+    imageUrl: b.thumbnailUrl || b.iconImageUrl || b.logoUrl,
+    accentColors: COUPON_GRADIENTS[idx % COUPON_GRADIENTS.length],
+    isLiveBrand: true,
+  }));
+}
+
 export function RewardRevealView({
   cashbackAmount,
   ciPoints,
-  orderId,
   ctaLabel = 'Ok thanks',
-  statusLabel = 'Payment successful',
   onContinue,
   onOpenRewardStore,
 }: RewardRevealViewProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const isNarrowPhone = windowWidth < 355;
-  const isShortScreen = windowHeight < 680;
+  const isNarrowPhone = windowWidth < 360;
+  const isShortScreen = windowHeight < 700;
 
   const targetCashback = Math.max(0, Number(cashbackAmount) || 0);
   const targetPoints = Math.max(0, Math.round(Number(ciPoints) || 0));
@@ -407,11 +348,82 @@ export function RewardRevealView({
     }
     return false;
   });
-  const [replayCount, setReplayCount] = useState(0);
-  const [ticketSize, setTicketSize] = useState({ width: 0, height: 0 });
+  const [selectedAd, setSelectedAd] = useState<DiscoverAdItem | null>(null);
+  const [featuredProducts, setFeaturedProducts] = useState<MallProduct[]>(() => {
+    const live = getInMemoryCatalog().filter((p) => p?.image);
+    const merged = [...live, ...MALL_PRODUCTS.filter((m) => !live.some((l) => l.id === m.id))];
+    return merged.slice(0, 4);
+  });
+  const [featuredCoupons, setFeaturedCoupons] = useState<FeaturedCouponItem[]>(() =>
+    getCouponItemsFromBrands(getCachedHubbleBrands())
+  );
 
-  const coinAnim = useState(() => new Animated.Value(1))[0];
-  const coinSpinAnim = useState(() => new Animated.Value(1))[0];
+  useEffect(() => {
+    let active = true;
+
+    if (getInMemoryCatalog().length === 0) {
+      fetchActiveProductsFromApi({ limit: 8 })
+        .then((list) => {
+          if (!active || !Array.isArray(list) || list.length === 0) return;
+          const valid = list.filter((p) => p?.image);
+          if (valid.length > 0) {
+            const combined = [...valid, ...MALL_PRODUCTS.filter((m) => !valid.some((v) => v.id === m.id))];
+            setFeaturedProducts(combined.slice(0, 4));
+          }
+        })
+        .catch(() => { });
+    }
+
+    if (getCachedHubbleBrands().length === 0) {
+      apiRequest<any>('/hubble/brands?limit=24', { timeoutMs: 8000 })
+        .then((res) => {
+          if (!active) return;
+          const rawBrands: any[] = Array.isArray(res?.data?.brands)
+            ? res.data.brands
+            : Array.isArray(res?.brands)
+              ? res.brands
+              : Array.isArray(res?.data)
+                ? res.data
+                : [];
+          const mapped: BrandItem[] = rawBrands
+            .filter((b) => b && (b.id || b._id) && (b.name || b.title))
+            .map((b) => ({
+              id: String(b.id || b._id),
+              title: String(b.title || b.name),
+              category: String(b.category || b.subCategory || 'Voucher'),
+              subCategory: b.subCategory,
+              logoUrl: b.logoUrl || b.logo,
+              iconImageUrl: b.iconImageUrl || b.icon,
+              thumbnailUrl: b.thumbnailUrl || b.bannerUrl || b.image,
+              defaultDenomination: Number(b.defaultDenomination || 100),
+              discountPercentage: Number(b.discountPercentage || b.discount || 0),
+            }));
+          if (mapped.length > 0) {
+            setCachedHubbleBrands(mapped);
+            setFeaturedCoupons(getCouponItemsFromBrands(mapped));
+          }
+        })
+        .catch(() => { });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const discoverAds: DiscoverAdItem[] = useMemo(() => {
+    const items: DiscoverAdItem[] = [];
+    const maxCount = Math.max(featuredProducts.length, featuredCoupons.length);
+    for (let i = 0; i < maxCount; i++) {
+      if (featuredProducts[i]) {
+        items.push({ kind: 'product', key: `prod-${featuredProducts[i].id}`, product: featuredProducts[i] });
+      }
+      if (featuredCoupons[i]) {
+        items.push({ kind: 'coupon', key: `coup-${featuredCoupons[i].id}`, coupon: featuredCoupons[i] });
+      }
+    }
+    return items;
+  }, [featuredProducts, featuredCoupons]);
 
   useEffect(() => {
     let mounted = true;
@@ -442,45 +454,6 @@ export function RewardRevealView({
     };
   }, []);
 
-  useEffect(() => {
-    coinAnim.stopAnimation();
-    coinSpinAnim.stopAnimation();
-
-    if (reduceMotion) {
-      coinAnim.setValue(1);
-      coinSpinAnim.setValue(1);
-      return;
-    }
-
-    coinAnim.setValue(0);
-    coinSpinAnim.setValue(0);
-
-    Animated.parallel([
-      Animated.timing(coinAnim, {
-        toValue: 1,
-        duration: ANIMATION_DURATION_MS,
-        easing: Easing.bezier(0.2, 0.75, 0.28, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(coinSpinAnim, {
-        toValue: 1,
-        duration: hasAnyReward ? ANIMATION_DURATION_MS : 1200,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    return () => {
-      coinAnim.stopAnimation();
-      coinSpinAnim.stopAnimation();
-    };
-  }, [targetCashback, targetPoints, hasAnyReward, reduceMotion, replayCount, coinAnim, coinSpinAnim]);
-
-  const handleReplay = useCallback(() => {
-    if (reduceMotion) return;
-    setReplayCount((c) => c + 1);
-  }, [reduceMotion]);
-
   const handleOpenRewardStore = useCallback(() => {
     if (onOpenRewardStore) {
       onOpenRewardStore();
@@ -491,99 +464,23 @@ export function RewardRevealView({
     } catch { }
   }, [onOpenRewardStore, router]);
 
-  const handleTicketLayout = useCallback((e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    if (width > 0 && height > 0) {
-      setTicketSize((prev) =>
-        Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5
-          ? prev
-          : { width, height }
-      );
-    }
-  }, []);
-
-  const notchY = ticketSize.height > STUB_HEIGHT + 40 ? ticketSize.height - STUB_HEIGHT : 0;
-  const ticketPath =
-    ticketSize.width > 0 && notchY > 0
-      ? buildTicketPath(ticketSize.width, ticketSize.height, notchY)
-      : '';
-
-  const coinOpacity = coinAnim.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0, 1, 1],
-  });
-  const coinTranslateY = coinAnim.interpolate({
-    inputRange: [0, 0.7, 1],
-    outputRange: [-10, 1, 0],
-  });
-  const coinRotate = coinAnim.interpolate({
-    inputRange: [0, 0.7, 1],
-    outputRange: ['-16deg', '4deg', '0deg'],
-  });
-  // Extra 3D spin cycles when rewards > 0 (like casino reel payoff)
-  const coinRotateY = coinSpinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: hasAnyReward
-      ? [targetPoints >= 500 || targetCashback >= 50 ? '720deg' : '360deg', '0deg']
-      : ['0deg', '0deg'],
-  });
-  const coinScale = coinAnim.interpolate({
-    inputRange: [0, 0.7, 1],
-    outputRange: [0.84, 1.04, 1],
-  });
-
   const formattedCashback = formatRupees(targetCashback);
   const formattedPoints = targetPoints.toLocaleString('en-IN');
 
-  const headingFontSize = isShortScreen
-    ? 30
-    : Math.min(40, Math.max(32, Math.round(windowWidth * 0.084)));
+  const cardHeight = isShortScreen ? 250 : isNarrowPhone ? 268 : 288;
+  const cardValueSize = useMemo(() => {
+    const longest = Math.max(formattedCashback.length, formattedPoints.length);
+    if (longest <= 4) return isNarrowPhone ? 24 : 26;
+    if (longest <= 7) return isNarrowPhone ? 20 : 22;
+    return 18;
+  }, [formattedCashback.length, formattedPoints.length, isNarrowPhone]);
 
-  const baseAmountSize = isNarrowPhone
-    ? 38
-    : isShortScreen
-    ? 44
-    : Math.min(52, Math.max(42, Math.round(Math.min(windowWidth, 440) * 0.12)));
-
-  const maxChars = Math.max(formattedCashback.length, formattedPoints.length);
-  const amountFontSize =
-    maxChars <= 4
-      ? baseAmountSize
-      : Math.max(24, Math.min(baseAmountSize, Math.floor(134 / (maxChars * 0.62))));
+  const storyWidth = isNarrowPhone ? 104 : 112;
+  const productAdWidth = storyWidth * 2 + STORY_GAP;
+  const storyHeight = isShortScreen ? 138 : 150;
 
   return (
     <View style={styles.screenRoot}>
-      {/* Bright crisp porcelain-to-lavender background */}
-      <LinearGradient
-        colors={['#FFFFFF', '#F8F6FC', '#EFEBF9']}
-        locations={[0, 0.52, 1]}
-        start={{ x: 0.12, y: 0 }}
-        end={{ x: 0.88, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <Svg
-        style={StyleSheet.absoluteFill}
-        width="100%"
-        height="100%"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        pointerEvents="none"
-      >
-        <Defs>
-          <RadialGradient id="cornerRightTop" cx="100%" cy="10%" rx="88%" ry="48%">
-            <Stop offset="0%" stopColor="#EDE6FA" stopOpacity="0.65" />
-            <Stop offset="98%" stopColor="#EDE6FA" stopOpacity="0" />
-          </RadialGradient>
-          <RadialGradient id="cornerLeftBottom" cx="0%" cy="85%" rx="80%" ry="46%">
-            <Stop offset="0%" stopColor="#E9E2F8" stopOpacity="0.6" />
-            <Stop offset="98%" stopColor="#E9E2F8" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#cornerRightTop)" />
-        <Rect x="0" y="0" width="100" height="100" fill="url(#cornerLeftBottom)" />
-      </Svg>
-
-      {/* Phone-proportioned column with 18px horizontal padding */}
       <View style={[styles.phoneFrame, isNarrowPhone && styles.phoneFrameNarrow]}>
         <ScrollView
           style={styles.scroll}
@@ -592,160 +489,184 @@ export function RewardRevealView({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: Math.max(insets.top + 22, isShortScreen ? 26 : 42),
-              paddingBottom: 18,
+              paddingTop: Math.max(insets.top + 12, isShortScreen ? 16 : 24),
+              paddingBottom: 14,
             },
           ]}
         >
-          <View style={styles.mainStage}>
-            {/* Top Status Badge */}
-            <View style={styles.statusBadge}>
-              <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M4.5 12.5 L9.5 17.5 L19.5 7"
-                  stroke="#FFFFFF"
-                  strokeWidth={2.7}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-              <Text style={styles.statusBadgeText}>{statusLabel}</Text>
+          <View>
+            {/* Title */}
+            <View style={styles.topHeaderWrap}>
+              <Text style={[styles.heading, isShortScreen && styles.headingShort]}>
+                You earned rewards
+              </Text>
             </View>
 
-            {/* Centered Bold Heading (no exclamation mark) */}
-            <Text style={[styles.heading, { fontSize: headingFontSize }]}>
-              You earned rewards
-            </Text>
-
-            {/* Purple Reward Ticket */}
-            <View
-              style={[styles.ticketShadowWrap, { marginTop: isShortScreen ? 18 : 24 }]}
-              onLayout={handleTicketLayout}
-            >
-              {ticketPath ? (
-                <Svg
-                  width={ticketSize.width}
-                  height={ticketSize.height}
-                  style={StyleSheet.absoluteFill}
-                  pointerEvents="none"
-                >
-                  <Defs>
-                    <SvgLinearGradient id="ticketGrad" x1="0.1" y1="0.05" x2="0.88" y2="0.92">
-                      <Stop offset="0%" stopColor="#8043C1" />
-                      <Stop offset="100%" stopColor="#391468" />
-                    </SvgLinearGradient>
-                    <ClipPath id="ticketClip">
-                      <Path d={ticketPath} />
-                    </ClipPath>
-                  </Defs>
-
-                  <Path d={ticketPath} fill="url(#ticketGrad)" />
-
-                  {/* Subtle curved translucent lines matching reference ticket */}
-                  <G clipPath="url(#ticketClip)">
-                    {[140, 230, 320, 410].map((r, i) => (
-                      <Ellipse
-                        key={i}
-                        cx={ticketSize.width * 1.08}
-                        cy={ticketSize.height * 1.1}
-                        rx={r}
-                        ry={r * 0.72}
-                        fill="none"
-                        stroke="rgba(225, 185, 255, 0.12)"
-                        strokeWidth={1.15}
-                      />
-                    ))}
-                  </G>
-
-                  {/* Dashed Horizontal Perforation */}
-                  <Line
-                    x1={NOTCH_RADIUS + 4}
-                    y1={notchY}
-                    x2={ticketSize.width - NOTCH_RADIUS - 4}
-                    y2={notchY}
-                    stroke="rgba(214, 175, 238, 0.40)"
-                    strokeWidth={1.5}
-                    strokeDasharray="5, 5"
+            {/* Side-by-side Cashback (left) & CI Points (right) Cards */}
+            <View style={styles.cardsRow}>
+              {/* LEFT CARD: CASHBACK (Blue + Close-Up Glossy % Jar) */}
+              <View style={[styles.rewardCard, styles.cashbackJarCard, { height: cardHeight }]}>
+                <View style={styles.cardArtworkWrap} pointerEvents="none">
+                  <Image
+                    source={PERCENT_JAR_IMAGE}
+                    style={styles.cardArtworkImg}
+                    resizeMode="cover"
                   />
-                </Svg>
-              ) : (
-                <LinearGradient
-                  colors={['#8043C1', '#391468']}
-                  start={{ x: 0.1, y: 0.05 }}
-                  end={{ x: 0.88, y: 0.92 }}
-                  style={[StyleSheet.absoluteFill, { borderRadius: TICKET_RADIUS }]}
-                />
-              )}
+                  <LinearGradient
+                    colors={['#E8F1FA', 'rgba(232,241,250,0)']}
+                    style={styles.cardArtworkFadeTop}
+                  />
+                </View>
 
-              {/* Upper Ticket Main Area */}
-              <View style={[styles.ticketMainBody, isShortScreen && styles.ticketMainBodyShort]}>
-                <Text style={styles.ticketLabel}>Reward ticket</Text>
-
-                {/* Metallic Tilted Gold Coin at Upper Right */}
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.coinArt,
-                    isNarrowPhone && styles.coinArtNarrow,
-                    {
-                      opacity: coinOpacity,
-                      transform: [
-                        { perspective: 320 },
-                        { translateY: coinTranslateY },
-                        { rotateY: coinRotateY },
-                        { rotate: coinRotate },
-                        { scale: coinScale },
-                      ],
-                    },
-                  ]}
-                >
-                  <GoldRewardCoin />
-                </Animated.View>
-
-                {/* Two Equal Columns Separated by Translucent Line */}
-                <View style={[styles.columnsRow, isShortScreen && styles.columnsRowShort]}>
-                  <View style={styles.cashbackCol}>
+                <View style={styles.cardTopTextWrap}>
+                  <Text style={styles.cardTitle}>Cashback</Text>
+                  <View style={styles.cardAmountWrap}>
                     <CasinoRewardCounter
                       formattedValue={formattedCashback}
-                      hasReward={targetCashback > 0}
-                      fontSize={amountFontSize}
-                      color="#FFFAFF"
+                      hasReward={hasAnyReward}
+                      fontSize={cardValueSize}
+                      color="#1D4ED8"
                       reduceMotion={reduceMotion}
-                      replayKey={replayCount}
+                      replayKey={0}
                     />
-                    <Text style={styles.colCaption}>Cashback earned</Text>
                   </View>
+                  <Text style={styles.cardSubtitle} numberOfLines={2}>
+                    Instant cashback credited to your wallet
+                  </Text>
+                </View>
 
-                  <View style={styles.pointsCol}>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onPress={onContinue}
+                  style={styles.cardPillBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cardPillBtnText}>Use Cashback</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* RIGHT CARD: CI POINTS (Pink + Close-Up Coral Gift Box) */}
+              <View style={[styles.rewardCard, styles.pointsGiftCard, { height: cardHeight }]}>
+                <View style={styles.cardArtworkWrap} pointerEvents="none">
+                  <Image
+                    source={GIFT_BOX_IMAGE}
+                    style={styles.cardArtworkImg}
+                    resizeMode="cover"
+                  />
+                  <LinearGradient
+                    colors={['#FADCDC', 'rgba(250,220,220,0)']}
+                    style={styles.cardArtworkFadeTop}
+                  />
+                </View>
+
+                <View style={styles.cardTopTextWrap}>
+                  <Text style={styles.cardTitle}>CI Points</Text>
+                  <View style={styles.cardAmountWrap}>
                     <CasinoRewardCounter
                       formattedValue={formattedPoints}
-                      hasReward={targetPoints > 0}
-                      fontSize={amountFontSize}
-                      color="#FFE298"
+                      hasReward={hasAnyReward}
+                      fontSize={cardValueSize}
+                      color="#9A3412"
                       reduceMotion={reduceMotion}
-                      replayKey={replayCount}
+                      replayKey={0}
                     />
-                    <Text style={styles.colCaption}>CI Points earned</Text>
                   </View>
+                  <Text style={styles.cardSubtitle} numberOfLines={2}>
+                    Redeem points across 521+ brands & deals
+                  </Text>
                 </View>
-              </View>
 
-              {/* Narrow Stub (Left Empty, Right 100px Blended Barcode) */}
-              <View style={styles.ticketStub}>
-                <View />
-                <TicketBarcode orderId={orderId} />
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onPress={handleOpenRewardStore}
+                  style={styles.cardPillBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cardPillBtnText}>Redeem Now</Text>
+                </TouchableOpacity>
               </View>
             </View>
+          </View>
 
+          {/* Horizontal Cikka Mall Banner Box */}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => {
+              try {
+                navigateToMainTab(router, 'mall');
+              } catch {}
+            }}
+            style={styles.mallBannerCard}
+            accessibilityRole="button"
+          >
+            <Image
+              source={MALL_BANNER_IMAGE}
+              style={styles.mallBannerBgImg}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={['rgba(15, 23, 42, 0.78)', 'rgba(15, 23, 42, 0.48)', 'rgba(15, 23, 42, 0.22)']}
+              locations={[0, 0.55, 1]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.mallBannerContent}>
+              <Text style={styles.mallBannerTitle}>
+                Redeem your CI Points{'\n'}in Cikka Mall
+              </Text>
+              <Text style={styles.mallBannerSub}>
+                Shop top brands & unlock instant rewards
+              </Text>
+              <View style={styles.mallBannerCta}>
+                <Text style={styles.mallBannerCtaText}>Explore Mall ›</Text>
+              </View>
+            </View>
+          </TouchableOpacity>
+
+          {/* 4 Coupon Boxes (2x2 Grid) */}
+          <View style={styles.couponGrid}>
+            {COUPON_BOXES.map((box) => (
+              <TouchableOpacity
+                key={box.id}
+                activeOpacity={0.9}
+                onPress={handleOpenRewardStore}
+                style={styles.couponGridCard}
+                accessibilityRole="button"
+              >
+                <View style={styles.couponGridTopRow}>
+                  <Text style={styles.couponGridTitle} numberOfLines={2}>
+                    {box.title}
+                  </Text>
+                  <Text style={styles.couponGridArrow}>→</Text>
+                </View>
+                <Text style={styles.couponGridSub} numberOfLines={1}>
+                  {box.subtitle}
+                </Text>
+
+                <View style={styles.couponGridImgWrap}>
+                  <Image
+                    source={box.image}
+                    style={styles.couponGridImg}
+                    resizeMode="contain"
+                  />
+                  <LinearGradient
+                    colors={['#FFFFFF', 'rgba(255, 255, 255, 0)']}
+                    style={styles.couponImgFadeTop}
+                    pointerEvents="none"
+                  />
+                </View>
+              </TouchableOpacity>
+            ))}
           </View>
         </ScrollView>
 
-        {/* Bottom-Anchored Solid Black Button + Reward store> Link */}
+        {/* Bottom Primary CTA */}
         <View
           style={[
             styles.bottomBar,
             {
-              paddingBottom: Math.max(insets.bottom + 12, 16),
+              paddingBottom: Math.max(insets.bottom + 10, 14),
             },
           ]}
         >
@@ -757,17 +678,109 @@ export function RewardRevealView({
           >
             <Text style={styles.okThanksBtnText}>{ctaLabel}</Text>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleOpenRewardStore}
-            style={styles.rewardStoreLink}
-            accessibilityRole="button"
-          >
-            <Text style={styles.rewardStoreText}>Reward store&gt;</Text>
-          </TouchableOpacity>
         </View>
       </View>
+
+      {/* Product / Coupon Preview Sheet */}
+      <Modal
+        visible={!!selectedAd}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedAd(null)}
+      >
+        <TouchableOpacity
+          style={styles.adModalBackdrop}
+          activeOpacity={1}
+          onPress={() => setSelectedAd(null)}
+        >
+          <View style={styles.adModalSheet} onStartShouldSetResponder={() => true}>
+            <View style={styles.adModalHandle} />
+            {selectedAd?.kind === 'product' ? (
+              <>
+                <Text style={styles.adModalTitle}>{selectedAd.product.title}</Text>
+                <Text style={styles.adModalSubtitle}>
+                  {selectedAd.product.brand} • {formatRupees(selectedAd.product.price)} — Earn{' '}
+                  {formatRupees(
+                    getCashbackForPrice(
+                      selectedAd.product.price,
+                      1,
+                      Boolean(selectedAd.product.isSpecialSeller)
+                    )
+                  )}{' '}
+                  cashback +{' '}
+                  {getCIPointsForPrice(
+                    selectedAd.product.price,
+                    1,
+                    Boolean(selectedAd.product.isSpecialSeller),
+                    selectedAd.product.brand
+                  )}{' '}
+                  CI Points.
+                </Text>
+                <View style={styles.adModalActions}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.adModalPrimaryBtn}
+                    onPress={() => {
+                      const prod = selectedAd.product;
+                      setSelectedAd(null);
+                      try {
+                        handleMainNavigate(router, 'mall-product', {
+                          id: prod.id,
+                          product: JSON.stringify(prod),
+                        });
+                      } catch { }
+                    }}
+                  >
+                    <Text style={styles.adModalPrimaryText}>View Product</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    style={styles.adModalCloseBtn}
+                    onPress={() => setSelectedAd(null)}
+                  >
+                    <Text style={styles.adModalCloseText}>Close</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : selectedAd?.kind === 'coupon' ? (
+              <>
+                <Text style={styles.adModalTitle}>{selectedAd.coupon.title} Voucher</Text>
+                <Text style={styles.adModalSubtitle}>
+                  Save {selectedAd.coupon.discountPercentage}% on {selectedAd.coupon.title} gift
+                  vouchers. Redeem starting from {rupeesToCiPoints(selectedAd.coupon.minDenom)} CI
+                  Points (₹{selectedAd.coupon.minDenom}).
+                </Text>
+                <View style={styles.adModalActions}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.adModalPrimaryBtn}
+                    onPress={() => {
+                      const coup = selectedAd.coupon;
+                      setSelectedAd(null);
+                      if (coup.isLiveBrand) {
+                        try {
+                          handleMainNavigate(router, 'rewards', { brandId: coup.id });
+                          return;
+                        } catch { }
+                      }
+                      handleOpenRewardStore();
+                    }}
+                  >
+                    <Text style={styles.adModalPrimaryText}>Redeem Coupon</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    style={styles.adModalCloseBtn}
+                    onPress={() => setSelectedAd(null)}
+                  >
+                    <Text style={styles.adModalCloseText}>Close</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -782,113 +795,123 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
   phoneFrameNarrow: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'flex-start',
-    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  mainStage: {
-    width: '100%',
+  topHeaderWrap: {
     alignItems: 'center',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#7D41BD',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 7,
-  },
-  statusBadgeText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    marginBottom: 24,
   },
   heading: {
     fontFamily: 'Inter_700Bold',
+    fontSize: 28,
     fontWeight: '700',
-    color: '#22162F',
+    color: '#111827',
     textAlign: 'center',
-    letterSpacing: -1.4,
-    lineHeight: 42,
-    marginTop: 14,
+    letterSpacing: -0.8,
+    lineHeight: 34,
+    marginTop: 4,
   },
-  ticketShadowWrap: {
+  headingShort: {
+    fontSize: 24,
+    lineHeight: 30,
+    marginTop: 2,
+  },
+  cardsRow: {
+    flexDirection: 'row',
     width: '100%',
-    borderRadius: TICKET_RADIUS,
-    shadowColor: '#492078',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.24,
-    shadowRadius: 18,
-    elevation: 10,
+    gap: 12,
   },
-  ticketMainBody: {
-    minHeight: 185,
-    paddingHorizontal: 22,
-    paddingTop: 19,
-    paddingBottom: 20,
+  rewardCard: {
+    flex: 1,
+    borderRadius: 22,
+    overflow: 'hidden',
     position: 'relative',
   },
-  ticketMainBodyShort: {
-    minHeight: 162,
-    paddingTop: 16,
-    paddingBottom: 16,
+  pointsGiftCard: {
+    backgroundColor: '#FADCDC',
   },
-  ticketLabel: {
-    fontFamily: Platform.select({
-      web: 'Arial, sans-serif',
-      ios: 'Arial',
-      android: 'sans-serif',
-      default: 'System',
-    }),
-    fontSize: 14,
-    fontWeight: '400',
-    letterSpacing: 0,
-    color: '#F3E2FF',
+  cashbackJarCard: {
+    backgroundColor: '#E8F1FA',
   },
-  coinArt: {
+  cardArtworkWrap: {
     position: 'absolute',
-    top: 8,
-    right: 18,
-    width: 76,
-    height: 76,
+    bottom: -2,
+    left: 0,
+    right: 0,
+    height: '62%',
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+  },
+  cardArtworkImg: {
+    width: '100%',
+    height: '100%',
+  },
+  cardArtworkFadeTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 22,
+  },
+  cardTopTextWrap: {
+    paddingTop: 18,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  cardTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: -0.4,
+    textAlign: 'center',
+  },
+  cardAmountWrap: {
+    marginTop: 4,
+    marginBottom: 4,
+    alignItems: 'center',
+  },
+  cardSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    fontWeight: '400',
+    lineHeight: 16,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  cardPillBtn: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 3,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  coinArtNarrow: {
-    right: 10,
-  },
-  columnsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 42,
-    marginBottom: 4,
-  },
-  columnsRowShort: {
-    marginTop: 32,
-  },
-  cashbackCol: {
-    flex: 1,
-    alignItems: 'center',
-    paddingRight: 12,
-  },
-  pointsCol: {
-    flex: 1,
-    alignItems: 'center',
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(208, 175, 229, 0.42)',
-    paddingLeft: 12,
+  cardPillBtnText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
   },
   counterRow: {
     flexDirection: 'row',
@@ -909,57 +932,191 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     marginRight: 1,
   },
-  colCaption: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 14,
-    fontWeight: '400',
-    color: '#F4E8FF',
-    marginTop: 6,
-    textAlign: 'center',
+  adsSection: {
+    marginTop: 28,
+    paddingTop: 12,
+    paddingBottom: 6,
+    width: '100%',
   },
-  ticketStub: {
-    height: STUB_HEIGHT,
-    paddingHorizontal: 22,
+  adsSectionTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 21,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: -0.5,
+    marginBottom: 12,
+  },
+  adsScrollContent: {
+    gap: STORY_GAP,
+    paddingRight: 4,
+  },
+  productAdCardOuter: {
     flexDirection: 'row',
-    alignItems: 'center',
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#090910',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  productPhotoPane: {
+    flex: 1,
+    backgroundColor: '#F3F4F6',
+    position: 'relative',
+  },
+  productPhotoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  productBrandTag: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: 'rgba(17, 24, 39, 0.78)',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    maxWidth: '86%',
+  },
+  productBrandTagText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  productOfferPane: {
+    flex: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 9,
     justifyContent: 'space-between',
   },
-  replayBtn: {
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minHeight: 40,
+  productOfferPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#10B981',
     borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+  },
+  productOfferPillText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  productAdTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 15,
+    color: '#FFFFFF',
+  },
+  productPriceBlock: {
+    gap: 1,
+  },
+  productAdPrice: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  productAdPoints: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#FBBF24',
+  },
+  productShopCta: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  productShopCtaText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#F9FAFB',
+  },
+  couponAdCardOuter: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  couponMediaBox: {
+    flex: 1,
+    backgroundColor: '#F3F4F6',
+    position: 'relative',
+  },
+  couponPhotoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  couponFallbackBg: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  replayText: {
-    fontFamily: Platform.select({
-      web: 'Arial, sans-serif',
-      ios: 'Arial',
-      android: 'sans-serif',
-      default: 'System',
-    }),
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#2D1D3B',
+  couponFallbackMonogram: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  couponSaveBadge: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    backgroundColor: '#EC4899',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    zIndex: 3,
+  },
+  couponSaveText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  couponBottomBar: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  couponBrandTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#111827',
+    textAlign: 'center',
   },
   bottomBar: {
     width: '100%',
     paddingTop: 10,
+    backgroundColor: 'transparent',
   },
   okThanksBtn: {
     width: '100%',
-    minHeight: 52,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    minHeight: 50,
+    borderRadius: 14,
+    backgroundColor: '#111827',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 5,
   },
   okThanksBtnText: {
     fontFamily: 'Inter_600SemiBold',
@@ -967,16 +1124,194 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#FFFFFF',
   },
-  rewardStoreLink: {
-    alignSelf: 'center',
-    marginTop: 10,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+  mallBannerCard: {
+    width: '100%',
+    minHeight: 118,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    overflow: 'hidden',
+    marginTop: 22,
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  rewardStoreText: {
-    fontFamily: 'Inter_500Medium',
+  mallBannerBgImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  mallBannerContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    maxWidth: '82%',
+    zIndex: 2,
+  },
+  mallBannerTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16.5,
+    fontWeight: '700',
+    lineHeight: 21,
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  mallBannerSub: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.85)',
+    marginTop: 3,
+  },
+  mallBannerCta: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  mallBannerCtaText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  couponGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 14,
+    marginTop: 22,
+    marginBottom: 12,
+    width: '100%',
+  },
+  couponGridCard: {
+    width: '47.8%',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 12,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  couponGridTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  couponGridArrow: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  couponGridTitle: {
+    flex: 1,
+    fontFamily: 'Inter_700Bold',
     fontSize: 14,
-    fontWeight: '500',
-    color: '#4B4B52',
+    fontWeight: '700',
+    lineHeight: 18,
+    color: '#111827',
+    letterSpacing: -0.2,
+  },
+  couponGridSub: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 3,
+    marginBottom: 10,
+  },
+  couponGridImgWrap: {
+    width: '100%',
+    height: 112,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    position: 'relative',
+  },
+  couponImgFadeTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 14,
+  },
+  couponGridImg: {
+    width: '100%',
+    height: '100%',
+  },
+  adModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  adModalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 28,
+  },
+  adModalHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D1D5DB',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  adModalTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  adModalSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#4B5563',
+    marginBottom: 18,
+  },
+  adModalActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  adModalPrimaryBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adModalPrimaryText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  adModalCloseBtn: {
+    paddingHorizontal: 18,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adModalCloseText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#374151',
   },
 });
