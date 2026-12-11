@@ -78,6 +78,7 @@ const MallCategoryProductCard = React.memo(({
   onShare,
   onToggleWishlist,
 }: MallCategoryProductCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   const isSpecial = isSpecialZone || isSpecialSellerProduct(item);
   const numericPrice = Number(item.price || 0);
   const ciPts = getCIPointsForPrice(numericPrice, 1, isSpecial);

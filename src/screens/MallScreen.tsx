@@ -453,6 +453,7 @@ const MemoizedMallProductCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedMallProductCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
   const cardBg = isSpecial ? '#DBEAFE' : '#EDF3F9';
@@ -551,6 +552,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedCuratedEssentialCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
   const rewardPts = getCIPointsForPrice(item.price, 1, true);
   const discount = getProductDiscount(item.id, item.title);

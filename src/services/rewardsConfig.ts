@@ -87,7 +87,9 @@ export const BUILT_IN_REWARDS_CONFIG: PublicRewardsConfig = {
 };
 
 const STORAGE_KEY = 'cikka.rewardsConfig.v2';
-const MIN_REFRESH_MS = 60_000;
+const MIN_REFRESH_MS = 15_000;
+/** While the app is open, re-check for newly published settings this often. */
+const POLL_MS = 30_000;
 
 let current: PublicRewardsConfig = BUILT_IN_REWARDS_CONFIG;
 let lastFetchAt = 0;
@@ -179,10 +181,17 @@ export function startRewardsConfigSync(): () => void {
     .catch(() => {})
     .finally(() => { refreshRewardsConfig(true); });
 
+  let poll: ReturnType<typeof setInterval> | null = setInterval(() => refreshRewardsConfig(), POLL_MS);
   const sub = AppState.addEventListener('change', (state) => {
-    if (state === 'active') refreshRewardsConfig();
+    if (state === 'active') {
+      refreshRewardsConfig(true);
+      if (!poll) poll = setInterval(() => refreshRewardsConfig(), POLL_MS);
+    } else if (poll) {
+      clearInterval(poll); // no polling in the background
+      poll = null;
+    }
   });
-  return () => { sub.remove(); started = false; };
+  return () => { sub.remove(); if (poll) clearInterval(poll); started = false; };
 }
 
 export function subscribeRewardsConfig(fn: (c: PublicRewardsConfig) => void): () => void {
