@@ -1,4 +1,5 @@
 /* ── CIKKA MALL CATALOG DATA SERVICE & OPTIMIZED CONSTANTS ── */
+import { getRewardsConfig } from '@/services/rewardsConfig';
 import {
   CI_POINTS_PER_RUPEE,
   NORMAL_SELLER_COMMISSION_RATE,
@@ -1468,6 +1469,11 @@ export const getRedemptionPointsForPrice = (
   return calculateRewardProductPoints(price, commRate);
 };
 
+/**
+ * CI Points a buyer earns on a Cikka Mall purchase.
+ * Rates come from the Founder Note dashboard (see services/rewardsConfig.ts);
+ * built-in defaults are 8.5% normal / 25% special of GSV, at 6 CI Points = ₹1.
+ */
 export const getCIPointsForPrice = (
   price: number,
   qty = 1,
@@ -1477,24 +1483,22 @@ export const getCIPointsForPrice = (
   const total = (price || 0) * (qty || 1);
   if (total <= 0) return '0';
 
+  const cfg = getRewardsConfig();
+  if (!cfg.mall.enabled) return '0';
+
   const isSpecial =
     isSpecialOrPercent === true ||
     isSpecialOrPercent === 25 ||
     (typeof brand === 'string' && isSpecialSellerBrand(brand));
 
-  let pts = 0;
-  if (isSpecial) {
-    // Special seller: committed 25% rewards at 6 CI Points = ₹1 (matches HTML simulator)
-    const rewardRupees = Math.round((total * 0.25 + Number.EPSILON) * 100) / 100;
-    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
-  } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
-    const rewardRupees = Math.round((total * (isSpecialOrPercent / 100) + Number.EPSILON) * 100) / 100;
-    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
-  } else {
-    // Normal seller: Buyer Reward Rate (r) = 8.5% of GSV, 6 CI Points per ₹1 (matches HTML simulator)
-    const rewardRupees = Math.round((total * NORMAL_SELLER_BUYER_REWARD_RATE + Number.EPSILON) * 100) / 100;
-    pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
-  }
+  const ratePercent = isSpecial
+    ? cfg.mall.rewardRatePercent.special
+    : typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0
+      ? isSpecialOrPercent
+      : cfg.mall.rewardRatePercent.normal;
+
+  const rewardRupees = Math.round((total * (ratePercent / 100) + Number.EPSILON) * 100) / 100;
+  const pts = Math.floor(rewardRupees * (CI_POINTS_PER_RUPEE || 6));
   return pts.toLocaleString('en-IN');
 };
 
@@ -1508,24 +1512,21 @@ export const getProductDiscount = (id: string, title?: string): number => {
   return discounts[hash % discounts.length];
 };
 
+/** Cikka Mall cashback: slab by order value (dashboard-managed), × multiplier for special sellers. */
 export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = false): number => {
   const total = (price || 0) * (qty || 1);
   if (total <= 0) return 0;
 
-  let baseCashback = 2;
-  if (total <= 100) {
-    baseCashback = 2;
-  } else if (total <= 500) {
-    baseCashback = 7;
-  } else if (total <= 2000) {
-    baseCashback = 12;
-  } else if (total <= 5000) {
-    baseCashback = 21;
-  } else {
-    baseCashback = 30;
-  }
+  const cfg = getRewardsConfig();
+  if (!cfg.mall.enabled) return 0;
 
-  return isSpecialSeller ? baseCashback * 2 : baseCashback;
+  const slabs = cfg.mall.cashbackSlabs;
+  let slab = slabs[0];
+  for (const s of slabs) if (total >= s.min) slab = s;
+  const base = slab?.cashbackDefault ?? 0;
+
+  const amount = isSpecialSeller ? base * cfg.mall.specialSellerCashbackMultiplier : base;
+  return Math.round(amount * 100) / 100;
 };
 
 export const getCIPointsForBillPayment = (

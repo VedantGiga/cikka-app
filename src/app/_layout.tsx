@@ -32,6 +32,7 @@ import { WishlistProvider } from '../context/WishlistContext';
 import { GlobalCardRefetchHost } from '../components/pay/GlobalCardRefetchHost';
 import AppLockScreen from '../screens/AppLockScreen';
 import { trackUserActivity } from '../utils/activityTracker';
+import { startRewardsConfigSync } from '../services/rewardsConfig';
 
 SplashScreen.preventAutoHideAsync().catch(() => { });
 if (Platform.OS !== 'web') {
@@ -239,6 +240,9 @@ export default function RootLayout() {
     Inter_800ExtraBold,
     Inter_900Black,
   });
+
+  // Reward logic (Cikka Mall / Cikka Pay) is managed from the Founder Note dashboard.
+  useEffect(() => startRewardsConfigSync(), []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

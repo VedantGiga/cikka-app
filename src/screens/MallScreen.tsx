@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -1850,6 +1851,7 @@ const MallSearchInput = React.memo<{
 });
 
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
+  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const { appWidth, appHeight } = useResponsiveLayout();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
   const mScale = isTablet

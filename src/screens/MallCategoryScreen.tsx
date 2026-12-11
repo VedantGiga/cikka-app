@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
@@ -166,6 +167,7 @@ const MallCategoryProductCard = React.memo(({
 });
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
+  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
   const sanitizeParam = (val: any): string | undefined => {
     if (val === undefined || val === null) return undefined;

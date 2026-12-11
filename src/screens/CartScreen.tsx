@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
 import { getCIPointsForPrice, getRedemptionPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
@@ -41,6 +42,7 @@ export interface CartScreenProps {
 export type CartItemType = CartItem;
 
 export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
+  const rewardsConfig = useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
@@ -173,7 +175,18 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     );
   }, [cartItems]);
 
-  const ciPtsEarned = getCIPointsForPrice(quote ? quote.subtotal : 0, 1, isCartSpecial);
+  const ciPtsEarned = React.useMemo(() => {
+    const totalPts = cartItems.reduce((sum, item) => {
+      const prod: any = item.product || item;
+      const itemSpecial = Boolean(
+        prod?.isSpecialSeller || isSpecialSellerProduct(prod) || isSpecialSellerBrand(prod?.brand)
+      );
+      const price = Number(prod?.price ?? 0);
+      const pts = Number(String(getCIPointsForPrice(price, item.qty, itemSpecial)).replace(/,/g, '')) || 0;
+      return sum + pts;
+    }, 0);
+    return totalPts.toLocaleString('en-IN');
+  }, [cartItems, rewardsConfig]);
   const canCheckout = !!quote && !quoteStale && blockedItems.length === 0;
 
   const handleProceedToCheckout = () => {
