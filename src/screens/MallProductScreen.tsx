@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { apiRequest } from '@/api/client';
 import { AddReviewModal } from '@/components/mall/AddReviewModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
@@ -59,6 +60,7 @@ export interface MallProductScreenProps {
 }
 
 export default function MallProductScreen({ onNavigate, onBack, data }: MallProductScreenProps) {
+  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   let router: any = null;
   try {
     router = useRouter();

@@ -891,10 +891,10 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                         <View style={styles.lightTimelineLine} />
                       </View>
                       <View style={styles.lightTimelineMeta}>
-                        <Text style={styles.lightTimelineTitle}>
+                        <Text style={styles.lightTimelineTitleInactive}>
                           {shipmentDetails?.current_status || 'In Transit'}
                         </Text>
-                        <Text style={styles.lightTimelineSub}>
+                        <Text style={styles.lightTimelineSubInactive}>
                           {shipmentDetails?.location || 'Gurgaon Fulfillment Hub (122008)'}
                         </Text>
                       </View>
@@ -909,8 +909,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                         } />
                       </View>
                       <View style={styles.lightTimelineMeta}>
-                        <Text style={styles.lightTimelineTitle}>Delivered</Text>
-                        <Text style={styles.lightTimelineSub}>Expected by {estimatedDelivery}</Text>
+                        <Text style={styles.lightTimelineTitleInactive}>Delivered</Text>
+                        <Text style={styles.lightTimelineSubInactive}>Expected by {estimatedDelivery}</Text>
                       </View>
                     </View>
                   </View>

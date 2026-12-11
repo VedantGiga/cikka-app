@@ -1,3 +1,4 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { apiRequest, isApiError } from '@/api/client';
 import { GPayLogo, PhonePeLogo, PaytmLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -436,6 +437,7 @@ const describeCardError = (err: unknown, fallback: string): string => {
 };
 
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
+  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const insets = useSafeAreaInsets();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
@@ -1799,12 +1801,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       perItemCiPoints > 0
         ? perItemCiPoints
         : Number(String(getCIPointsForPrice(rewardBaseRupees, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
+    // Prefer what the backend actually credits (dashboard-managed); local estimate only as fallback.
     const earnedCiPoints =
-      perItemCiPoints > 0
-        ? perItemCiPoints
-        : (res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
-          ? Number(res.ci_points_earned) || 0
-          : fallbackCiPoints);
+      res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
+        ? Number(res.ci_points_earned) || 0
+        : fallbackCiPoints;
     const earnedCashback =
       res?.cashback_earned !== undefined && res?.cashback_earned !== null
         ? Number(res.cashback_earned) || 0
