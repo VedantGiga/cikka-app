@@ -624,7 +624,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
-  // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
+  // Dynamic authenticated user profile (PAN name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();

@@ -619,6 +619,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               onNavigate={onNavigate}
               isActive={isActive && tab === 'coupons'}
               initialBrandId={data?.brandId ? String(data.brandId) : undefined}
+              initialBrand={data?.brand && typeof data.brand === 'object' ? data.brand : undefined}
+              initialBrandNonce={data?.openNonce ?? data?._ts}
               onSearchOpenChange={setIsCouponsSearchOpen}
               onOrderSuccess={handleCouponOrderSuccess}
             />

@@ -161,7 +161,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const cardSheetAnim = useState(() => new Animated.Value(600))[0];
   const otpSheetAnim = useState(() => new Animated.Value(600))[0];
 
-  // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
+  // Authenticated user profile (PAN name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();

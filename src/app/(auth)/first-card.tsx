@@ -8,12 +8,13 @@ export default function FirstCardRoute() {
   const registeredName = typeof params.registeredName === 'string' ? params.registeredName : '';
   const phone = typeof params.phone === 'string' ? params.phone : '';
 
-  const proceedToNext = (cardholderName?: string) => {
+  const proceedToNext = (cardholderName?: string, cardArt?: string) => {
     const finalName = cardholderName || registeredName;
     router.push({
       pathname: '/(auth)/card-success',
       params: {
         registeredName: finalName,
+        ...(cardArt ? { cardArt } : {}),
       },
     });
   };

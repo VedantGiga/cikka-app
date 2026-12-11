@@ -56,6 +56,48 @@ const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
 const PRESET_AMOUNTS = [100, 200, 1000, 2000];
 
+type BrandAmountRules = {
+  /** Only these exact amounts are accepted (Hubble FIXED denomination brands). */
+  fixed: number[] | null;
+  min: number;
+  max: number;
+  presets: number[];
+};
+
+/** Per-brand amount rules from Hubble's amountRestrictions (falls back to app defaults). */
+const getBrandAmountRules = (brand?: {
+  denominationType?: string;
+  amountRestrictions?: {
+    minVoucherAmount?: number;
+    maxVoucherAmount?: number;
+    minOrderAmount?: number;
+    maxOrderAmount?: number;
+    denominations?: number[] | null;
+  };
+} | null): BrandAmountRules => {
+  const r = brand?.amountRestrictions || {};
+  const list = Array.isArray(r.denominations)
+    ? Array.from(new Set(r.denominations.map(Number).filter((n) => Number.isFinite(n) && n > 0))).sort((a, b) => a - b)
+    : [];
+  const isFixed = String(brand?.denominationType || '').toUpperCase() === 'FIXED' && list.length > 0;
+  if (isFixed) {
+    return { fixed: list, min: list[0], max: list[list.length - 1], presets: list.slice(0, 6) };
+  }
+  const min = Math.max(MIN_GIFT_CARD_VALUE, Number(r.minVoucherAmount || r.minOrderAmount) || MIN_GIFT_CARD_VALUE);
+  const max = Math.max(min, Math.min(MAX_GIFT_CARD_VALUE, Number(r.maxVoucherAmount || r.maxOrderAmount) || MAX_GIFT_CARD_VALUE));
+  let presets = PRESET_AMOUNTS.filter((a) => a >= min && a <= max);
+  if (presets.length === 0) presets = Array.from(new Set([min, max]));
+  return { fixed: null, min, max, presets };
+};
+
+/** Snap an amount to what the brand accepts (nearest allowed fixed value, or clamp to range). */
+const snapToBrandAmount = (value: number, rules: BrandAmountRules): number => {
+  if (rules.fixed) {
+    return rules.fixed.reduce((best, d) => (Math.abs(d - value) < Math.abs(best - value) ? d : best), rules.fixed[0]);
+  }
+  return Math.min(rules.max, Math.max(rules.min, value));
+};
+
 const FLOAT_BURGER_IMG = require('../../assets/images/rewards-float-burger.png');
 const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.png');
 const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
@@ -75,6 +117,10 @@ export interface HubbleCouponsSectionProps {
   isActive?: boolean;
   onSearchOpenChange?: (open: boolean) => void;
   initialBrandId?: string;
+  /** Full brand object passed from another screen (e.g. All Coupons → Popular brands). */
+  initialBrand?: BrandItem;
+  /** Changes on every open request so the same brand can be opened again. */
+  initialBrandNonce?: string | number;
 }
 
 export interface BrandItem {
@@ -92,6 +138,16 @@ export interface BrandItem {
   iconImageUrl?: string;
   thumbnailUrl?: string;
   defaultDenomination?: number;
+  /** Hubble: FIXED = only the listed denominations; FLEXIBLE = any amount in range. */
+  denominationType?: string;
+  amountRestrictions?: {
+    minOrderAmount?: number;
+    maxOrderAmount?: number;
+    minVoucherAmount?: number;
+    maxVoucherAmount?: number;
+    maxVouchersPerOrder?: number;
+    denominations?: number[] | null;
+  };
   discountPercentage?: number;
   termsAndConditions?: string[];
   howToUseInstructions?: any;
@@ -994,6 +1050,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   userEmail = '',
   searchQuery: externalSearch = '',
   initialBrandId,
+  initialBrand,
+  initialBrandNonce,
   onOrderSuccess,
   onNavigate,
   isActive = true,
@@ -1328,6 +1386,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     iconImageUrl: b.iconImageUrl,
     thumbnailUrl: b.thumbnailUrl,
     defaultDenomination: b.amountRestrictions?.minOrderAmount || 250,
+    denominationType: b.denominationType,
+    amountRestrictions: b.amountRestrictions,
     discountPercentage: b.discountPercentage || 0,
     termsAndConditions: b.termsAndConditions || [],
     howToUseInstructions: b.howToUseInstructions || [],
@@ -1427,20 +1487,36 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     }
   }, [activeCategory, resetNavScroll]);
 
+  const brandAmountRules = getBrandAmountRules(selectedBrand);
+
   const handleInlineAmountChange = (text: string) => {
+    const rules = brandAmountRules;
     const cleanNum = text.replace(/[^0-9]/g, '');
     setCustomAmountInput(cleanNum);
     if (!cleanNum) {
-      setCustomAmountError(`Min ₹${MIN_GIFT_CARD_VALUE} • Max ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
+      setCustomAmountError(
+        rules.fixed
+          ? `Available: ${rules.fixed.map((d) => `₹${d.toLocaleString()}`).join(', ')}`
+          : `Min ₹${rules.min.toLocaleString()} • Max ₹${rules.max.toLocaleString()}`
+      );
       return;
     }
     const val = parseInt(cleanNum, 10);
-    if (val > MAX_GIFT_CARD_VALUE) {
-      setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
-      setDenomination(MAX_GIFT_CARD_VALUE);
-      setCustomAmountError(`Max value is ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
-    } else if (val < MIN_GIFT_CARD_VALUE) {
-      setCustomAmountError(`Min value is ₹${MIN_GIFT_CARD_VALUE}`);
+    if (rules.fixed) {
+      if (rules.fixed.includes(val)) {
+        setDenomination(val);
+        setCustomAmountError(null);
+      } else {
+        setCustomAmountError(`Available: ${rules.fixed.map((d) => `₹${d.toLocaleString()}`).join(', ')}`);
+      }
+      return;
+    }
+    if (val > rules.max) {
+      setCustomAmountInput(String(rules.max));
+      setDenomination(rules.max);
+      setCustomAmountError(`Max value is ₹${rules.max.toLocaleString()}`);
+    } else if (val < rules.min) {
+      setCustomAmountError(`Min value is ₹${rules.min.toLocaleString()}`);
     } else {
       setDenomination(val);
       setCustomAmountError(null);
@@ -1449,20 +1525,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const handleInlineAmountBlur = () => {
     setIsAmountFocused(false);
-    const val = parseInt(customAmountInput, 10);
-    if (isNaN(val) || val < MIN_GIFT_CARD_VALUE) {
-      const fallback = Math.max(MIN_GIFT_CARD_VALUE, isNaN(val) ? 100 : val);
-      setCustomAmountInput(String(fallback));
-      setDenomination(fallback);
-      setCustomAmountError(null);
-    } else if (val > MAX_GIFT_CARD_VALUE) {
-      setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
-      setDenomination(MAX_GIFT_CARD_VALUE);
-      setCustomAmountError(null);
-    } else {
-      setDenomination(val);
-      setCustomAmountError(null);
-    }
+    const parsed = parseInt(customAmountInput, 10);
+    const next = snapToBrandAmount(isNaN(parsed) ? brandAmountRules.presets[0] : parsed, brandAmountRules);
+    setCustomAmountInput(String(next));
+    setDenomination(next);
+    setCustomAmountError(null);
   };
 
   // Modals state
@@ -1670,8 +1737,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id)
   useEffect(() => {
-    const rawTarget = String(initialBrandId || '').trim();
-    if (!rawTarget || handledDeepLinkBrandRef.current === rawTarget) return;
+    const rawTarget = String(initialBrandId || initialBrand?.id || '').trim();
+    const requestKey = `${rawTarget}::${initialBrandNonce ?? ''}`;
+    if (!rawTarget || handledDeepLinkBrandRef.current === requestKey) return;
     const pool = [...allCatalogBrands, ...brands, ...INITIAL_FEATURED_BRANDS];
     const targetLower = rawTarget.toLowerCase();
     const matched = pool.find(
@@ -1680,11 +1748,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         b.title.toLowerCase() === targetLower ||
         b.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetLower
     );
-    if (matched) {
-      handledDeepLinkBrandRef.current = rawTarget;
-      handleSelectBrand(matched);
+    // Prefer the full catalogue entry; otherwise open the brand object we were handed,
+    // so the page opens immediately instead of waiting for the catalogue to load.
+    const target = matched || (initialBrand && initialBrand.id ? initialBrand : null);
+    if (target) {
+      handledDeepLinkBrandRef.current = requestKey;
+      handleSelectBrand(target);
     }
-  }, [initialBrandId, allCatalogBrands, brands]);
+  }, [initialBrandId, initialBrand, initialBrandNonce, allCatalogBrands, brands]);
 
   // When active category changes, fetch brands for that category
   useEffect(() => {
@@ -1733,9 +1804,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setTicketBackSide('none');
     ticketFlipAnim.setValue(0);
     setSelectedBrand(brand);
-    const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
-      ? (brand.defaultDenomination as number)
-      : 100;
+    // Start on an amount this brand actually sells (Hubble rejects anything else).
+    const rules = getBrandAmountRules(brand);
+    const preferred = rules.presets.includes(100) ? 100 : rules.presets[0];
+    const initialDenom = snapToBrandAmount(preferred ?? 100, rules);
     setDenomination(initialDenom);
     setCustomAmountInput(String(initialDenom));
     setCustomAmountError(null);
@@ -3632,7 +3704,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       <View style={styles.detailDenomSection}>
                         <Text style={styles.presetPillsLabel}>SELECT DENOMINATION</Text>
                         <View style={styles.customPresetPillsRow}>
-                          {PRESET_AMOUNTS.map((amt) => {
+                          {brandAmountRules.presets.map((amt) => {
                             const isSelected = denomination === amt;
                             return (
                               <TouchableOpacity

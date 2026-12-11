@@ -1,19 +1,25 @@
 import { apiRequest } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { useAuth } from '@/context/AuthContext';
+import {
+  checkPanForm,
+  PAN_ERROR_MESSAGES,
+  PanErrorCode,
+  parseDob,
+} from '@/utils/panValidation';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   useWindowDimensions,
   View
 } from 'react-native';
@@ -26,18 +32,40 @@ export interface AuthPanScreenProps {
   data?: any;
 }
 
-function validatePanCharacterFormat(val: string): boolean {
-  for (let i = 0; i < val.length; i++) {
-    const char = val[i];
-    if (i < 5) {
-      if (!/[A-Z]/.test(char)) return false;
-    } else if (i < 9) {
-      if (!/[0-9]/.test(char)) return false;
-    } else if (i === 9) {
-      if (!/[A-Z]/.test(char)) return false;
+type FieldKey = 'dob' | 'pan';
+
+const TEST_BYPASS_PAN = 'AAAAA1111A';
+
+/** Auto-inserts slashes: "15081998" -> "15/08/1998". */
+function formatDobInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+/** Live per-field errors while typing (the full rules run again on submit and on the server). */
+function liveFieldErrors(values: Record<FieldKey, string>, touched: Record<FieldKey, boolean>) {
+  const errors: Partial<Record<FieldKey, string>> = {};
+  if (values.dob.length === 10) {
+    const d = parseDob(values.dob);
+    if (!d) errors.dob = PAN_ERROR_MESSAGES.DOB_INVALID;
+    else {
+      const r = checkPanForm({ dob: values.dob, pan: 'AAAPA1111A' });
+      if (!r.ok && (r.errorCode === 'DOB_INVALID' || r.errorCode === 'DOB_UNDERAGE')) errors.dob = r.message;
     }
+  } else if (touched.dob && values.dob.length > 0) {
+    errors.dob = 'Use DD/MM/YYYY';
   }
-  return true;
+
+  const pan = values.pan;
+  if (pan.length === 10) {
+    const r = checkPanForm({ dob: '01/01/1990', pan });
+    if (!r.ok && r.field === 'pan') errors.pan = r.message;
+  } else if (touched.pan && pan.length > 0) {
+    errors.pan = 'PAN must be 10 characters (e.g. ABCDE1234F)';
+  }
+  return errors;
 }
 
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
@@ -47,84 +75,82 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
   const isCompactTabletHeight = isTablet && windowHeight < 850;
   const isWideTablet = isTablet && windowWidth >= 860;
   const { updateUserProfile } = useAuth();
-  const [pan, setPan] = useState(
-    data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : ''
-  );
-  const [focused, setFocused] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
 
-  const handlePanChange = (val: string) => {
-    const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
-    setPan(clean);
+  const [values, setValues] = useState<Record<FieldKey, string>>({
+    dob: data?.dob ? String(data.dob) : '',
+    pan: data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : '',
+  });
+  const [touched, setTouched] = useState<Record<FieldKey, boolean>>({ dob: false, pan: false });
+  const [focusedField, setFocusedField] = useState<FieldKey | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState<{ field: FieldKey | null; message: string } | null>(null);
+
+  const dobRef = useRef<TextInput>(null);
+  const panRef = useRef<TextInput>(null);
+
+  const setField = (field: FieldKey, raw: string) => {
+    let next = raw;
+    if (field === 'dob') next = formatDobInput(raw);
+    if (field === 'pan') next = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    setValues((prev) => ({ ...prev, [field]: next }));
     setServerError(null);
   };
 
-  const isFormatValid = validatePanCharacterFormat(pan);
-  const isComplete = pan.length === 10 && isFormatValid;
+  const markTouched = (field: FieldKey) => setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+
+  const fieldErrors = liveFieldErrors(values, touched);
+  const fullCheck = checkPanForm(values);
+  const bothEntered = values.pan.length === 10 && values.dob.length === 10;
+  const isComplete = bothEntered && (fullCheck.ok || values.pan === TEST_BYPASS_PAN);
+
+  const errorFor = (field: FieldKey): string | undefined =>
+    serverError && serverError.field === field ? serverError.message : fieldErrors[field];
 
   const handleVerify = async () => {
-    const formattedPan = pan.toUpperCase().trim();
+    Keyboard.dismiss();
+    setTouched({ dob: true, pan: true });
 
-    if (!formattedPan || formattedPan.length !== 10) {
-      setServerError('Please enter a valid 10-character PAN.');
+    // Testing bypass: PAN AAAAA1111A skips every check and the network call.
+    if (values.pan === TEST_BYPASS_PAN) {
+      updateUserProfile({ panNumber: values.pan, panVerified: true });
+      onNavigate?.('auth-verify', { ...data, pan: values.pan, category: 'INDIVIDUAL' });
       return;
     }
 
-    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-
-    if (!panRegex.test(formattedPan)) {
-      setServerError('Invalid PAN format. Example: ABCDE1234F');
-      return;
-    }
-
-    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately without any network calls
-    if (formattedPan === 'AAAAA1111A') {
-      const bypassName = 'Cikka Member';
-      updateUserProfile({
-        name: bypassName,
-        panNumber: formattedPan,
-        panVerified: true,
-      });
-
-      onNavigate?.('auth-verify', {
-        ...data,
-        pan: formattedPan,
-        registeredName: bypassName,
-        category: 'INDIVIDUAL',
-      });
+    const checked = checkPanForm(values);
+    if (!checked.ok) {
+      setServerError({ field: checked.field === 'dob' ? 'dob' : 'pan', message: checked.message });
       return;
     }
 
     setLoading(true);
     setServerError(null);
     return await runTryAsync(async () => {
-      const res = await apiRequest<any>('/kyc/verify-pan', {
+      // PAN + DOB only. The full name is taken later from the first card's bill fetch.
+      const res = await apiRequest<any>('/kyc/submit-pan', {
         method: 'POST',
-        body: JSON.stringify({
-          pan: formattedPan,
-          phone: data?.phone,
-          isPersonal: true,
-        }),
+        body: JSON.stringify({ dob: values.dob, pan: checked.value.pan }),
       });
-      const panData = res?.data || res;
-      const registeredName =
-        panData?.registeredName || panData?.legalName || panData?.name || 'Cikka Member';
+      const saved = res?.data || res;
 
       updateUserProfile({
-        name: registeredName,
-        panNumber: formattedPan,
+        ...(saved?.name ? { name: saved.name } : {}),
+        panNumber: checked.value.pan,
         panVerified: true,
       });
 
       onNavigate?.('auth-verify', {
         ...data,
-        pan: formattedPan,
-        registeredName,
-        category: panData?.category || 'INDIVIDUAL',
+        pan: checked.value.pan,
+        panMasked: saved?.panMasked,
+        category: 'INDIVIDUAL',
       });
     }, async (err: any) => {
-      setServerError(err?.message || 'Unable to verify PAN right now. Please try again.');
+      const message: string = err?.message || 'Unable to verify PAN right now. Please try again.';
+      const code = (Object.keys(PAN_ERROR_MESSAGES) as PanErrorCode[]).find((k) => PAN_ERROR_MESSAGES[k] === message);
+      const field: FieldKey | null =
+        code === 'DOB_INVALID' || code === 'DOB_UNDERAGE' ? 'dob' : code ? 'pan' : null;
+      setServerError({ field, message });
     }, async () => {
       setLoading(false);
     });
@@ -175,6 +201,44 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     ? Math.max(insets.bottom + 28, isCompactTabletHeight ? 28 : 48)
     : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
+
+  const renderField = (
+    field: FieldKey,
+    label: string,
+    input: React.ReactNode,
+    hint?: string,
+  ) => {
+    const err = errorFor(field);
+    return (
+      <View style={[styles.fieldBlock, isTablet && styles.fieldBlockTablet]}>
+        <Text style={[styles.inputLabel, isTablet && styles.inputLabelTablet]}>{label}</Text>
+        <View
+          style={[
+            styles.fieldBox,
+            isTablet && styles.panBoxTablet,
+            focusedField === field && styles.panBoxFocused,
+            !!err && styles.panBoxError,
+          ]}
+        >
+          {input}
+        </View>
+        {err ? (
+          <View style={[styles.feedbackBadge, styles.fieldFeedback]}>
+            <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
+            <Text style={[styles.feedbackText, styles.fieldErrorText, isTablet && styles.feedbackTextTablet]}>{err}</Text>
+          </View>
+        ) : hint ? (
+          <Text style={[styles.fieldHint, isTablet && styles.feedbackDefaultTablet]}>{hint}</Text>
+        ) : null}
+      </View>
+    );
+  };
+
+  const inputCommon = {
+    editable: !loading,
+    placeholderTextColor: '#52525b',
+  } as const;
+
   return (
     <View style={styles.container}>
       {/* ── Background: Refined Luxury Obsidian & Purple Gradient (Slightly Lighter) ── */}
@@ -186,20 +250,18 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         style={StyleSheet.absoluteFill}
       />
 
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View
-          style={[
-            styles.mainLayout,
-            {
-              paddingTop: isTablet
-                ? insets.top + (isCompactTabletHeight ? 42 : 72)
-                : insets.top + 28,
-            },
-          ]}
+      <View style={styles.mainLayout}>
+        <ScrollView
+          style={styles.flexibleSpacer}
+          contentContainerStyle={{
+            paddingTop: isTablet ? insets.top + (isCompactTabletHeight ? 42 : 72) : insets.top + 28,
+            paddingBottom: 140,
+          }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
         >
-          {/* ── Upper Content: Matching Reference Image (Slightly Bigger Typography) ── */}
           <View style={[styles.upperContent, isTablet && styles.upperContentTablet]}>
-            {/* Header & Subtitle */}
             <Text
               style={[
                 styles.title,
@@ -215,82 +277,75 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                 isTablet && { fontSize: isWideTablet ? 19.5 : 17 },
               ]}
             >
-              Enter your 10-digit PAN to fetch your credit profile and activate your cards
+              Enter your PAN and date of birth
             </Text>
 
-            {/* Minimal PAN Input Box */}
-            <View style={[styles.inputSection, isTablet && styles.inputSectionTablet]}>
-              <Text style={[styles.inputLabel, isTablet && styles.inputLabelTablet]}>
-                PERMANENT ACCOUNT NUMBER (PAN)
-              </Text>
-              <View
-                style={[
-                  styles.panBox,
-                  isTablet && styles.panBoxTablet,
-                  focused && styles.panBoxFocused,
-                  !isFormatValid && pan.length > 0 && styles.panBoxError,
-                ]}
-              >
+            {renderField(
+              'pan',
+              'PAN NUMBER',
+              <>
                 <TextInput
+                  {...inputCommon}
+                  ref={panRef}
                   style={[styles.panTextInput, isTablet && styles.panTextInputTablet]}
-                  value={pan}
-                  onChangeText={handlePanChange}
+                  value={values.pan}
+                  onChangeText={(t) => setField('pan', t)}
                   maxLength={10}
                   autoCapitalize="characters"
+                  autoCorrect={false}
                   placeholder="ABCDE1234F"
-                  placeholderTextColor="#52525b"
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  editable={!loading}
+                  returnKeyType="next"
+                  onSubmitEditing={() => dobRef.current?.focus()}
+                  onFocus={() => setFocusedField('pan')}
+                  onBlur={() => {
+                    setFocusedField(null);
+                    markTouched('pan');
+                  }}
                 />
-                {pan.length > 0 && (
+                {values.pan.length > 0 && (
                   <TouchableOpacity
-                    onPress={() => setPan('')}
+                    onPress={() => setField('pan', '')}
                     activeOpacity={0.7}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
                     <CikkaIcon name="XCircle" size={isTablet ? 24 : 20} color="#71717a" />
                   </TouchableOpacity>
                 )}
-              </View>
+              </>,
+            )}
 
-              {/* Live Validation Feedback Row */}
-              <View style={[styles.feedbackRow, isTablet && styles.feedbackRowTablet]}>
-                {serverError ? (
-                  <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
-                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#f87171' }]}>
-                      {serverError}
-                    </Text>
-                  </View>
-                ) : pan.length === 0 ? (
-                  <Text style={[styles.feedbackDefault, isTablet && styles.feedbackDefaultTablet]}>
-                    Enter 10-character alphanumeric PAN
-                  </Text>
-                ) : !isFormatValid ? (
-                  <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
-                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#f87171' }]}>
-                      Wrong format
-                    </Text>
-                  </View>
-                ) : isComplete ? (
-                  <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#FFFFFF' }]} />
-                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#FFFFFF' }]}>
-                      Valid PAN • Verified with NSDL
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#c084fc' }]} />
-                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#ddd6fe' }]}>
-                      Checking format...
-                    </Text>
-                  </View>
-                )}
+            {renderField(
+              'dob',
+              'DATE OF BIRTH',
+              <TextInput
+                {...inputCommon}
+                ref={dobRef}
+                style={[styles.textInput, styles.dobInput, isTablet && styles.textInputTablet]}
+                value={values.dob}
+                onChangeText={(t) => setField('dob', t)}
+                placeholder="DD/MM/YYYY"
+                keyboardType="number-pad"
+                maxLength={10}
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  if (isComplete) handleVerify();
+                }}
+                onFocus={() => setFocusedField('dob')}
+                onBlur={() => {
+                  setFocusedField(null);
+                  markTouched('dob');
+                }}
+              />,
+            )}
+
+            {serverError && !serverError.field ? (
+              <View style={[styles.feedbackBadge, styles.readyRow]}>
+                <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
+                <Text style={[styles.feedbackText, styles.fieldErrorText, isTablet && styles.feedbackTextTablet]}>
+                  {serverError.message}
+                </Text>
               </View>
-            </View>
+            ) : null}
 
             {/* Security Reassurance Row */}
             <View style={[styles.securityRow, isTablet && styles.securityRowTablet]}>
@@ -302,66 +357,63 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                   isTablet && { fontSize: isWideTablet ? 18.5 : 16.5 },
                 ]}
               >
-                Encrypted &amp; verified directly with RBI-authorized bureaus
+                Your PAN is encrypted and stored securely
               </Text>
             </View>
           </View>
+        </ScrollView>
 
-          {/* Flexible space pushes button to bottom */}
-          <View style={styles.flexibleSpacer} />
-
-          {/* ── Bottom Area: Verify PAN Button ── */}
-          <Animated.View
+        {/* ── Bottom Area: Verify PAN Button ── */}
+        <Animated.View
+          style={[
+            styles.bottomArea,
+            isTablet && styles.bottomAreaTablet,
+            {
+              paddingBottom: baseBottomPadding,
+              transform: [
+                {
+                  translateY: keyboardShiftAnim.interpolate({
+                    inputRange: [0, 500],
+                    outputRange: [0, -500],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <TouchableOpacity
             style={[
-              styles.bottomArea,
-              isTablet && styles.bottomAreaTablet,
-              {
-                paddingBottom: baseBottomPadding,
-                transform: [
-                  {
-                    translateY: keyboardShiftAnim.interpolate({
-                      inputRange: [0, 500],
-                      outputRange: [0, -500],
-                    }),
-                  },
-                ],
-              },
+              styles.verifyBtn,
+              isTablet && (isCompactTabletHeight ? styles.verifyBtnTabletCompact : styles.verifyBtnTablet),
+              (!isComplete || loading) && styles.verifyBtnDisabled,
             ]}
+            onPress={handleVerify}
+            disabled={!isComplete || loading}
+            activeOpacity={0.88}
           >
-            <TouchableOpacity
-              style={[
-                styles.verifyBtn,
-                isTablet && (isCompactTabletHeight ? styles.verifyBtnTabletCompact : styles.verifyBtnTablet),
-                (!isComplete || loading) && styles.verifyBtnDisabled,
-              ]}
-              onPress={handleVerify}
-              disabled={!isComplete || loading}
-              activeOpacity={0.88}
-            >
-              {loading ? (
-                <ActivityIndicator color="#000000" size="small" />
-              ) : (
-                <>
-                  <Text
-                    style={[
-                      styles.verifyBtnText,
-                      isTablet && (isCompactTabletHeight ? styles.verifyBtnTextTabletCompact : styles.verifyBtnTextTablet),
-                      !isComplete && styles.verifyBtnTextDisabled,
-                    ]}
-                  >
-                    Verify & Continue
-                  </Text>
-                  <CikkaIcon
-                    name="ArrowRight"
-                    size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
-                    color={isComplete ? '#000000' : '#71717a'}
-                  />
-                </>
-              )}
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
-      </TouchableWithoutFeedback>
+            {loading ? (
+              <ActivityIndicator color="#000000" size="small" />
+            ) : (
+              <>
+                <Text
+                  style={[
+                    styles.verifyBtnText,
+                    isTablet && (isCompactTabletHeight ? styles.verifyBtnTextTabletCompact : styles.verifyBtnTextTablet),
+                    !isComplete && styles.verifyBtnTextDisabled,
+                  ]}
+                >
+                  Verify & Continue
+                </Text>
+                <CikkaIcon
+                  name="ArrowRight"
+                  size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
+                  color={isComplete ? '#000000' : '#71717a'}
+                />
+              </>
+            )}
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -593,5 +645,68 @@ const styles = StyleSheet.create({
   verifyBtnTextTabletCompact: {
     fontSize: 17,
   },
+  // ── PAN form fields ──
+  fieldBlock: {
+    marginBottom: 18,
+  },
+  fieldBlockTablet: {
+    marginBottom: 24,
+  },
+  fieldBox: {
+    height: 58,
+    backgroundColor: '#18181b',
+    borderWidth: 1.5,
+    borderColor: '#27272a',
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+  },
+  textInputTablet: {
+    fontSize: 22,
+  },
+  dobInput: {
+    letterSpacing: 2,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  nameCol: {
+    flex: 1,
+  },
+  nameHelper: {
+    fontSize: 12.5,
+    color: '#a1a1aa',
+    lineHeight: 18,
+    marginTop: -8,
+    marginBottom: 18,
+  },
+  fieldFeedback: {
+    marginTop: 8,
+    alignItems: 'flex-start',
+  },
+  fieldErrorText: {
+    flex: 1,
+    color: '#f87171',
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  fieldHint: {
+    marginTop: 8,
+    fontSize: 12.5,
+    color: '#71717a',
+    lineHeight: 17,
+  },
+  readyRow: {
+    marginTop: 2,
+    marginBottom: 18,
+  },
 });
-

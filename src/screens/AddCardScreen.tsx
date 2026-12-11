@@ -1,5 +1,9 @@
 import { createBillpaySession } from '@/api/billpay';
-import { BANK_IMAGE_MAP, BankItem, BankPickerHandle, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { attachKycNameFromCard } from '@/api/kyc';
+import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
@@ -39,7 +43,6 @@ export interface AddCardScreenProps {
   onBack?: () => void;
 }
 
-const NOOP = () => {};
 
 export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps) {
   const insets = useSafeAreaInsets();
@@ -54,21 +57,20 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const { cards, addCard } = useCards();
   const { user } = useAuth();
 
-  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
-  // Bank picker is opened imperatively so the open animation starts on tap,
-  // without re-rendering this whole screen first.
-  const bankPickerRef = useRef<BankPickerHandle>(null);
+  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
+  const [cardNumber, setCardNumber] = useState('');
+  const cardInfo = getCardNumberInfo(cardNumber);
+  const last4 = cardInfo.last4;
+  const selectedBank: BankItem = cardInfo.bank
+    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
+    : { id: 'other', name: testCardBankName(cardInfo.digits) || 'Your card', network: cardInfo.network || 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
+  const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
 
-  const [last4, setLast4] = useState('4820');
-  const [expiry, setExpiry] = useState('12/28');
-  const [cvv, setCvv] = useState('');
-  const [cardholder, setCardholder] = useState(
-    user?.name && !user.name.toLowerCase().includes('sujal')
-      ? user.name.toUpperCase()
-      : 'CIKKA MEMBER'
-  );
+  // Shown on the preview until Setu returns the real cardholder name.
+  const cardholder =
+    user?.name && !user.name.toLowerCase().includes('sujal') ? user.name.toUpperCase() : 'CIKKA MEMBER';
 
   // Headless Setu BBPS Proxy State
   const [isFetchingBill, setIsFetchingBill] = useState(false);
@@ -375,8 +377,10 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       }
     }
 
+    attachKycNameFromCard(billData?.customerName);
     try {
       await addCard({
+        artId: cardArtForNumber(cardInfo.digits),
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
@@ -436,6 +440,10 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const handleLinkCardSubmit = async () => {
     Keyboard.dismiss();
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    if (!cardInfo.complete) return;
+    // Test cards: keep their HDFC card art so Cikka Pay shows it.
+    const testArt = cardArtForNumber(cardInfo.digits);
+    if (testArt) savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), testArt).catch(() => {});
     cardAddedReadyRef.current = false;
     pendingExitRef.current = false;
     setIsFetchingBill(true);
@@ -447,6 +455,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       setIsFetchingBill(false);
       setCardModalType('duplicate');
       setDuplicateModalVisible(true);
+      return;
+    }
+
+    // Test cards: no Setu fetch — add the card straight away (the wallet animation still plays).
+    if (testArt) {
+      finishCardAddition();
       return;
     }
 
@@ -644,14 +658,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 <View style={styles.cardRow1}>
                   <View style={styles.cardBankWrap}>
                     <View style={styles.cardLogoBox}>
-                      <Image
-                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={styles.cardBankLogoImg}
-                        contentFit="contain"
-                      />
+                      {cardInfo.bank ? (
+                        <Image
+                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                          style={styles.cardBankLogoImg}
+                          contentFit="contain"
+                        />
+                      ) : null}
                     </View>
                     <Text style={styles.cardBankName} numberOfLines={1}>
-                      {selectedBank.name}
+                      {cardInfo.bank || testCardBankName(cardInfo.digits) ? selectedBank.name : ''}
                     </Text>
                   </View>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
@@ -681,22 +697,20 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 {/* Card Row 3: Embossed Monospace Card Number */}
                 <View style={styles.cardNumberRow}>
                   <Text style={styles.cardNumberText}>
-                    •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+                    {cardInfo.digits.length > 4
+                      ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
+                      : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
                   </Text>
                 </View>
 
-                {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
+                {/* Card Row 4: Cardholder & Network (from the card number) */}
                 <View style={styles.cardRow4}>
                   <View>
                     <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
                     <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
                   </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                    <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
-                  </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
+                    <CardNetworkMark network={cardInfo.network} />
                   </View>
                 </View>
               </Animated.View>
@@ -760,57 +774,24 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* 1. Bank Issuer Selector */}
+            {/* Full card number — bank (BIN) and network are detected as you type */}
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>SELECT BANK ISSUER</Text>
-              <TouchableOpacity
-                style={styles.bankPickerBtn}
-                activeOpacity={0.8}
-                onPress={() => { Keyboard.dismiss(); bankPickerRef.current?.open(); }}
-              >
-                <View style={styles.bankPickerLeft}>
-                  <View style={styles.bankPickerLogoBox}>
-                    <Image
-                      source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                      style={styles.formBankLogoImg}
-                      contentFit="contain"
-                    />
-                  </View>
-                  <Text style={styles.bankPickerName}>{selectedBank.name}</Text>
-                </View>
-                <View style={styles.bankPickerRight}>
-                  <Text style={styles.bankPickerChangeText}>Change</Text>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
-                    <Polyline points="6 9 12 15 18 9" />
-                  </Svg>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {/* 2. Last 4 Digits of Card */}
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
-              <View style={styles.last4InputWrap}>
-                <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
-                <TextInput
-                  style={styles.last4TextInput}
-                  value={last4}
-                  onChangeText={(val) => setLast4(val.replace(/\D/g, '').slice(0, 4))}
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  placeholder="4820"
-                  placeholderTextColor="#94a3b8"
-                  onFocus={() => handleInputFocus(120)}
-                />
-              </View>
+              <CardNumberField
+                light
+                value={cardNumber}
+                onChangeValue={setCardNumber}
+                onFocus={() => handleInputFocus(120)}
+                returnKeyType="done"
+                onSubmitEditing={handleLinkCardSubmit}
+              />
             </View>
 
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity
-              style={styles.submitCardBtn}
+              style={[styles.submitCardBtn, (!cardInfo.complete) && { opacity: 0.45 }]}
               onPress={handleLinkCardSubmit}
               activeOpacity={0.88}
-              disabled={isFetchingBill}
+              disabled={isFetchingBill || !cardInfo.complete}
             >
               {isFetchingBill ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -831,16 +812,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         </ScrollView>
       </Animated.View>
 
-      {/* Bank Picker Modal */}
-      <BankPickerModal
-        ref={bankPickerRef}
-        visible={false}
-        inline
-        closeOnSelect
-        onClose={NOOP}
-        selectedBankId={selectedBank.id}
-        onSelectBank={setSelectedBank}
-      />
+
 
       {/* Duplicate Card Warning Modal */}
       <CardDuplicateModal
@@ -864,6 +836,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           network: selectedBank.network,
           bgGradient: selectedBank.bgGradient,
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
+          artId: cardArtForNumber(cardInfo.digits),
         }}
         onGotIt={handleRevealGotIt}
       />

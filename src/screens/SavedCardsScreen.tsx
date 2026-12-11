@@ -8,6 +8,8 @@ import Svg, { Path, Line } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { useCards, AppCardItem } from '@/context/CardContext';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { cardArtForSavedCard } from '@/utils/cardBin';
 
 export interface SavedCardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -35,7 +37,13 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 90, 110) }]} showsVerticalScrollIndicator={false}>
         <View style={styles.cardList}>
           {cards.map((card) => (
-            <View key={card.id} style={styles.cardItem}>
+            <View key={card.id} style={[styles.cardItem, cardArtForSavedCard(card) ? { overflow: 'hidden' } : null]}>
+              {cardArtForSavedCard(card) ? (
+                <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                  <CardArtLayer artId={cardArtForSavedCard(card)!} />
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
+                </View>
+              ) : null}
               <View style={styles.cardTopRow}>
                 <View style={styles.cardBankWrap}>
                   <Text style={styles.bankName}>{card.bankName || card.name}</Text>

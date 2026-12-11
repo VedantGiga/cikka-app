@@ -178,6 +178,8 @@ function mapApiBrand(b: any): BrandItem {
     iconImageUrl: b.iconImageUrl,
     thumbnailUrl: b.thumbnailUrl,
     defaultDenomination: b.amountRestrictions?.minOrderAmount || b.defaultDenomination || 100,
+    denominationType: b.denominationType,
+    amountRestrictions: b.amountRestrictions,
     discountPercentage: Number(b.discountPercentage) || 0,
     termsAndConditions: Array.isArray(b.termsAndConditions) ? b.termsAndConditions : [],
     howToUseInstructions: b.howToUseInstructions || [],
@@ -563,7 +565,7 @@ export default function AllCouponCategoriesScreen() {
   const handleOpenBrand = useCallback(
     (brand: BrandItem) => {
       Keyboard.dismiss();
-      setGlobalLastActiveTab('rewards', { tab: 'coupons', brandId: brand.id });
+      setGlobalLastActiveTab('rewards', { tab: 'coupons', brandId: brand.id, brand, openNonce: Date.now() });
       router.back();
     },
     [router]
