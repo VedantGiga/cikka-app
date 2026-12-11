@@ -173,7 +173,18 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     );
   }, [cartItems]);
 
-  const ciPtsEarned = getCIPointsForPrice(quote ? quote.subtotal : 0, 1, isCartSpecial);
+  const ciPtsEarned = useMemo(() => {
+    const totalPts = cartItems.reduce((sum, item) => {
+      const prod: any = item.product || item;
+      const itemSpecial = Boolean(
+        prod?.isSpecialSeller || isSpecialSellerProduct(prod) || isSpecialSellerBrand(prod?.brand)
+      );
+      const price = Number(prod?.price ?? 0);
+      const pts = Number(String(getCIPointsForPrice(price, item.qty, itemSpecial)).replace(/,/g, '')) || 0;
+      return sum + pts;
+    }, 0);
+    return totalPts.toLocaleString('en-IN');
+  }, [cartItems]);
   const canCheckout = !!quote && !quoteStale && blockedItems.length === 0;
 
   const handleProceedToCheckout = () => {

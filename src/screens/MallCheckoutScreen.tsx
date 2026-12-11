@@ -1837,11 +1837,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     setGlobalLastPlacedOrder(placedPayload);
-    setRewardRevealData({
-      payload: placedPayload,
-      cashbackAmount: earnedCashback,
-      ciPoints: earnedCiPoints,
-    });
+    onNavigate?.('mall-order-placed', placedPayload);
   };
 
   /** Pricing errors from create-order / pay-with-card. Returns true when handled. */
@@ -3096,21 +3092,55 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
 
           {/* Rewards Wallet Loyalty Accrual Banner */}
-          <View style={styles.rewardsWalletBannerCard}>
-            <Image
-              source={CI_COIN_IMAGE}
-              style={{ width: 32, height: 32 }}
-              resizeMode="contain"
-            />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.rewardsWalletBannerTitle}>
-                +{getCIPointsForPrice(quote?.subtotal || 0, 1, isOrderSpecial)} CI Points Earned
+          <LinearGradient
+            colors={['#581c87', '#1e1b4b', '#020617']}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{
+              borderRadius: 20,
+              padding: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 14,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 10, fontWeight: '800', color: '#D8B4FE', letterSpacing: 1 }}>
+                REWARD MULTIPLIER ACTIVE
               </Text>
-              <Text style={styles.rewardsWalletBannerSub}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF', marginTop: 2 }}>
+                Earn{' '}
+                <Text style={{ color: '#fcd34d' }}>
+                  +{itemsList.reduce((sum: number, it: any) => {
+                    const unitPrice = Number(it?.price ?? it?.unit_price ?? 0);
+                    const qty = Math.max(1, Number(it?.qty ?? 1));
+                    const itemSpecial = Boolean(
+                      it?.isSpecialSeller || isSpecialSellerProduct(it) || isSpecialSellerBrand(it?.brand)
+                    );
+                    return sum + (Number(String(getCIPointsForPrice(unitPrice, qty, itemSpecial)).replace(/,/g, '')) || 0);
+                  }, 0).toLocaleString('en-IN')} CI Points
+                </Text>
+              </Text>
+              <Text style={{ color: 'rgba(255, 255, 255, 0.65)', fontSize: 11, fontWeight: '600', marginTop: 2 }}>
                 Credited to your Rewards Wallet on order confirmation
               </Text>
             </View>
-          </View>
+            <View
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.14)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 16 }}>✨</Text>
+            </View>
+          </LinearGradient>
 
           {/* 3. Payment Breakdown Summary (from the server quote) */}
           <View style={styles.card}>
