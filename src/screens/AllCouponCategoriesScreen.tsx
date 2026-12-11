@@ -27,8 +27,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { CikkaIcon } from '../components/CikkaComponents';
-import type { BrandItem } from '../components/HubbleCouponsSection';
-import { setGlobalLastActiveTab } from '../utils/activeTabState';
+import { HubbleCouponsSection, type BrandItem } from '../components/HubbleCouponsSection';
 import { getCachedHubbleBrands, setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
@@ -388,6 +387,7 @@ export default function AllCouponCategoriesScreen() {
 
   const [brands, setBrands] = useState<BrandItem[]>(() => getCachedHubbleBrands());
   const [loading, setLoading] = useState<boolean>(() => getCachedHubbleBrands().length === 0);
+  const [activeDetailBrandId, setActiveDetailBrandId] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -553,14 +553,10 @@ export default function AllCouponCategoriesScreen() {
     };
   }, []);
 
-  const handleOpenBrand = useCallback(
-    (brand: BrandItem) => {
-      Keyboard.dismiss();
-      setGlobalLastActiveTab('rewards', { tab: 'coupons', brandId: brand.id });
-      router.back();
-    },
-    [router]
-  );
+  const handleOpenBrand = useCallback((brand: BrandItem) => {
+    Keyboard.dismiss();
+    setActiveDetailBrandId(brand.id);
+  }, []);
 
   // Responsive layout sizing for phones & tablets
   const isTablet = width >= 768;
@@ -1246,6 +1242,13 @@ export default function AllCouponCategoriesScreen() {
           </Reanimated.View>
         </View>
       </View>
+
+      {/* In-place voucher detail sheet (no RewardsScreen flash, returns directly here on close) */}
+      <HubbleCouponsSection
+        headlessDetailOnly
+        initialBrandId={activeDetailBrandId}
+        onDetailClose={() => setActiveDetailBrandId(undefined)}
+      />
     </View>
   );
 }
