@@ -146,3 +146,17 @@ export const goBackOrToTab = (
   navigateToMainTab(router, fallbackTab, fallbackData);
 };
 
+
+/**
+ * Leave a stacked flow (checkout → order placed → …) and land on a main tab in one step,
+ * without the screens underneath flashing while the stack unwinds.
+ */
+export const exitFlowToMainTab = (router: MainRouter, tab: MainTabName | string, data?: any) => {
+  try {
+    const r = router as any;
+    if (typeof r.canDismiss === 'function' && r.canDismiss() && typeof r.dismissAll === 'function') {
+      r.dismissAll();
+    }
+  } catch { }
+  navigateToMainTab(router, tab, data);
+};

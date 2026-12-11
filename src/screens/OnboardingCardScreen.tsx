@@ -1,5 +1,9 @@
 import { createBillpaySession } from '@/api/billpay';
-import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { attachKycNameFromCard } from '@/api/kyc';
+import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
@@ -9,7 +13,7 @@ import { isDuplicateCard, useCards } from '@/context/CardContext';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowRight, ChevronRight, CreditCard, ShieldCheck } from 'lucide-react-native';
+import { ArrowRight, CreditCard, ShieldCheck } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -40,7 +44,7 @@ const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
 const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
 
 export interface OnboardingCardScreenProps {
-  onSuccess?: (cardholderName?: string) => void;
+  onSuccess?: (cardholderName?: string, cardArt?: string) => void;
   registeredName?: string;
   phone?: string;
 }
@@ -60,18 +64,26 @@ export default function OnboardingCardScreen({
   const { cards, addCard } = useCards();
   const { user, updateUserProfile } = useAuth();
 
-  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
-  const [showBankPicker, setShowBankPicker] = useState(false);
+  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
+  const [cardNumber, setCardNumber] = useState('');
+  const cardInfo = getCardNumberInfo(cardNumber);
+  const last4 = cardInfo.last4;
+  const selectedBank: BankItem = cardInfo.bank
+    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
+    : {
+        id: 'other',
+        name: testCardBankName(cardInfo.digits) || 'Your card',
+        network: cardInfo.network || 'VISA',
+        bgGradient: NEUTRAL_CARD_GRADIENT,
+        // Test art cards show the bank name only — no logo.
+        logoComponent: testCardBankName(cardInfo.digits) ? null : <CreditCard size={18} color="#FFFFFF" />,
+      };
+  const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
   const [reflectingModalVisible, setReflectingModalVisible] = useState(false);
 
-  // Form input states (defaults to empty with sleek placeholders so focus never jumps)
-  const [last4, setLast4] = useState('');
-  const [expiry, setExpiry] = useState('');
-  const [cvv, setCvv] = useState('');
-
-  // Extract clean cardholder name from verified PAN or default to CIKKA MEMBER
+  // Shown on the preview until Setu returns the real cardholder name.
   const getInitialName = () => {
     const raw = registeredName || user?.name || '';
     if (raw && !raw.toLowerCase().includes('sujal') && raw.toUpperCase() !== 'DEV') {
@@ -80,8 +92,8 @@ export default function OnboardingCardScreen({
     return 'CIKKA MEMBER';
   };
 
-  const [cardholder, setCardholder] = useState(getInitialName());
-  const [focusedField, setFocusedField] = useState<'last4' | 'expiry' | 'cvv' | 'cardholder' | null>(null);
+  const cardholder = getInitialName();
+  const [focusedField, setFocusedField] = useState<'last4' | 'cardholder' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFetchingBill, setIsFetchingBill] = useState(false);
   const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
@@ -173,13 +185,11 @@ export default function OnboardingCardScreen({
     };
   }, []);
 
-  const handleFieldFocus = (field: 'last4' | 'expiry' | 'cvv' | 'cardholder') => {
+  const handleFieldFocus = (field: 'last4' | 'cardholder') => {
     setFocusedField(field);
     setTimeout(() => {
       if (field === 'cardholder') {
         scrollViewRef.current?.scrollToEnd({ animated: true });
-      } else if (field === 'expiry' || field === 'cvv') {
-        scrollViewRef.current?.scrollTo({ y: 70, animated: true });
       } else if (field === 'last4') {
         scrollViewRef.current?.scrollTo({ y: 35, animated: true });
       }
@@ -233,38 +243,9 @@ export default function OnboardingCardScreen({
     ).start();
   }, []);
 
-  const last4InputRef = useRef<TextInput>(null);
-  const expiryRef = useRef<TextInput>(null);
-  const cvvRef = useRef<TextInput>(null);
-  const cardholderRef = useRef<TextInput>(null);
-
-  const handleLast4Change = (val: string) => {
-    const cleaned = val.replace(/\D/g, '').slice(0, 4);
-    setLast4(cleaned);
-  };
-
-  const handleExpiryChange = (val: string) => {
-    let cleaned = val.replace(/\D/g, '').slice(0, 4);
-    if (cleaned.length >= 3) {
-      cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
-    }
-    // Only auto-advance when user actively completes 5 chars (MM/YY)
-    const shouldAdvance = cleaned.length === 5 && expiry.length < 5;
-    setExpiry(cleaned);
-    if (shouldAdvance) {
-      cvvRef.current?.focus();
-    }
-  };
-
-  const handleCvvChange = (val: string) => {
-    const cleaned = val.replace(/\D/g, '').slice(0, 4);
-    setCvv(cleaned);
-    if (cleaned.length >= 3 && selectedBank.network !== 'AMEX') {
-      cardholderRef.current?.focus();
-    } else if (cleaned.length === 4) {
-      cardholderRef.current?.focus();
-    }
-  };
+  const cardNumberRef = useRef<TextInput>(null);
+  // Card art shown on the "card linked" screen (test mapping until the art API exists).
+  const cardArtRef = useRef<string | undefined>(undefined);
 
   const finishCardAddition = async (billData?: FetchedBillData) => {
     if (hasCompletedLinkingRef.current) return;
@@ -390,9 +371,16 @@ export default function OnboardingCardScreen({
     }
 
     const finalCardholder = (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase();
+    // KYC: the PAN step no longer asks for a name — the backend takes it from Setu's response.
+    attachKycNameFromCard(billData?.customerName);
 
+    // Keep the card art on this card so Cikka Pay shows it too.
+    if (cardArtRef.current) {
+      savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), cardArtRef.current).catch(() => {});
+    }
     try {
       await addCard({
+        artId: cardArtForNumber(cardInfo.digits),
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
@@ -438,17 +426,20 @@ export default function OnboardingCardScreen({
 
     if (cancelledByUserRef.current) return;
 
-    pendingCardholderRef.current = finalCardholder;
+    // The welcome screen greets the user with the first name Setu returned (nothing else).
+    pendingCardholderRef.current = billData?.customerName || undefined;
     cardAddedReadyRef.current = true;
     if (animationCompletedRef.current) {
       setReflectingModalVisible(false);
-      onSuccess?.(finalCardholder);
+      onSuccess?.(pendingCardholderRef.current, cardArtRef.current);
     }
   };
 
   const handleSubmit = async () => {
     Keyboard.dismiss();
     if (isSubmitting || isFetchingBill) return;
+    if (!cardInfo.complete) return;
+    cardArtRef.current = cardArtForNumber(cardInfo.digits);
     hasCompletedLinkingRef.current = false;
     cardAddedReadyRef.current = false;
     pendingCardholderRef.current = undefined;
@@ -486,6 +477,12 @@ export default function OnboardingCardScreen({
         handleCardFetchError('TIMEOUT');
       }
     }, LINKING_DEADLINE_MS);
+
+    // Test cards: no Setu fetch — the animation plays and the card is added straight away.
+    if (cardArtRef.current) {
+      finishCardAddition();
+      return;
+    }
 
     let phoneToUse =(resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -571,7 +568,7 @@ export default function OnboardingCardScreen({
     animationCompletedRef.current = true;
     if (cardAddedReadyRef.current) {
       setReflectingModalVisible(false);
-      onSuccess?.(pendingCardholderRef.current);
+      onSuccess?.(pendingCardholderRef.current, cardArtRef.current);
     }
   };
 
@@ -733,6 +730,7 @@ export default function OnboardingCardScreen({
               {/* Row 1: Selected Bank Logo + Name + Contactless Wave */}
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
+                  {!testCardBankName(cardInfo.digits) && (
                   <View style={styles.cardLogoBox}>
                     {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
                       <Image
@@ -744,6 +742,7 @@ export default function OnboardingCardScreen({
                       selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
                     )}
                   </View>
+                  )}
                   <Text style={styles.cardBankName} numberOfLines={1}>
                     {selectedBank.name}
                   </Text>
@@ -784,7 +783,9 @@ export default function OnboardingCardScreen({
               {/* Row 3: Masked Card Number */}
               <View style={styles.cardNumberRow}>
                 <Text style={styles.cardNumberText}>
-                  •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+                  {cardInfo.digits.length > 4
+                    ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
+                    : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
                 </Text>
               </View>
 
@@ -797,21 +798,9 @@ export default function OnboardingCardScreen({
                   </Text>
                 </View>
 
-                <View style={styles.cardMetaBlockCenter}>
-                  <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                  <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
-                </View>
-
-                {/* Network Badge */}
+                {/* Network Badge (from the card number) */}
                 <View style={styles.cardNetworkWrap}>
-                  {selectedBank.network === 'MASTERCARD' ? (
-                    <Svg width={28} height={18} viewBox="0 0 32 20">
-                      <Circle cx="10" cy="10" r="10" fill="#EB001B" />
-                      <Circle cx="22" cy="10" r="10" fill="#F79E1B" fillOpacity={0.88} />
-                    </Svg>
-                  ) : (
-                    <Text style={styles.cardNetworkText}>{selectedBank.network}</Text>
-                  )}
+                  <CardNetworkMark network={cardInfo.network} />
                 </View>
               </View>
             </View>
@@ -824,74 +813,26 @@ export default function OnboardingCardScreen({
               { opacity: entranceAnim, transform: [{ translateY: formTranslateY }] },
             ]}
           >
-            {/* 1. Bank Issuer Selector Button */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>SELECT BANK ISSUER</Text>
-              <TouchableOpacity
-                style={styles.bankPickerBtn}
-                onPress={() => setShowBankPicker(true)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.bankPickerLeft}>
-                  <View style={styles.bankPickerLogoBox}>
-                    {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
-                      <Image
-                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={styles.bankPickerLogoImg}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
-                    )}
-                  </View>
-                  <Text style={styles.bankPickerName} numberOfLines={1}>
-                    {selectedBank.name}
-                  </Text>
-                </View>
-                <View style={styles.bankPickerRight}>
-                  <Text style={styles.changeText}>Change</Text>
-                  <ChevronRight size={14} color="#8B5CF6" strokeWidth={2.2} />
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {/* 2. Last 4 Digits of Card */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>LAST 4 DIGITS OF CARD</Text>
-              <TouchableOpacity
-                activeOpacity={1}
-                onPress={() => last4InputRef.current?.focus()}
-                style={[
-                  styles.maskedInputBox,
-                  focusedField === 'last4' && styles.inputFocused,
-                ]}
-              >
-                <Text style={styles.dotsMask} pointerEvents="none">•••• •••• ••••</Text>
-                <TextInput
-                  ref={last4InputRef}
-                  style={styles.last4TextInput}
-                  value={last4}
-                  onChangeText={handleLast4Change}
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  placeholder="4820"
-                  placeholderTextColor="#52525B"
-                  returnKeyType="done"
-                  onSubmitEditing={handleSubmit}
-                  onFocus={() => handleFieldFocus('last4')}
-                  onBlur={() => setFocusedField(null)}
-                />
-              </TouchableOpacity>
-            </View>
+            {/* Full card number — bank (BIN) and network are detected as you type */}
+            <CardNumberField
+              ref={cardNumberRef}
+              value={cardNumber}
+              onChangeValue={setCardNumber}
+              focused={focusedField === 'last4'}
+              returnKeyType="done"
+              onSubmitEditing={handleSubmit}
+              onFocus={() => handleFieldFocus('last4')}
+              onBlur={() => setFocusedField(null)}
+            />
 
             {/* 3. Primary Action Button */}
             <TouchableOpacity
               style={[
                 styles.submitBtn,
-                (isSubmitting || isFetchingBill) && styles.submitBtnDisabled,
+                (isSubmitting || isFetchingBill || !cardInfo.complete) && styles.submitBtnDisabled,
               ]}
               onPress={handleSubmit}
-              disabled={isSubmitting || isFetchingBill}
+              disabled={isSubmitting || isFetchingBill || !cardInfo.complete}
               activeOpacity={0.88}
             >
               {(isSubmitting || isFetchingBill) ? (
@@ -925,17 +866,6 @@ export default function OnboardingCardScreen({
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Bank Picker Modal */}
-      <BankPickerModal
-        visible={showBankPicker}
-        closeOnSelect
-        selectedBankId={selectedBank.id}
-        onSelectBank={(bank) => {
-          setSelectedBank(bank);
-          setShowBankPicker(false);
-        }}
-        onClose={() => setShowBankPicker(false)}
-      />
 
       {/* Duplicate Card Warning Modal */}
       <CardDuplicateModal
@@ -1331,9 +1261,9 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   submitBtnDisabled: {
-    backgroundColor: '#16161B',
+    backgroundColor: 'rgba(255, 255, 255, 0.42)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -1344,7 +1274,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   submitBtnTextDisabled: {
-    color: '#52525B',
+    color: 'rgba(0, 0, 0, 0.55)',
   },
 
   /* Safeguard row */

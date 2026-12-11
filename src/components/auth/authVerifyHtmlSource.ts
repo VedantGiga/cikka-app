@@ -693,9 +693,9 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'M
     <div class="header-area">
       <div class="nsdl-badge" id="s4-header-badge">
         <span class="badge-dot" id="s4-badge-dot"></span>
-        <span id="s4-badge-text">NSDL &amp; Bureau Authenticated</span>
+        <span id="s4-badge-text">PAN Details Collected</span>
       </div>
-      <h1 class="title" id="s4-header-title">Profile verified</h1>
+      <h1 class="title" id="s4-header-title">Profile under verification</h1>
     </div>
 
     <!-- Centerpiece: Floating Glass Cikka Insignia (Zero Background Circles) -->
@@ -742,7 +742,7 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'M
               </svg>
             </div>
           </div>
-          <span>Connecting with RBI-authorized bureaus</span>
+          <span>Securing your PAN details</span>
         </div>
         <div class="telemetry-row" id="telemetry-row-2">
           <div class="telemetry-icon-box">
@@ -753,7 +753,7 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'M
               </svg>
             </div>
           </div>
-          <span>Fetching user data</span>
+          <span>Connecting PAN to your profile</span>
         </div>
         <div class="telemetry-row" id="telemetry-row-3">
           <div class="telemetry-icon-box">
@@ -764,7 +764,7 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'M
               </svg>
             </div>
           </div>
-          <span>User verified</span>
+          <span>Sent for verification</span>
         </div>
       </div>
     </div>

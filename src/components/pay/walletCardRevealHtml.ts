@@ -7,6 +7,10 @@ export interface WalletRevealHtmlCardParams {
   network?: string;
   bgGradient?: readonly string[];
   logoUri?: string;
+  /** Card art SVG markup (test cards). */
+  artSvg?: string;
+  /** Card art bitmap as a data URI (test cards). */
+  artImageUri?: string;
 }
 
 function escapeHtml(raw: string): string {
@@ -104,6 +108,17 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
   const c2 = escapeHtml(grad[2] || grad[1] || grad[0]);
   const logoUri = params?.logoUri ? escapeHtml(params.logoUri) : '';
   const fallbackLogoHtml = getBankLogoSvg(params?.bankId, params?.bankName);
+  // Card art: the art carries its own look, so the logo, expiry and network mark are hidden.
+  const artSvg = params?.artSvg
+    ? params.artSvg.replace(/<svg/, '<svg preserveAspectRatio="xMidYMid slice"')
+    : '';
+  const artImageUri = params?.artImageUri ? escapeHtml(params.artImageUri) : '';
+  const hasArt = !!(artSvg || artImageUri);
+  const artHtml = artSvg
+    ? `<div class="card-art">${artSvg}</div>`
+    : artImageUri
+      ? `<div class="card-art"><img src="${artImageUri}" alt="" /></div>`
+      : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -327,6 +342,22 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       -webkit-backface-visibility: hidden;
     }
 
+    .card-art {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .card-art svg, .card-art img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+    .card-el > :not(.card-art):not(.card-sheen) {
+      position: relative;
+      z-index: 1;
+    }
     .card-sheen {
       position: absolute;
       inset: 0;
@@ -646,15 +677,16 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
         <!-- card sitting in pocket -->
         <div class="card-slot">
           <div class="card-ti card-el">
+            ${artHtml}
             <div class="card-sheen"></div>
             <div class="card-top-row">
               <div class="card-bank-wrap">
-                <div class="card-logo-box">
+                <div class="card-logo-box" ${hasArt ? 'style="display:none"' : ''}>
                   ${logoUri ? `<img class="card-logo-img" src="${logoUri}" alt="${bankName}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="card-logo-svg-wrap" style="display:none;align-items:center;justify-content:center;">${fallbackLogoHtml}</span>` : `<span class="card-logo-svg-wrap" style="display:flex;align-items:center;justify-content:center;">${fallbackLogoHtml}</span>`}
                 </div>
                 <div class="card-bank-name">${bankName}</div>
               </div>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="2">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="2" ${hasArt ? 'style="visibility:hidden"' : ''}>
                 <path d="M8.5 16.5a5 5 0 0 1 0-9" stroke-linecap="round" />
                 <path d="M12 19a8.5 8.5 0 0 1 0-14" stroke-linecap="round" />
                 <path d="M15.5 21.5a12 12 0 0 1 0-19" stroke-linecap="round" />
@@ -677,11 +709,11 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
                 <span class="card-meta-label">CARDHOLDER</span>
                 <span class="card-meta-value">${cardholder}</span>
               </div>
-              <div class="card-meta-col" style="align-items:center;">
+              <div class="card-meta-col" style="align-items:center;${hasArt ? 'visibility:hidden;' : ''}">
                 <span class="card-meta-label">EXPIRES</span>
                 <span class="card-meta-value">${expiry}</span>
               </div>
-              <div class="card-network-text">${network}</div>
+              <div class="card-network-text">${hasArt ? '' : network}</div>
             </div>
           </div>
         </div>

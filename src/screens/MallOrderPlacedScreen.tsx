@@ -734,9 +734,12 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           orderId={displayOrderId}
           ctaLabel="Ok thanks"
           statusLabel="Purchase successful"
-          onContinue={() => setShowRewardReveal(false)}
+          onContinue={() => {
+            // "Ok thanks" → straight to the Reward Store (keep the reveal up so the
+            // Order Placed screen never flashes underneath).
+            onNavigate?.('rewards');
+          }}
           onOpenRewardStore={() => {
-            setShowRewardReveal(false);
             onNavigate?.('rewards');
           }}
         />

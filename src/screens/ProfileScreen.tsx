@@ -31,6 +31,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { cardArtForSavedCard } from '@/utils/cardBin';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -573,7 +575,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
       network: (c.network as any) || 'mastercard',
       cardholder: c.cardholder || (user?.name ? user.name.toUpperCase() : 'CIKKA MEMBER'),
-    }));
+      artId: cardArtForSavedCard(c),
+    } as SavedCardItem & { artId?: string }));
 
   // Delivery Addresses State
   const {
@@ -2256,6 +2259,23 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                     style={StyleSheet.absoluteFill}
                   />
 
+                  {/* Card art (rotated to fit this vertical card) */}
+                  {(c as any).artId ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        width: 420,
+                        height: CARD_WIDTH,
+                        left: (CARD_WIDTH - 420) / 2,
+                        top: (420 - CARD_WIDTH) / 2,
+                        transform: [{ rotate: '90deg' }],
+                      }}
+                    >
+                      <CardArtLayer artId={(c as any).artId} width={420} height={CARD_WIDTH} />
+                    </View>
+                  ) : null}
+
                   {/* Ambient Metallic Gloss Overlay */}
                   <LinearGradient
                     colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']}
@@ -2271,7 +2291,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
                     </View>
                     {/* Mastercard / Network Logo */}
-                    <View style={styles.mastercardLogoWrap}>
+                    <View style={[styles.mastercardLogoWrap, (c as any).artId ? { opacity: 0 } : null]}>
                       <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
                       <View style={[styles.mcCircle, { backgroundColor: '#f79e1b', marginLeft: -8 }]} />
                     </View>

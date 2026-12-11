@@ -146,3 +146,86 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
 });
+
+/** Back of an Atelier card: same finish as the front, with stripe, signature panel and last 4. */
+export function AtelierCardBack({
+  art,
+  width,
+  last4,
+  elevation = 'hero',
+  lightShift,
+  style,
+}: {
+  art: CardArtStyle;
+  width: number;
+  last4?: string;
+  elevation?: AtelierElevation;
+  lightShift?: Animated.AnimatedInterpolation<number>;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const palette = getPalette(art.paletteId);
+  const height = width / ATELIER_CARD_RATIO;
+  const radius = Math.round(width * 0.062);
+  const pad = Math.round(width * 0.055);
+  return (
+    <View style={[{ width, height, borderRadius: radius }, ELEVATION[elevation], style]}>
+      <View style={[styles.clip, { borderRadius: radius }]}>
+        <AtelierBaseGradient palette={palette} />
+        <AtelierOverlays art={art} lightShift={lightShift} />
+        {/* Magnetic stripe */}
+        <View style={[backStyles.stripe, { top: height * 0.13, height: height * 0.2 }]} />
+        {/* Signature panel + CVV box */}
+        <View style={[backStyles.sigRow, { top: height * 0.44, left: pad, right: pad, height: height * 0.15 }]}>
+          <View style={backStyles.sigPanel} />
+          <View style={backStyles.cvvBox}>
+            <Text style={[backStyles.cvvText, { fontSize: Math.max(9, width * 0.032) }]}>•••</Text>
+          </View>
+        </View>
+        <View style={[backStyles.footer, { left: pad, right: pad, bottom: pad }]}>
+          <Text style={[styles.number, { color: palette.ink, fontSize: Math.max(11, width * 0.038) }]}>
+            {last4 ? `••••  ${last4}` : ''}
+          </Text>
+          <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(0.8, width / 420)} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const backStyles = StyleSheet.create({
+  stripe: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(12, 12, 16, 0.88)',
+  },
+  sigRow: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  sigPanel: {
+    flex: 1,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+  },
+  cvvBox: {
+    width: '18%',
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cvvText: {
+    color: '#111827',
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  footer: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+});

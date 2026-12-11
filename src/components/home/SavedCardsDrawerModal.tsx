@@ -1,6 +1,8 @@
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { cardArtForSavedCard } from '@/utils/cardBin';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -41,6 +43,7 @@ interface SavedCardItem {
   color: string;
   network?: string;
   cardholder?: string;
+  artId?: string;
 }
 
 export default function SavedCardsDrawerModal({
@@ -77,6 +80,7 @@ export default function SavedCardsDrawerModal({
       color: isFederal ? '#0d9488' : ((c.gradient && c.gradient[0]) || c.color || '#093a74'),
       network: (c.network as any) || 'mastercard',
       cardholder: c.cardholder || defaultCardholder,
+      artId: cardArtForSavedCard(c),
     };
   });
 
@@ -214,6 +218,23 @@ export default function SavedCardsDrawerModal({
                     style={StyleSheet.absoluteFill}
                   />
 
+                  {/* Card art (rotated to fit this vertical card) */}
+                  {c.artId ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        width: 420,
+                        height: CARD_WIDTH,
+                        left: (CARD_WIDTH - 420) / 2,
+                        top: (420 - CARD_WIDTH) / 2,
+                        transform: [{ rotate: '90deg' }],
+                      }}
+                    >
+                      <CardArtLayer artId={c.artId} width={420} height={CARD_WIDTH} />
+                    </View>
+                  ) : null}
+
                   {/* Ambient Metallic Gloss Overlay */}
                   <LinearGradient
                     colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']}
@@ -229,7 +250,7 @@ export default function SavedCardsDrawerModal({
                       <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
                     </View>
                     {/* Mastercard / Network Logo */}
-                    <View style={styles.mastercardLogoWrap}>
+                    <View style={[styles.mastercardLogoWrap, c.artId ? { opacity: 0 } : null]}>
                       <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
                       <View style={[styles.mcCircle, { backgroundColor: '#f79e1b', marginLeft: -8 }]} />
                     </View>
