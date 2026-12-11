@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import { Freeze } from 'react-freeze';
 import React, { useState } from 'react';
 import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
@@ -46,6 +47,26 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
 };
 
 import { NavVisibilityProvider, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+
+/**
+ * Pauses a hidden tab: while frozen, React skips re-rendering it (cart, wallet, notification
+ * updates etc.) and its views stop being drawn, but its state and scroll position are kept.
+ * Freezing waits one frame after the tab is hidden so the screen first receives
+ * `isActive=false` and stops its own animations/timers. Unfreezing is immediate, so
+ * switching back is still instant and looks exactly the same.
+ */
+const PauseWhenHidden: React.FC<{ hidden: boolean; children: React.ReactNode }> = ({ hidden, children }) => {
+  const [frozen, setFrozen] = useState(false);
+  React.useEffect(() => {
+    if (!hidden) {
+      setFrozen(false);
+      return;
+    }
+    const id = requestAnimationFrame(() => setFrozen(true));
+    return () => cancelAnimationFrame(id);
+  }, [hidden]);
+  return <Freeze freeze={hidden && frozen}>{children}</Freeze>;
+};
 
 const ManagedFloatingBottomNav = React.memo<{
   isAddCardOpen: boolean;
@@ -497,13 +518,15 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'home'}
             importantForAccessibility={activeTab === 'home' ? 'auto' : 'no-hide-descendants'}
           >
-            <HomeRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'home'}
-              isAddCardOpen={isAddCardOpen}
-              onToggleAddCard={handleToggleAddCard}
-              fromWelcome={isFromWelcome}
-            />
+            <PauseWhenHidden hidden={!isHomeVisible}>
+              <HomeRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'home'}
+                isAddCardOpen={isAddCardOpen}
+                onToggleAddCard={handleToggleAddCard}
+                fromWelcome={isFromWelcome}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -518,13 +541,15 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'pay'}
             importantForAccessibility={activeTab === 'pay' ? 'auto' : 'no-hide-descendants'}
           >
-            <PayRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'pay'}
-              action={payInitialAction}
-              onClearAction={handleClearPayAction}
-              onToggleAddCard={handleToggleAddCard}
-            />
+            <PauseWhenHidden hidden={activeTab !== 'pay'}>
+              <PayRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'pay'}
+                action={payInitialAction}
+                onClearAction={handleClearPayAction}
+                onToggleAddCard={handleToggleAddCard}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -539,12 +564,14 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'mall'}
             importantForAccessibility={activeTab === 'mall' ? 'auto' : 'no-hide-descendants'}
           >
-            <MallRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'mall'}
-              routeData={mallRouteData}
-              onClearRouteData={handleClearMallRouteData}
-            />
+            <PauseWhenHidden hidden={activeTab !== 'mall'}>
+              <MallRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'mall'}
+                routeData={mallRouteData}
+                onClearRouteData={handleClearMallRouteData}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -559,14 +586,16 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'rewards'}
             importantForAccessibility={activeTab === 'rewards' ? 'auto' : 'no-hide-descendants'}
           >
-            <RewardsRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'rewards'}
-              action={rewardsInitialAction}
-              onClearAction={handleClearRewardsAction}
-              routeData={rewardsRouteData}
-              onClearRouteData={handleClearRewardsRouteData}
-            />
+            <PauseWhenHidden hidden={activeTab !== 'rewards'}>
+              <RewardsRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'rewards'}
+                action={rewardsInitialAction}
+                onClearAction={handleClearRewardsAction}
+                routeData={rewardsRouteData}
+                onClearRouteData={handleClearRewardsRouteData}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -581,12 +610,14 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'profile'}
             importantForAccessibility={activeTab === 'profile' ? 'auto' : 'no-hide-descendants'}
           >
-            <ProfileRoute
-              isActive={contentTab === 'profile'}
-              data={profileRouteData}
-              onNavigate={handleProfileNavigate}
-              onBack={handleProfileBack}
-            />
+            <PauseWhenHidden hidden={activeTab !== 'profile'}>
+              <ProfileRoute
+                isActive={contentTab === 'profile'}
+                data={profileRouteData}
+                onNavigate={handleProfileNavigate}
+                onBack={handleProfileBack}
+              />
+            </PauseWhenHidden>
           </View>
         )}
       </View>
