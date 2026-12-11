@@ -145,11 +145,12 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   const handleToggleTracking = (show: boolean) => {
     setIsTrackingView(show);
+    animProgress.stopAnimation();
     Animated.timing(animProgress, {
       toValue: show ? 1 : 0,
-      duration: 280,
+      duration: 240,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   };
 
@@ -821,9 +822,11 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
               <View style={{ marginTop: 8, overflow: 'hidden', position: 'relative' }}>
                 <Animated.View
                   pointerEvents={isTrackingView ? 'none' : 'auto'}
+                  renderToHardwareTextureAndroid={true}
+                  needsOffscreenAlphaCompositing={true}
                   style={{
-                    opacity: animProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-                    transform: [{ translateY: animProgress.interpolate({ inputRange: [0, 1], outputRange: [0, -28] }) }],
+                    opacity: animProgress.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 0, 0] }),
+                    transform: [{ translateY: animProgress.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) }],
                   }}
                 >
                   <OrderShipHero
@@ -855,14 +858,16 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
                 <Animated.View
                   pointerEvents={isTrackingView ? 'auto' : 'none'}
+                  renderToHardwareTextureAndroid={true}
+                  needsOffscreenAlphaCompositing={true}
                   style={[
                     StyleSheet.absoluteFillObject,
                     {
                       paddingHorizontal: 8,
                       paddingTop: 10,
                       justifyContent: 'center',
-                      opacity: animProgress,
-                      transform: [{ translateY: animProgress.interpolate({ inputRange: [0, 1], outputRange: [36, 0] }) }],
+                      opacity: animProgress.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 0, 1] }),
+                      transform: [{ translateY: animProgress.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }],
                     },
                   ]}
                 >
