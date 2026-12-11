@@ -75,6 +75,8 @@ export interface HubbleCouponsSectionProps {
   isActive?: boolean;
   onSearchOpenChange?: (open: boolean) => void;
   initialBrandId?: string;
+  headlessDetailOnly?: boolean;
+  onDetailClose?: () => void;
 }
 
 export interface BrandItem {
@@ -994,6 +996,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   userEmail = '',
   searchQuery: externalSearch = '',
   initialBrandId,
+  headlessDetailOnly = false,
+  onDetailClose,
   onOrderSuccess,
   onNavigate,
   isActive = true,
@@ -1686,6 +1690,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
     if (matched) {
       handledDeepLinkBrandRef.current = rawTarget;
+      if (headlessDetailOnly) {
+        handleSelectBrand(matched);
+        return;
+      }
       const timer = setTimeout(() => {
         handleSelectBrand(matched);
       }, 180);
@@ -1755,6 +1763,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setShowDenomPicker(false);
     setTicketBackSide('none');
     ticketFlipAnim.setValue(0);
+    onDetailClose?.();
   };
 
   // Coupon valuation matching backend POST /hubble/orders (6 CI Points = ₹1 face value)
@@ -3015,7 +3024,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       : 0;
 
   return (
-    <View style={styles.container}>
+    <View style={headlessDetailOnly ? undefined : styles.container}>
+      {!headlessDetailOnly && (
+        <>
       {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
       <View style={styles.contentContainer}>
         {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
@@ -3392,6 +3403,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           )}
         </ScrollView>
       </View>
+        </>
+      )}
 
       {/* ========================================================================= */}
       {/* 4. BRAND VOUCHER DETAIL MODAL — Ticket / Boarding Pass Design            */}
