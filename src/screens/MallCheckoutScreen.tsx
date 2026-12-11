@@ -2752,7 +2752,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           onBack={handleContinueToOrder}
           onContinue={handleContinueToOrder}
           onOpenRewardStore={() => {
-            setRewardRevealData(null);
             onNavigate?.('rewards');
           }}
         />

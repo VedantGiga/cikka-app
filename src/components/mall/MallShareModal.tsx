@@ -67,35 +67,44 @@ export function MallShareModal({
       setActiveTab('link');
       setCopied(false);
       setSharingPass(false);
-      slideAnim.setValue(280);
-      scaleAnim.setValue(0.96);
-      opacityAnim.setValue(0);
-
       if (productImage) {
         Image.prefetch(productImage).catch(() => { });
       }
 
-      Animated.parallel([
-        Animated.spring(slideAnim, {
-          toValue: 0,
-          damping: 22,
-          mass: 0.85,
-          stiffness: 240,
-          useNativeDriver: true,
-        }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          damping: 20,
-          mass: 0.8,
-          stiffness: 180,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      if (isDirectContent) {
+        slideAnim.setValue(0);
+        scaleAnim.setValue(1);
+        opacityAnim.setValue(1);
+        return;
+      }
+
+      slideAnim.setValue(280);
+      scaleAnim.setValue(0.96);
+      opacityAnim.setValue(0);
+
+      requestAnimationFrame(() => {
+        Animated.parallel([
+          Animated.spring(slideAnim, {
+            toValue: 0,
+            damping: 24,
+            mass: 0.8,
+            stiffness: 260,
+            useNativeDriver: true,
+          }),
+          Animated.spring(scaleAnim, {
+            toValue: 1,
+            damping: 24,
+            mass: 0.8,
+            stiffness: 260,
+            useNativeDriver: true,
+          }),
+          Animated.timing(opacityAnim, {
+            toValue: 1,
+            duration: 160,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      });
     }
   }, [visible]);
 

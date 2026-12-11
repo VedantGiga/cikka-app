@@ -442,7 +442,7 @@ function TabsLayoutInner() {
   // Visual layer swap uses `activeTab` (urgent, instant). Screens get `isActive`
   // from the deferred value, so their heavy re-render runs after the switch paints
   // instead of blocking the tap and the nav pill slide.
-  const contentTab = React.useDeferredValue(activeTab);
+  const contentTab = activeTab;
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
