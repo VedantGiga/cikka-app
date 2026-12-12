@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
-import { Freeze } from 'react-freeze';
 import React, { useState } from 'react';
 import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
@@ -49,24 +48,19 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
 import { NavVisibilityProvider, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 /**
- * Pauses a hidden tab: while frozen, React skips re-rendering it (cart, wallet, notification
- * updates etc.) and its views stop being drawn, but its state and scroll position are kept.
- * Freezing waits one frame after the tab is hidden so the screen first receives
- * `isActive=false` and stops its own animations/timers. Unfreezing is immediate, so
- * switching back is still instant and looks exactly the same.
+ * Pauses a hidden tab: while hidden, layout re-renders skip it entirely, but its native views
+ * stay laid out (just transparent + non-touchable via the layer style), with state and scroll kept.
+ *
+ * PERF: this used to be react-freeze (Suspense). Suspense hides a tree with `display: none`, so
+ * every tab switch had to re-layout the ENTIRE incoming screen (thousands of views for Mall) and
+ * flush every update that had queued up while frozen — all inside the tap's frame. Now revealing a
+ * tab is just an opacity flip. The render that hides a tab still delivers `isActive=false` (hidden
+ * only turns true once the deferred tab has moved on), so screens still stop their timers/loops.
  */
-const PauseWhenHidden: React.FC<{ hidden: boolean; children: React.ReactNode }> = ({ hidden, children }) => {
-  const [frozen, setFrozen] = useState(false);
-  React.useEffect(() => {
-    if (!hidden) {
-      setFrozen(false);
-      return;
-    }
-    const id = requestAnimationFrame(() => setFrozen(true));
-    return () => cancelAnimationFrame(id);
-  }, [hidden]);
-  return <Freeze freeze={hidden && frozen}>{children}</Freeze>;
-};
+const PauseWhenHidden = React.memo<{ hidden: boolean; children: React.ReactNode }>(
+  ({ children }) => <>{children}</>,
+  (prev, next) => prev.hidden && next.hidden
+);
 
 const ManagedFloatingBottomNav = React.memo<{
   isAddCardOpen: boolean;
