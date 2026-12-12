@@ -91,10 +91,10 @@ export const CardNumberField = forwardRef<TextInput, Props>(function CardNumberF
           maxLength={19}
           placeholder="0000 0000 0000 0000"
           placeholderTextColor={light ? '#94a3b8' : '#52525B'}
-          autoComplete="cc-number"
-          textContentType="creditCardNumber"
+          autoComplete="off"
+          textContentType="none"
           autoCorrect={false}
-          importantForAutofill="no"
+          importantForAutofill="noExcludeDescendants"
         />
         <View style={styles.mark}>
           <CardNetworkMark network={info.network} size={0.85} color={light ? '#1A1F71' : '#FFFFFF'} />

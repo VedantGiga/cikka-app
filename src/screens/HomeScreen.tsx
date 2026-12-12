@@ -7,6 +7,7 @@ import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBank
 import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
+import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
@@ -430,6 +431,9 @@ export default function HomeScreen({
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
+  const [walletRevealVisible, setWalletRevealVisible] = useState(false);
+  const walletGotItRef = useRef(false);
+  const pendingWalletExitRef = useRef<null | (() => void)>(null);
   // PCI: drop the full card number as soon as the add-card form closes.
   useEffect(() => {
     if (!isAddCardMode) setCardNumber('');
@@ -856,14 +860,18 @@ export default function HomeScreen({
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsFetchingBill(false);
+        setWalletRevealVisible(false);
         setCardModalType('duplicate');
         setDuplicateModalVisible(true);
         return;
       }
     }
 
-    closeAddCard();
-    if (onNavigate) {
+    // Leave only after the wallet reveal's "Got it" (or right away if it was already tapped).
+    const exitToPay = () => {
+      setWalletRevealVisible(false);
+      closeAddCard();
+      if (onNavigate) {
       onNavigate('pay', {
         newCard: {
           name: selectedBank.name,
@@ -877,6 +885,18 @@ export default function HomeScreen({
           dueText,
         },
       });
+      }
+    };
+    if (walletGotItRef.current) exitToPay();
+    else pendingWalletExitRef.current = exitToPay;
+  };
+
+  const handleWalletGotIt = () => {
+    walletGotItRef.current = true;
+    const exit = pendingWalletExitRef.current;
+    if (exit) {
+      pendingWalletExitRef.current = null;
+      exit();
     }
   };
 
@@ -899,6 +919,10 @@ export default function HomeScreen({
     }
 
     setIsFetchingBill(true);
+    // Same wallet reveal animation as Cikka Pay → Add Card.
+    walletGotItRef.current = false;
+    pendingWalletExitRef.current = null;
+    setWalletRevealVisible(true);
     // Test cards: no Setu fetch — add the card straight away.
     if (testArt) {
       finishCardAddition();
@@ -964,6 +988,7 @@ export default function HomeScreen({
     }
     hasCompletedLinkingRef.current = false;
     setIsFetchingBill(false);
+    setWalletRevealVisible(false);
     setProxySessionUrl(null);
     setCardModalType('not_found');
     setDuplicateModalVisible(true);
@@ -2354,6 +2379,23 @@ export default function HomeScreen({
       }
 
 
+
+      {/* Wallet card reveal (same as Cikka Pay → Add Card) */}
+      <WalletCardRevealModal
+        visible={walletRevealVisible}
+        cardDetails={{
+          bankId: selectedBank.id,
+          bankName: selectedBank.name,
+          last4,
+          cardholder,
+          expiry,
+          network: selectedBank.network,
+          bgGradient: selectedBank.bgGradient,
+          logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
+          artId: cardArtForNumber(cardInfo.digits),
+        }}
+        onGotIt={handleWalletGotIt}
+      />
 
       {/* Saved Cards Drawer Modal (Matches Profile > Cards with minimal blur backdrop) */}
       <SavedCardsDrawerModal

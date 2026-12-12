@@ -19,7 +19,7 @@ export const PAN_ERROR_MESSAGES: Record<PanErrorCode, string> = {
   DOB_INVALID: "Enter a valid date of birth (DD/MM/YYYY).",
   DOB_UNDERAGE: "You must be at least 21 years old (born in 2005 or earlier) to use Cikka.",
   PAN_INVALID_FORMAT: "Enter a valid 10-character personal PAN (e.g. ABCDE1234F).",
-  PAN_NOT_INDIVIDUAL: "Only individual personal PAN cards (4th letter 'P') are allowed.",
+  PAN_NOT_INDIVIDUAL: "Please enter a valid personal PAN.",
   PAN_SURNAME_MISMATCH:
     "Your PAN's 5th letter doesn't match your Last Name. Enter your name exactly as printed on your PAN.",
   PAN_INVALID_SEQUENCE: "Please enter a valid PAN number.",
@@ -119,6 +119,7 @@ export function checkPanForm(input: PanFormInput, now: Date = new Date()): PanCh
 
   // Rule 1 + 2: shape first, so a real entity PAN gets the clearer "not individual" message.
   if (!GENERAL_PAN_REGEX.test(pan)) return fail("PAN_INVALID_FORMAT", "pan");
+  if (pan[3] !== "P") return fail("PAN_NOT_INDIVIDUAL", "pan");
 
   // Rule 3: 5th character is the initial of the surname as printed on the PAN.
   if (hasName && pan[4] !== lastName[0].toUpperCase()) return fail("PAN_SURNAME_MISMATCH", "pan");

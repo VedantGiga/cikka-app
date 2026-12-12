@@ -2,8 +2,7 @@ import type { useRouter } from 'expo-router';
 import {
   MainTabName,
   normalizeMainTab,
-  setGlobalLastActiveTab
-} from './activeTabState';
+  setGlobalLastActiveTab, isTabsLayoutMounted } from './activeTabState';
 
 export type MainRouter = ReturnType<typeof useRouter>;
 
@@ -152,11 +151,21 @@ export const goBackOrToTab = (
  * without the screens underneath flashing while the stack unwinds.
  */
 export const exitFlowToMainTab = (router: MainRouter, tab: MainTabName | string, data?: any) => {
+  const normalizedTab = normalizeMainTab(tab) || 'home';
+  const r = router as any;
+  let canDismiss = false;
   try {
-    const r = router as any;
-    if (typeof r.canDismiss === 'function' && r.canDismiss() && typeof r.dismissAll === 'function') {
-      r.dismissAll();
-    }
+    canDismiss = typeof r.canDismiss === 'function' && r.canDismiss() && typeof r.dismissAll === 'function';
   } catch { }
-  navigateToMainTab(router, tab, data);
+
+  // Fast path: the tabs layout is already alive underneath. Switch its tab in place (it listens
+  // to the global active-tab state) and pop the flow — no tabs re-mount, no heavy re-render.
+  if (canDismiss && isTabsLayoutMounted()) {
+    setGlobalLastActiveTab(normalizedTab, data);
+    try {
+      r.dismissAll();
+      return;
+    } catch { }
+  }
+  navigateToMainTab(router, normalizedTab, data);
 };

@@ -1988,34 +1988,31 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
   const hasDismissedSkeletonRef = useRef(false);
 
+  // Timers live in refs and are only cleared on unmount. Previously they were cleared whenever
+  // `isActive` flipped (e.g. arriving from Rewards), which froze the skeleton half-faded on top
+  // of the catalogue ("stuttered" ghost blocks over the products).
+  const skeletonTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     if (isActive && !hasDismissedSkeletonRef.current) {
       hasDismissedSkeletonRef.current = true;
-
-      // Smooth fade-out after 350ms initial shimmer
-      const fadeTimer = setTimeout(() => {
-        Animated.timing(skeletonOpacity, {
-          toValue: 0,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(() => {
+      skeletonTimersRef.current.push(
+        setTimeout(() => {
+          Animated.timing(skeletonOpacity, {
+            toValue: 0,
+            duration: 250,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => setIsInitialLoading(false));
+        }, 350),
+        // Hard fail-safe: the overlay can never stay on screen.
+        setTimeout(() => {
+          skeletonOpacity.setValue(0);
           setIsInitialLoading(false);
-        });
-      }, 350);
-
-      // Hard fail-safe: Unconditionally unmount skeleton overlay at 500ms
-      // so it can NEVER get stuck on screen under any device or Hermes condition
-      const failSafeTimer = setTimeout(() => {
-        setIsInitialLoading(false);
-      }, 500);
-
-      return () => {
-        clearTimeout(fadeTimer);
-        clearTimeout(failSafeTimer);
-      };
+        }, 650)
+      );
     }
   }, [isActive]);
+  useEffect(() => () => skeletonTimersRef.current.forEach(clearTimeout), []);
 
   // Curated category stripes mount immediately with the top fold
   const [isContentExpanded] = useState(true);
