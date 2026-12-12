@@ -7,7 +7,7 @@ interface ReferralInviteContentProps {
   onAction: (rawData: string) => void;
 }
 
-function buildReferralInviteHtml(referralCode: string): string {
+export function buildReferralInviteHtml(referralCode: string): string {
   const safeCode = referralCode.replace(/[<>&"']/g, '');
 
   return `<!DOCTYPE html>

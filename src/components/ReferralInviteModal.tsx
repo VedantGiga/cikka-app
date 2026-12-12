@@ -11,7 +11,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ReferralInviteContent } from './ReferralInviteContent';
+import { ReferralInviteContent, buildReferralInviteHtml } from './ReferralInviteContent';
+import { WebView } from 'react-native-webview';
 
 import { runTry } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -41,7 +42,9 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
       setRendered(true);
       sheetAnim.setValue(SCREEN_HEIGHT || 750);
       backdropAnim.setValue(0);
-      Animated.parallel([
+      // PERF: start the slide on the frame AFTER the Modal + WebView mount, so the mount work
+      // doesn't swallow the first frames of the spring (which looked like a delayed jump).
+      const raf = requestAnimationFrame(() => Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 1,
           duration: 240,
@@ -55,7 +58,8 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
           mass: 0.85,
           useNativeDriver: true,
         }),
-      ]).start();
+      ]).start());
+      return () => cancelAnimationFrame(raf);
     } else if (rendered) {
       Animated.parallel([
         Animated.timing(backdropAnim, {
@@ -111,7 +115,10 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
     return () => window.removeEventListener('message', onWindowMessage);
   }, [visible, onCopyInvite, onShare, onClose]);
 
-  if (!visible && !rendered) return null;
+  if (!visible && !rendered) {
+    // PERF: pre-load the WebView engine while idle so the first open paints instantly.
+    return <ReferralWebViewWarmup referralCode={referralCode} />;
+  }
 
   const sheetHeight = Math.min(SCREEN_HEIGHT * 0.72, 590);
 
@@ -160,7 +167,46 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   );
 };
 
+/**
+ * Invisible one-time warm-up: renders the same referral HTML in a 1x1 transparent WebView a few
+ * seconds after the host screen settles, then unmounts. This loads the native WebView engine
+ * (the slow part, often 300-800ms on low-end Android) ahead of time. Zero visual footprint.
+ */
+let referralWebViewWarmed = false;
+const ReferralWebViewWarmup: React.FC<{ referralCode: string }> = ({ referralCode }) => {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (referralWebViewWarmed || Platform.OS === 'web') return;
+    const t = setTimeout(() => {
+      if (!referralWebViewWarmed) setActive(true);
+    }, 3000);
+    return () => clearTimeout(t);
+  }, []);
+  if (!active || Platform.OS === 'web') return null;
+  return (
+    <View style={styles.warmup} pointerEvents="none">
+      <WebView
+        originWhitelist={['*']}
+        source={{ html: buildReferralInviteHtml(referralCode) }}
+        style={styles.warmup}
+        onLoadEnd={() => {
+          referralWebViewWarmed = true;
+          setActive(false);
+        }}
+      />
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
+  warmup: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    left: -10,
+    top: -10,
+    opacity: 0,
+  },
   root: {
     flex: 1,
     justifyContent: 'flex-end',
