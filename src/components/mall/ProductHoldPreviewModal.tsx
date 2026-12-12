@@ -221,7 +221,8 @@ const handleImageScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
   const offsetX = event.nativeEvent.contentOffset.x;
   const idx = Math.round(offsetX / Math.max(1, cardWidth));
   if (idx !== activeImageIdx && idx >= 0 && idx < productImages.length) {
-    setActiveImageIdx(idx);
+    // PERF: low-priority so the re-render never blocks the swipe gesture mid-flight
+    React.startTransition(() => setActiveImageIdx(idx));
   }
 };
 

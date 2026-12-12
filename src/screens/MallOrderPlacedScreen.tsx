@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import InTransitCardStack, { InTransitProductPhoto } from '@/components/wallet/InTransitCardStack';
@@ -15,7 +16,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  Image,
   Platform,
   ScrollView,
   StatusBar,

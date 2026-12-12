@@ -1,5 +1,6 @@
+import { CachedImage as Image } from '../ui/CachedImage';
 import React, { useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Polygon, Stop, Text as SvgText } from 'react-native-svg';
 

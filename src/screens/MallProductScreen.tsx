@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { apiRequest } from '@/api/client';
 import { AddReviewModal } from '@/components/mall/AddReviewModal';
@@ -20,7 +21,6 @@ import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   BackHandler,
   Dimensions,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -565,7 +565,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       const offsetX = event.nativeEvent.contentOffset.x;
       const index = Math.round(offsetX / screenWidth);
       if (index >= 0 && index < productImages.length && index !== activeImageIndex) {
-        setActiveImageIndex(index);
+        // PERF: low-priority so the re-render never blocks the swipe gesture mid-flight
+        React.startTransition(() => setActiveImageIndex(index));
       }
     },
     [screenWidth, productImages.length, activeImageIndex]

@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
@@ -18,7 +19,6 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
-  Image,
   Platform,
   ScrollView,
   StatusBar,
