@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { driveNavTo, useNavAnimDriver } from '../../context/NavVisibilityContext';
 import {
   PanResponder,
   Platform,
@@ -387,14 +388,22 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const plusScaleSV = useSharedValue(1);
   const quickMenuProgressSV = useSharedValue(0);
   const genieProgressSV = useSharedValue(0);
-  const navVisibleProgressSV = useSharedValue(visible ? 1 : 0);
+  // PERF: when rendered inside NavVisibilityProvider, share its UI-thread driver so scroll-driven
+  // hide/show starts instantly from the scroll handler (no re-render needed). Same timing/easing.
+  const navDriver = useNavAnimDriver();
+  const localNavVisibleSV = useSharedValue(visible ? 1 : 0);
+  const navVisibleProgressSV = navDriver ? navDriver.progress : localNavVisibleSV;
 
   useEffect(() => {
-    navVisibleProgressSV.value = withTiming(visible ? 1 : 0, {
+    if (navDriver) {
+      driveNavTo(navDriver, visible ? 1 : 0); // no-op if the scroll handler already started it
+      return;
+    }
+    localNavVisibleSV.value = withTiming(visible ? 1 : 0, {
       duration: 210,
       easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
-  }, [visible, navVisibleProgressSV]);
+  }, [visible, navDriver, localNavVisibleSV]);
 
   const navContainerAnimatedStyle = useAnimatedStyle(() => ({
     opacity: navVisibleProgressSV.value,

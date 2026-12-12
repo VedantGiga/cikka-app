@@ -303,6 +303,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         <RewardStoreAdCarousel
           onNavigate={onNavigate}
           style={styles.adCarouselContainer}
+          isActive={isActive}
         />
         <View style={[styles.trendingHeaderRow, isTablet && { marginBottom: 16, marginTop: 8 }]}>
           <Text style={[styles.trendingTitle, isTablet && { fontSize: Math.round(18 * rScale) }]}>Trending Offers</Text>
@@ -310,7 +311,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
       </View>
     ),
-    [onNavigate, isTablet, rScale]
+    [isActive, onNavigate, isTablet, rScale]
   );
 
   // Sync tab whenever selected externally (e.g. from bottom navigation drag or route param changes)

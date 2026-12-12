@@ -2053,6 +2053,26 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const festOffsetsRef = useRef<Record<string, { relativeY: number; height: number }>>({});
   const lastScrollYRef = useRef(0);
   const lastFestCheckYRef = useRef(-100);
+
+  // Progressive rendering for the full results grid: mount the first cards right away and add
+  // more as the user scrolls near them, instead of mounting the whole catalogue at once.
+  const GRID_PAGE = 24;
+  const [gridLimit, setGridLimit] = useState(GRID_PAGE);
+  const gridLimitRef = useRef(GRID_PAGE);
+  const filteredCountRef = useRef(0);
+  filteredCountRef.current = filteredProducts.length;
+  useEffect(() => {
+    gridLimitRef.current = GRID_PAGE;
+    setGridLimit(GRID_PAGE);
+  }, [filteredProducts]);
+  const maybeGrowGrid = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (gridLimitRef.current >= filteredCountRef.current) return;
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    if (contentOffset.y + layoutMeasurement.height > contentSize.height - 1600) {
+      gridLimitRef.current += GRID_PAGE;
+      setGridLimit(gridLimitRef.current);
+    }
+  }, []);
   const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
 
   const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
@@ -2101,6 +2121,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);
+    maybeGrowGrid(event);
     const scrollY = event.nativeEvent.contentOffset.y;
     mallHeaderScrollYSV.value = Math.max(0, scrollY);
     if (Math.abs(scrollY - lastFestCheckYRef.current) >= 40) {
@@ -2108,7 +2129,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
       checkFestsInView(scrollY, vH);
     }
-  }, [onScrollHandler, checkFestsInView, mallHeaderScrollYSV]);
+  }, [onScrollHandler, maybeGrowGrid, checkFestsInView, mallHeaderScrollYSV]);
 
   const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
@@ -2842,7 +2863,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     </Text>
                   </View>
                 ) : (
-                  renderProductGrid(filteredProducts)
+                  renderProductGrid(filteredProducts.slice(0, gridLimit))
                 )}
               </View>
 

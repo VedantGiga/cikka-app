@@ -410,6 +410,117 @@ export function CikkaPayDeck3D({
     );
   };
 
+  // PERF: build each card's Animated interpolation graph once per position instead of on every
+  // render. Recreating ~15 native-driven nodes per card on each re-render forced the native
+  // animation graph to detach/reattach, causing a hitch right as a swipe settled. Same values.
+  const cardAnimNodes = React.useMemo(() => cards.map((_card, index) => {
+    const cardOffset = index * spacing;
+    const relativeX = Animated.add(animX, cardOffset);
+
+    // 1:1 linear physical horizontal translation with zero distortion
+    const translateX = relativeX;
+
+    // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
+    const rotateY = relativeX.interpolate({
+      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
+    });
+
+    // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
+    const scale = relativeX.interpolate({
+      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      outputRange: [0.78, 0.88, 1, 0.88, 0.78],
+    });
+
+    // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
+    const opacity = relativeX.interpolate({
+      inputRange: [
+        -spacing * 2.2,
+        -spacing * 1.6,
+        -spacing,
+        0,
+        spacing,
+        spacing * 1.6,
+        spacing * 2.2,
+      ],
+      outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
+    });
+
+    const isCurrentCenter = index === currentIndex;
+    const translateY = isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -18],
+        extrapolate: 'clamp',
+      })
+      : 0;
+
+    const expandScale = isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1.2],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const flipScale = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.45, 1],
+        outputRange: [1, 1.24, 1.18],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const flipRotateX = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: ['0deg', '-12deg', '0deg'],
+      })
+      : '0deg';
+
+    const flipRotateZ = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: ['0deg', '2.5deg', '0deg'],
+      })
+      : '0deg';
+
+    const frontFlipRotateY = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '180deg'],
+      })
+      : '0deg';
+
+    const backFlipRotateY = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['180deg', '360deg'],
+      })
+      : '180deg';
+
+    const expandTranslateX = !isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, index < currentIndex ? -Math.round(360 * tScale) : Math.round(360 * tScale)],
+        extrapolate: 'clamp',
+      })
+      : 0;
+
+    const expandOpacity = !isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 0.4, 1],
+        outputRange: [1, 0.2, 0],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
+    const finalOpacity = Animated.multiply(opacity, expandOpacity);
+    const finalTranslateX = Animated.add(translateX, expandTranslateX);
+    return { isCurrentCenter, translateY, rotateY, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY };
+  }), [cards.length, currentIndex, spacing, tScale, animX, expandAnim, flipAnim]);
+
   // Strictly 3 cards: indices 0, 1, 2
   // We map each card index i to its dynamic position:
   // s_i = (animX + i * spacing) / spacing
@@ -426,110 +537,7 @@ export function CikkaPayDeck3D({
       {...(!isExpanded ? panResponder.panHandlers : {})}
     >
       {cards.map((card, index) => {
-        const cardOffset = index * spacing;
-        const relativeX = Animated.add(animX, cardOffset);
-
-        // 1:1 linear physical horizontal translation with zero distortion
-        const translateX = relativeX;
-
-        // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
-        const rotateY = relativeX.interpolate({
-          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-          outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
-        });
-
-        // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
-        const scale = relativeX.interpolate({
-          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-          outputRange: [0.78, 0.88, 1, 0.88, 0.78],
-        });
-
-        // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
-        const opacity = relativeX.interpolate({
-          inputRange: [
-            -spacing * 2.2,
-            -spacing * 1.6,
-            -spacing,
-            0,
-            spacing,
-            spacing * 1.6,
-            spacing * 2.2,
-          ],
-          outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
-        });
-
-        const isCurrentCenter = index === currentIndex;
-        const translateY = isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, -18],
-            extrapolate: 'clamp',
-          })
-          : 0;
-
-        const expandScale = isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [1, 1.2],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const flipScale = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.45, 1],
-            outputRange: [1, 1.24, 1.18],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const flipRotateX = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.5, 1],
-            outputRange: ['0deg', '-12deg', '0deg'],
-          })
-          : '0deg';
-
-        const flipRotateZ = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.5, 1],
-            outputRange: ['0deg', '2.5deg', '0deg'],
-          })
-          : '0deg';
-
-        const frontFlipRotateY = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ['0deg', '180deg'],
-          })
-          : '0deg';
-
-        const backFlipRotateY = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ['180deg', '360deg'],
-          })
-          : '180deg';
-
-        const expandTranslateX = !isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, index < currentIndex ? -Math.round(360 * tScale) : Math.round(360 * tScale)],
-            extrapolate: 'clamp',
-          })
-          : 0;
-
-        const expandOpacity = !isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 0.4, 1],
-            outputRange: [1, 0.2, 0],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
-        const finalOpacity = Animated.multiply(opacity, expandOpacity);
-        const finalTranslateX = Animated.add(translateX, expandTranslateX);
+        const { isCurrentCenter, translateY, rotateY, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
         const zIndex = isCurrentCenter ? 50 : 20;
 
         return (

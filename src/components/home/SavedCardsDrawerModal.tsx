@@ -189,6 +189,9 @@ export default function SavedCardsDrawerModal({
               {displayCards.map((c, i) => (
                 <View
                   key={c.id}
+                  // PERF: cache each static card as a GPU texture so swiping doesn't redraw gradients/shadows
+                  renderToHardwareTextureAndroid
+                  shouldRasterizeIOS
                   style={[
                     styles.metalCreditCard,
                     {

@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import { Freeze } from 'react-freeze';
 import React, { useState } from 'react';
 import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
@@ -45,7 +46,27 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+
+/**
+ * Pauses a hidden tab: while frozen, React skips re-rendering it (cart, wallet, notification
+ * updates etc.) and its views stop being drawn, but its state and scroll position are kept.
+ * Freezing waits one frame after the tab is hidden so the screen first receives
+ * `isActive=false` and stops its own animations/timers. Unfreezing is immediate, so
+ * switching back is still instant and looks exactly the same.
+ */
+const PauseWhenHidden: React.FC<{ hidden: boolean; children: React.ReactNode }> = ({ hidden, children }) => {
+  const [frozen, setFrozen] = useState(false);
+  React.useEffect(() => {
+    if (!hidden) {
+      setFrozen(false);
+      return;
+    }
+    const id = requestAnimationFrame(() => setFrozen(true));
+    return () => cancelAnimationFrame(id);
+  }, [hidden]);
+  return <Freeze freeze={hidden && frozen}>{children}</Freeze>;
+};
 
 const ManagedFloatingBottomNav = React.memo<{
   isAddCardOpen: boolean;
@@ -54,6 +75,12 @@ const ManagedFloatingBottomNav = React.memo<{
   onActionSelect: (actionName: string) => void;
 }>(({ isAddCardOpen, activeTab, onTabPress, onActionSelect }) => {
   const { isNavVisible } = useNavVisibility();
+  // Let the UI-thread nav driver know about external hide reasons, so scroll-driven
+  // show/hide never reveals the nav while the Add Card sheet is open.
+  const navDriver = useNavAnimDriver();
+  React.useLayoutEffect(() => {
+    if (navDriver) navDriver.blocked = isAddCardOpen;
+  }, [navDriver, isAddCardOpen]);
   return (
     <FloatingBottomNav
       visible={!isAddCardOpen && isNavVisible}
@@ -111,23 +138,43 @@ function TabsLayoutInner() {
     };
   });
 
-  // Pre-warm remaining tab layers right after initial paint so every tab switch is instant
+  // Pre-warm remaining tab layers in the background so every tab switch is instant.
+  // PERF: these screens are huge (Profile ~8k lines, Mall ~4.7k); mounting them all within
+  // the first ~500ms blocked the JS thread and froze touches right after launch. We now wait
+  // until the first screen has settled, then mount one tab per idle slot with breathing room
+  // between them. A tab the user taps before it is warmed still mounts on demand (unchanged).
   React.useEffect(() => {
     const order: MainTabName[] = ['pay', 'mall', 'rewards', 'home', 'profile'];
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let idleHandle: any = null;
+    const ric: ((cb: () => void, opts?: { timeout: number }) => any) | undefined =
+      (globalThis as any).requestIdleCallback;
+    const cic: ((h: any) => void) | undefined = (globalThis as any).cancelIdleCallback;
+
+    const whenIdle = (cb: () => void) => {
+      if (typeof ric === 'function') {
+        idleHandle = ric(cb, { timeout: 1000 });
+      } else {
+        cb();
+      }
+    };
 
     const mountNext = (i: number) => {
       if (cancelled || i >= order.length) return;
-      const tab = order[i];
-      setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-      timer = setTimeout(() => mountNext(i + 1), 80);
+      whenIdle(() => {
+        if (cancelled) return;
+        const tab = order[i];
+        setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        timer = setTimeout(() => mountNext(i + 1), 350);
+      });
     };
-    timer = setTimeout(() => mountNext(0), 120);
+    timer = setTimeout(() => mountNext(0), 1500);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      if (idleHandle != null && typeof cic === 'function') cic(idleHandle);
     };
   }, []);
 
@@ -442,7 +489,12 @@ function TabsLayoutInner() {
   // Visual layer swap uses `activeTab` (urgent, instant). Screens get `isActive`
   // from the deferred value, so their heavy re-render runs after the switch paints
   // instead of blocking the tap and the nav pill slide.
-  const contentTab = activeTab;
+  // PERF: deferred, so the tap commits only the cheap layer swap (instant), then the heavy
+  // screen re-render runs as interruptible low-priority work right after the frame paints.
+  const contentTab = React.useDeferredValue(activeTab);
+  // A layer stays unfrozen until BOTH the visual tab and the deferred tab have left it, so the
+  // outgoing screen still receives isActive=false (stopping its timers/animations) before freezing.
+  const isLayerHidden = (tab: MainTabName) => activeTab !== tab && contentTab !== tab;
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
@@ -497,13 +549,15 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'home'}
             importantForAccessibility={activeTab === 'home' ? 'auto' : 'no-hide-descendants'}
           >
-            <HomeRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'home'}
-              isAddCardOpen={isAddCardOpen}
-              onToggleAddCard={handleToggleAddCard}
-              fromWelcome={isFromWelcome}
-            />
+            <PauseWhenHidden hidden={!isHomeVisible && contentTab !== 'home' && contentTab !== 'profile'}>
+              <HomeRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'home'}
+                isAddCardOpen={isAddCardOpen}
+                onToggleAddCard={handleToggleAddCard}
+                fromWelcome={isFromWelcome}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -518,13 +572,15 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'pay'}
             importantForAccessibility={activeTab === 'pay' ? 'auto' : 'no-hide-descendants'}
           >
-            <PayRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'pay'}
-              action={payInitialAction}
-              onClearAction={handleClearPayAction}
-              onToggleAddCard={handleToggleAddCard}
-            />
+            <PauseWhenHidden hidden={isLayerHidden('pay')}>
+              <PayRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'pay'}
+                action={payInitialAction}
+                onClearAction={handleClearPayAction}
+                onToggleAddCard={handleToggleAddCard}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -539,12 +595,14 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'mall'}
             importantForAccessibility={activeTab === 'mall' ? 'auto' : 'no-hide-descendants'}
           >
-            <MallRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'mall'}
-              routeData={mallRouteData}
-              onClearRouteData={handleClearMallRouteData}
-            />
+            <PauseWhenHidden hidden={isLayerHidden('mall')}>
+              <MallRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'mall'}
+                routeData={mallRouteData}
+                onClearRouteData={handleClearMallRouteData}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -559,14 +617,16 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'rewards'}
             importantForAccessibility={activeTab === 'rewards' ? 'auto' : 'no-hide-descendants'}
           >
-            <RewardsRoute
-              onSelectTab={handleTabPress}
-              isActive={contentTab === 'rewards'}
-              action={rewardsInitialAction}
-              onClearAction={handleClearRewardsAction}
-              routeData={rewardsRouteData}
-              onClearRouteData={handleClearRewardsRouteData}
-            />
+            <PauseWhenHidden hidden={isLayerHidden('rewards')}>
+              <RewardsRoute
+                onSelectTab={handleTabPress}
+                isActive={contentTab === 'rewards'}
+                action={rewardsInitialAction}
+                onClearAction={handleClearRewardsAction}
+                routeData={rewardsRouteData}
+                onClearRouteData={handleClearRewardsRouteData}
+              />
+            </PauseWhenHidden>
           </View>
         )}
 
@@ -581,12 +641,14 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'profile'}
             importantForAccessibility={activeTab === 'profile' ? 'auto' : 'no-hide-descendants'}
           >
-            <ProfileRoute
-              isActive={contentTab === 'profile'}
-              data={profileRouteData}
-              onNavigate={handleProfileNavigate}
-              onBack={handleProfileBack}
-            />
+            <PauseWhenHidden hidden={isLayerHidden('profile')}>
+              <ProfileRoute
+                isActive={contentTab === 'profile'}
+                data={profileRouteData}
+                onNavigate={handleProfileNavigate}
+                onBack={handleProfileBack}
+              />
+            </PauseWhenHidden>
           </View>
         )}
       </View>

@@ -282,7 +282,34 @@ function getBillerInitials(name: string): string {
   return (words[0]?.[0] || 'BP').toUpperCase();
 }
 
-export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58, scale = 1, columns = 4, fallbackImageSource }) => {
+// PERF: tiles are SVG-heavy and parents pass inline `onPress`/`item` objects, which defeated
+// React.memo so every Pay screen state change redrew the whole grid. We compare by visible
+// content instead, and always invoke the LATEST onPress through a ref (behaviour unchanged).
+const sameSource = (a: any, b: any) =>
+  a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && a.uri !== undefined && a.uri === b.uri);
+const shallowSameItem = (a: any, b: any) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    if (a[k] === b[k]) continue;
+    if (k === 'imageSource' && sameSource(a[k], b[k])) continue;
+    return false;
+  }
+  return true;
+};
+const areTilePropsEqual = (p: PayServiceTileProps, n: PayServiceTileProps) =>
+  p.size === n.size &&
+  p.scale === n.scale &&
+  p.columns === n.columns &&
+  sameSource(p.fallbackImageSource, n.fallbackImageSource) &&
+  shallowSameItem(p.item, n.item);
+
+export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress: onPressProp, size = 58, scale = 1, columns = 4, fallbackImageSource }) => {
+  const onPressRef = React.useRef(onPressProp);
+  onPressRef.current = onPressProp;
+  const onPress = React.useCallback(() => onPressRef.current?.(), []);
   const isTorrent = item.id === 'torrent-power';
   const isBiller = isTorrent || item.id.startsWith('biller-') || item.category === 'services';
   const squircleSize = isTorrent ? size - 3 : size;
@@ -374,7 +401,7 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
       </Text>
     </TouchableOpacity>
   );
-});
+}, areTilePropsEqual);
 
 const styles = StyleSheet.create({
   container: {

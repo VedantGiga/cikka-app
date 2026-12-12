@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -5,7 +6,6 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  Image,
   Dimensions,
   Platform,
 } from 'react-native';
