@@ -4119,7 +4119,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     flexGrow: 1,
                     justifyContent: 'center',
                   },
-                  { paddingTop: 12, paddingBottom: Math.max(insets.bottom + 110, 120) },
+                  { paddingTop: 28, paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom + 110, 120) },
                 ]}
                 showsVerticalScrollIndicator={false}
                 style={[

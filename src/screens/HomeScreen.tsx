@@ -716,13 +716,15 @@ export default function HomeScreen({
     isSheetExpandedRef.current = false;
     setIsSheetExpanded(false);
     onToggleAddCard?.(true);
-    sheetScrollRef.current?.scrollTo({ y: 0, animated: true });
-    Animated.timing(addCardTransitionAnim, {
-      toValue: 1,
-      duration: 520,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
+    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+    requestAnimationFrame(() => {
+      Animated.timing(addCardTransitionAnim, {
+        toValue: 1,
+        duration: 320,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }).start();
+    });
   };
 
   const closeAddCard = () => {
@@ -730,7 +732,7 @@ export default function HomeScreen({
     animateSheetExpansion(false);
     Animated.timing(addCardTransitionAnim, {
       toValue: 0,
-      duration: 440,
+      duration: 280,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start(() => {
@@ -1314,6 +1316,8 @@ export default function HomeScreen({
 
               {/* Top Right Action Pills */}
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.topRightActions,
                   isTablet && { gap: Math.round(8 * tScale) },
@@ -1766,6 +1770,8 @@ export default function HomeScreen({
 
               {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.addCardTopBar,
                   {
@@ -1977,6 +1983,8 @@ export default function HomeScreen({
             {/* TAB VIEW 0: EXPLORE HUB */}
             {(!isAddCardMode || isAddCardMounted) && (
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   { width: '100%' },
                   isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },
@@ -2250,6 +2258,8 @@ export default function HomeScreen({
             {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
             {(isAddCardMode || isAddCardMounted) && (
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.addCardTabContainer,
                   !isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },

@@ -648,7 +648,7 @@ function TabsLayoutInner() {
       </View>
 
       {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
-      {activeTab !== 'profile' && (
+      {activeTab !== 'profile' && !isAddCardOpen && (
         <ManagedFloatingBottomNav
           isAddCardOpen={isAddCardOpen}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
