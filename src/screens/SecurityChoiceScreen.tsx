@@ -3,12 +3,14 @@ import '@/utils/applyGlobalFont';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Platform,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -16,15 +18,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Fingerprint,
-  Lock,
   ScanFace,
   Settings,
   Smartphone,
 } from 'lucide-react-native';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
-
 import { runTryAsync } from '@/utils/tryFlow';
+
+const KEYCAPS_ILLUSTRATION = require('../../assets/images/protect-cikka-keycaps.jpg');
+
 export interface SecurityChoiceScreenProps {
   onSuccess?: () => void;
   onBack?: () => void;
@@ -38,6 +41,9 @@ export default function SecurityChoiceScreen({
 }: SecurityChoiceScreenProps) {
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const isShortScreen = windowHeight < 700;
+
   const {
     lockType,
     hasSecurityConfigured,
@@ -67,43 +73,51 @@ export default function SecurityChoiceScreen({
     if (isBusy) return;
     setDeviceError('');
     setIsBusy(true);
-    return await runTryAsync(async () => {
-      const result = await setDeviceLockChoice();
-      if (result.success) {
-        setShowNoDeviceLockPrompt(false);
-        onSuccess?.();
-        return;
+    return await runTryAsync(
+      async () => {
+        const result = await setDeviceLockChoice();
+        if (result.success) {
+          setShowNoDeviceLockPrompt(false);
+          onSuccess?.();
+          return;
+        }
+        if (result.notEnrolled) {
+          setShowNoDeviceLockPrompt(true);
+          setDeviceError('No device lock found. Enable a phone lock in OS Settings first.');
+        } else if (result.error && !result.error.toLowerCase().includes('cancel')) {
+          setDeviceError('Could not verify device lock. Try again.');
+        }
+      },
+      null,
+      async () => {
+        setIsBusy(false);
       }
-      if (result.notEnrolled) {
-        setShowNoDeviceLockPrompt(true);
-        setDeviceError('No device lock found. Enable a phone lock in OS Settings first.');
-      } else if (result.error && !result.error.toLowerCase().includes('cancel')) {
-        setDeviceError('Could not verify device lock. Try again.');
-      }
-    }, null, async () => {
-      setIsBusy(false);
-    });
+    );
   };
 
   const handleRecheckDeviceLock = async () => {
     if (isBusy) return;
     setIsBusy(true);
-    return await runTryAsync(async () => {
-      const status = await refreshDeviceCapabilities();
-      if (status.hasDeviceLock) {
-        setShowNoDeviceLockPrompt(false);
-        setDeviceError('');
-        const res = await setDeviceLockChoice();
-        if (res.success) {
-          onSuccess?.();
+    return await runTryAsync(
+      async () => {
+        const status = await refreshDeviceCapabilities();
+        if (status.hasDeviceLock) {
+          setShowNoDeviceLockPrompt(false);
+          setDeviceError('');
+          const res = await setDeviceLockChoice();
+          if (res.success) {
+            onSuccess?.();
+          }
+        } else {
+          setShowNoDeviceLockPrompt(true);
+          setDeviceError('Still no phone lock set. Turn on a screen lock in OS Settings.');
         }
-      } else {
-        setShowNoDeviceLockPrompt(true);
-        setDeviceError('Still no phone lock set. Turn on a screen lock in OS Settings.');
+      },
+      null,
+      async () => {
+        setIsBusy(false);
       }
-    }, null, async () => {
-      setIsBusy(false);
-    });
+    );
   };
 
   const handleOpenOsSettings = async () => {
@@ -111,27 +125,27 @@ export default function SecurityChoiceScreen({
   };
 
   const renderDeviceIcon = () => {
-    if (biometricType === 'FACE_ID') return <ScanFace size={22} color="#FFFFFF" strokeWidth={1.8} />;
-    if (biometricType === 'FINGERPRINT') return <Fingerprint size={22} color="#FFFFFF" strokeWidth={1.8} />;
-    return <Smartphone size={22} color="#FFFFFF" strokeWidth={1.8} />;
+    if (biometricType === 'FACE_ID') return <ScanFace size={22} color="#111111" strokeWidth={1.9} />;
+    if (biometricType === 'FINGERPRINT') return <Fingerprint size={22} color="#111111" strokeWidth={1.9} />;
+    return <Smartphone size={22} color="#111111" strokeWidth={1.9} />;
   };
 
   const deviceSubtext =
     biometricType === 'FACE_ID'
-      ? 'OS Face ID, fingerprint, or phone PIN'
+      ? 'Face ID, fingerprint or PIN'
       : biometricType === 'FINGERPRINT'
-        ? 'OS fingerprint, face, or phone PIN'
-        : 'Default Android PIN, pattern, or biometrics';
+        ? 'PIN, pattern or biometrics'
+        : 'PIN, pattern or biometrics';
 
   const needsOsLockPrompt = !hasDeviceLock || showNoDeviceLockPrompt;
   const isLockActive = lockType === 'DEVICE_LOCK' || hasSecurityConfigured;
 
   const topPad = Math.max(insets.top, Platform.OS === 'android' ? 16 : 12);
-  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
+  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 30 : 24);
 
   return (
     <View style={[styles.container, { paddingTop: topPad, paddingBottom: bottomPad }]}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F9F6EF" />
 
       {mode === 'settings' ? (
         <View style={styles.topBar}>
@@ -141,37 +155,44 @@ export default function SecurityChoiceScreen({
             onPress={onBack}
             accessibilityLabel="Back"
           >
-            <ChevronLeft size={20} color="#FFFFFF" strokeWidth={2.2} />
+            <ChevronLeft size={20} color="#111111" strokeWidth={2.2} />
           </TouchableOpacity>
           <Text style={styles.topBarLabel}>Security &amp; App Lock</Text>
           <View style={styles.topBarSpacer} />
         </View>
       ) : (
         <View style={styles.onboardingHeader}>
-          <CikkaLogo size={36} variant="solidWhite" />
+          <CikkaLogo size={34} variant="solidBlack" />
         </View>
       )}
 
       <View style={styles.contentWrap}>
+        {/* Title & Subtitle */}
         <View style={styles.titleBlock}>
-          <View style={styles.emblemBox}>
-            <Lock size={20} color="#FFFFFF" strokeWidth={1.8} />
-          </View>
           <Text style={styles.title}>Protect Cikka</Text>
           <Text style={styles.subtitle}>
-            Secure your account using your phone's native biometrics or screen lock.
+            Use your phone&apos;s screen lock to open Cikka.
           </Text>
         </View>
 
+        {/* Centerpiece 3D Tactile Keycaps Illustration */}
+        <View style={styles.heroWrap}>
+          <Image
+            source={KEYCAPS_ILLUSTRATION}
+            style={[styles.heroImage, isShortScreen && styles.heroImageShort]}
+            resizeMode="contain"
+          />
+        </View>
+
+        {/* Device App Lock Card */}
         <View style={styles.optionsList}>
-          {/* OS System Device Lock Card */}
           <View style={styles.optionGroup}>
             <TouchableOpacity
               style={[
                 styles.optionCard,
                 isLockActive && styles.optionCardActive,
               ]}
-              activeOpacity={0.8}
+              activeOpacity={0.84}
               onPress={handleDeviceLockPress}
               disabled={isBusy}
             >
@@ -181,7 +202,7 @@ export default function SecurityChoiceScreen({
                   <Text style={styles.optionTitle}>Device App Lock</Text>
                   {isLockActive && (
                     <View style={styles.activePill}>
-                      <Check size={11} color="#000000" strokeWidth={2.6} />
+                      <Check size={11} color="#FFFFFF" strokeWidth={2.6} />
                       <Text style={styles.activePillText}>Active</Text>
                     </View>
                   )}
@@ -189,9 +210,9 @@ export default function SecurityChoiceScreen({
                 <Text style={styles.optionSub}>{deviceSubtext}</Text>
               </View>
               {isBusy ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color="#111111" />
               ) : (
-                <ChevronRight size={18} color="#71717A" strokeWidth={2} />
+                <ChevronRight size={19} color="#3F3F46" strokeWidth={2} />
               )}
             </TouchableOpacity>
 
@@ -206,7 +227,7 @@ export default function SecurityChoiceScreen({
                     activeOpacity={0.85}
                     onPress={handleOpenOsSettings}
                   >
-                    <Settings size={14} color="#000000" strokeWidth={2.2} />
+                    <Settings size={14} color="#FFFFFF" strokeWidth={2.2} />
                     <Text style={styles.noticePrimaryBtnText}>Open OS Settings</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -234,12 +255,12 @@ export default function SecurityChoiceScreen({
           <>
             <TouchableOpacity
               style={styles.primaryActionBtn}
-              activeOpacity={0.85}
+              activeOpacity={0.88}
               onPress={isLockActive ? onSuccess : handleDeviceLockPress}
               disabled={isBusy}
             >
               {isBusy ? (
-                <ActivityIndicator size="small" color="#000000" />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <Text style={styles.primaryActionBtnText}>
                   {isLockActive ? 'Continue' : 'Enable Device Lock'}
@@ -253,7 +274,7 @@ export default function SecurityChoiceScreen({
                 activeOpacity={0.75}
                 onPress={onSuccess}
               >
-                <Text style={styles.skipBtnText}>I'll do this later</Text>
+                <Text style={styles.skipBtnText}>I&apos;ll do this later</Text>
               </TouchableOpacity>
             )}
           </>
@@ -270,7 +291,7 @@ export default function SecurityChoiceScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#F9F6EF',
     paddingHorizontal: 22,
     justifyContent: 'space-between',
   },
@@ -279,63 +300,78 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
   },
   iconBtn: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#111114',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(17, 17, 17, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   topBarLabel: {
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#111111',
     letterSpacing: -0.2,
   },
   topBarSpacer: {
     width: 38,
   },
   onboardingHeader: {
-    paddingTop: 12,
+    paddingTop: 10,
     alignItems: 'flex-start',
-  },
-  contentWrap: {
-    flex: 1,
-    justifyContent: 'center',
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
   },
-  titleBlock: {
-    marginBottom: 28,
+  contentWrap: {
+    flex: 1,
+    justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    paddingTop: 18,
+    paddingBottom: 18,
   },
-  emblemBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#111114',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+  titleBlock: {
+    marginBottom: 4,
   },
   title: {
-    fontSize: 28,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 32,
     fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -0.6,
+    color: '#111111',
+    letterSpacing: -0.8,
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 15,
     fontWeight: '400',
-    color: '#8E8E93',
-    lineHeight: 20,
+    color: '#4B5563',
+    lineHeight: 21,
+  },
+  heroWrap: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 4,
+  },
+  heroImage: {
+    width: '108%',
+    height: '100%',
+    maxHeight: 340,
+  },
+  heroImageShort: {
+    maxHeight: 240,
   },
   optionsList: {
     gap: 12,
@@ -346,31 +382,33 @@ const styles = StyleSheet.create({
   optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D0D10',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     paddingHorizontal: 16,
-    paddingVertical: 18,
+    paddingVertical: 16,
     gap: 14,
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(17, 17, 17, 0.04)',
   },
   optionCardActive: {
-    borderColor: 'rgba(255,255,255,0.38)',
-    backgroundColor: '#141418',
+    borderColor: '#111111',
   },
   optionIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: 12,
-    backgroundColor: '#18181B',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 13,
+    backgroundColor: '#EDE6FD',
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionTextCol: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   optionTitleRow: {
     flexDirection: 'row',
@@ -378,22 +416,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   optionTitle: {
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 16,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#111111',
     letterSpacing: -0.2,
   },
   optionSub: {
-    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13.5,
     fontWeight: '400',
-    color: '#8E8E93',
+    color: '#6B7280',
     lineHeight: 18,
   },
   activePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -401,12 +441,12 @@ const styles = StyleSheet.create({
   activePillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#000000',
+    color: '#FFFFFF',
   },
   noticeBox: {
-    backgroundColor: '#111114',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: 'rgba(17, 17, 17, 0.08)',
     borderRadius: 14,
     padding: 14,
     gap: 12,
@@ -414,7 +454,7 @@ const styles = StyleSheet.create({
   noticeText: {
     fontSize: 13,
     fontWeight: '400',
-    color: '#D4D4D8',
+    color: '#3F3F46',
     lineHeight: 18,
   },
   noticeActions: {
@@ -427,7 +467,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderRadius: 10,
     paddingHorizontal: 14,
     height: 36,
@@ -435,12 +475,12 @@ const styles = StyleSheet.create({
   noticePrimaryBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#000000',
+    color: '#FFFFFF',
   },
   noticeSecondaryBtn: {
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: 'rgba(17, 17, 17, 0.14)',
     paddingHorizontal: 14,
     height: 36,
     alignItems: 'center',
@@ -449,11 +489,11 @@ const styles = StyleSheet.create({
   noticeSecondaryBtnText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#E4E4E7',
+    color: '#18181B',
   },
   inlineError: {
     fontSize: 12.5,
-    color: '#A1A1AA',
+    color: '#DC2626',
     paddingHorizontal: 4,
   },
   bottomWrap: {
@@ -464,17 +504,18 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   primaryActionBtn: {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    height: 54,
+    borderRadius: 999,
+    backgroundColor: '#09090B',
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
   },
   primaryActionBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#000000',
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   skipBtn: {
@@ -484,15 +525,16 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   skipBtnText: {
-    fontSize: 13.5,
+    fontFamily: 'Inter_500Medium',
+    fontSize: 14,
     fontWeight: '500',
-    color: '#71717A',
+    color: '#4B5563',
     textAlign: 'center',
   },
   footerNote: {
     fontSize: 12,
     fontWeight: '400',
-    color: '#52525B',
+    color: '#6B7280',
     textAlign: 'center',
   },
 });

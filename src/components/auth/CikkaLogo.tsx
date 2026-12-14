@@ -4,7 +4,7 @@ import { View, StyleSheet, ViewStyle } from 'react-native';
 
 export interface CikkaLogoProps {
   size?: number;
-  variant?: 'white' | 'purple' | 'solidWhite';
+  variant?: 'white' | 'purple' | 'solidWhite' | 'solidBlack';
   style?: ViewStyle;
 }
 
@@ -63,13 +63,25 @@ export const CikkaLogo: React.FC<CikkaLogoProps> = ({
         {/* Upper Wing */}
         <Polygon
           points="285,106 413,106 289,241 223,241 223,173"
-          fill={variant === 'solidWhite' ? '#FFFFFF' : `url(#${gradientPrefix}_wing)`}
+          fill={
+            variant === 'solidWhite'
+              ? '#FFFFFF'
+              : variant === 'solidBlack'
+                ? '#111111'
+                : `url(#${gradientPrefix}_wing)`
+          }
         />
 
         {/* Lower Body */}
         <Polygon
           points="89,242 222,242 299,319 299,385 232,385"
-          fill={variant === 'solidWhite' ? '#FFFFFF' : `url(#${gradientPrefix}_body)`}
+          fill={
+            variant === 'solidWhite'
+              ? '#FFFFFF'
+              : variant === 'solidBlack'
+                ? '#111111'
+                : `url(#${gradientPrefix}_body)`
+          }
         />
 
         {/* Dot Circle */}
@@ -77,7 +89,13 @@ export const CikkaLogo: React.FC<CikkaLogoProps> = ({
           cx={166}
           cy={192}
           r={28.5}
-          fill={variant === 'solidWhite' ? '#FFFFFF' : `url(#${gradientPrefix}_dot)`}
+          fill={
+            variant === 'solidWhite'
+              ? '#FFFFFF'
+              : variant === 'solidBlack'
+                ? '#111111'
+                : `url(#${gradientPrefix}_dot)`
+          }
         />
       </Svg>
     </View>
