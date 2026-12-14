@@ -314,7 +314,7 @@ function handleRecommendRewardsResponse(
   _userSnapshot?: UserLiveSnapshot
 ): { text: string; actionHook: ActionHook; suggestedQuestions: string[] } {
   const memberName = userName && userName !== 'Member' ? userName : 'Member';
-  const text = `Here is how you can maximize your CI Points and cashback earnings on Cikka, ${memberName}:\n\n1. **Credit Card Bill Payments via Cikka Pay**:\nAlways settle your monthly credit card statements on Cikka Pay via UPI. You get zero convenience charges and earn guaranteed CI Points and reward scratch cards on every payment.\n\n2. **Curated Shopping on Cikka Mall**:\nShop verified electronics, fashion, and lifestyle items. Every completed order credits instant cashback straight into your wallet balance.\n\n3. **Redeem CI Points at Checkout**:\nApply your CI Points directly at checkout on Cikka Mall for instant discounts on your cart.\n\nWould you like to explore active deals or check your rewards?`;
+  const text = `Here is how you can maximize your CI Points and cashback earnings on Cikka, ${memberName}:\n\n1. **Credit Card Bill Payments via Cikka Pay**:\nAlways settle your monthly credit card statements on Cikka Pay via UPI. You get zero convenience charges and earn guaranteed CI Points and instant cashback on every payment.\n\n2. **Curated Shopping on Cikka Mall**:\nShop verified electronics, fashion, and lifestyle items. Every completed order credits instant cashback straight into your wallet balance.\n\n3. **Redeem CI Points at Checkout**:\nApply your CI Points directly at checkout on Cikka Mall for instant discounts on your cart.\n\nWould you like to explore active deals or check your rewards?`;
 
   return {
     text,

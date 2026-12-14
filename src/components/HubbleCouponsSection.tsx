@@ -411,7 +411,7 @@ const getBrandTerms = (brand: BrandItem | null): string[] => {
 
   // 3. Fallback terms based on brand details
   return [
-    `No expiry date — Reward Store coupons never expire and stay valid until redeemed.`,
+    `No expiry date: Reward Store coupons never expire and stay valid until redeemed.`,
     `Can be redeemed multiple times until the balance is exhausted.`,
     `Non-refundable and cannot be exchanged for cash.`,
     `In case order amount exceeds voucher balance, the remaining amount can be paid via UPI, Net Banking or Card.`,
@@ -4119,7 +4119,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     flexGrow: 1,
                     justifyContent: 'center',
                   },
-                  { paddingTop: 12, paddingBottom: Math.max(insets.bottom + 110, 120) },
+                  { paddingTop: 28, paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom + 110, 120) },
                 ]}
                 showsVerticalScrollIndicator={false}
                 style={[

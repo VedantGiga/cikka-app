@@ -123,7 +123,7 @@ export const INITIAL_CLOSED_TICKETS: ClosedTicket[] = [
     date: '9 Sept',
     icon: 'Tag',
     ticketType: 'Ticket for Customer',
-    description: 'Verified brand gift card activation status — Cikka Reward Store coupons never expire.',
+    description: 'Verified brand gift card activation status. Cikka Reward Store coupons never expire.',
     category: 'Voucher Validity',
     transactionId: '01KWVGNR99341108BNLVMK122A',
     email: 'support@cikka.club',
@@ -213,7 +213,7 @@ export const GIFT_CARD_FAQS: FaqItem[] = [
     id: 5,
     question: 'Do Reward Store gift cards or coupons expire?',
     answer:
-      'No — coupons and gift cards redeemed on Cikka Reward Store never expire. Your voucher remains active in My Coupons with lifetime validity until you redeem the full balance.',
+      'No, coupons and gift cards redeemed on Cikka Reward Store never expire. Your voucher remains active in My Coupons with lifetime validity until you redeem the full balance.',
   },
   {
     id: 6,

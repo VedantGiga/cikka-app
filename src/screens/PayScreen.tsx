@@ -764,7 +764,16 @@ export default function PayScreen({
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
                 onViewDetails={() => setIsCardFlipped((prev) => !prev)}
-                onStatement={() => onNavigate?.('profile', { openDrawer: 'statements', from: 'pay' })}
+                onStatement={() =>
+                  onNavigate?.('card-statements', {
+                    cardId: currentCard?.id || '',
+                    bankName: currentCard?.name || '',
+                    last4: currentCard?.last4 || '',
+                    dueText: currentCard?.dueText || '',
+                    dueAmount: currentCard?.dueAmount || '₹0.00',
+                    network: currentCard?.network || 'visa',
+                  })
+                }
                 onCardArt={openCardAtelier}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}

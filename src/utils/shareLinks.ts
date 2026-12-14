@@ -96,7 +96,7 @@ export function buildProductShareMessage(opts: {
   const rupeePrice = Math.round(Number(opts.price ?? 0));
   return {
     url,
-    message: `${label} — ₹${rupeePrice.toLocaleString('en-IN')} on Cikka Mall\n\n${url}`,
+    message: `${label}: ₹${rupeePrice.toLocaleString('en-IN')} on Cikka Mall\n\n${url}`,
   };
 }
 
@@ -109,6 +109,6 @@ export function buildCouponDiscoveryShareMessage(opts: {
   const deal = opts.discountPercent ? ` (${opts.discountPercent}% off with CI Points)` : '';
   return {
     url,
-    message: `${opts.brandTitle} Gift Card${deal} on Cikka Reward Store — Never Expires\n${url}`,
+    message: `${opts.brandTitle} Gift Card${deal} on Cikka Reward Store, Never Expires\n${url}`,
   };
 }

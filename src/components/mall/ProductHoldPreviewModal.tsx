@@ -7,7 +7,6 @@ import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
-  Image as RNImage,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -100,48 +99,17 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       setActiveProduct(product);
       setModalMode('preview');
       setActiveImageIdx(0);
-      requestAnimationFrame(() => {
-        imageScrollRef.current?.scrollTo({ x: 0, animated: false });
-      });
-      const defRatio = getDefaultRatio(product);
-      setImageRatio(defRatio);
+      setImageRatio(getDefaultRatio(product));
 
-      const url = product.image || (product.images && product.images[0]) || '';
-      if (url) {
-                if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                  const img = new (window as any).Image();
-                  img.src = url;
-                  img.onload = () => {
-                    if (img.naturalWidth && img.naturalHeight && img.naturalHeight > 0) {
-                      const r = img.naturalWidth / img.naturalHeight;
-                      if (r > 0.45 && r < 2.5) setImageRatio(r);
-                    }
-                  };
-                } else {
-                  RNImage.getSize(
-                    url,
-                    (w, h) => {
-                      if (w > 0 && h > 0) {
-                        const r = w / h;
-                        if (r > 0.45 && r < 2.5) {
-                          setImageRatio(r);
-                        }
-                      }
-      },
-      () => { }
-          );
-}
-      }
+      // Instant, snappy 60fps Peek & Pop spring running on UI thread
+      previewScale.value = 0.92;
+      previewOpacity.value = 0;
+      backdropOpacity.value = 0;
+      shareMorphProgress.value = 0;
 
-// Fluid 60fps Apple Peek & Pop spring running on GPU thread
-previewScale.value = 0.88;
-previewOpacity.value = 0;
-backdropOpacity.value = 0;
-shareMorphProgress.value = 0;
-
-backdropOpacity.value = withTiming(1, { duration: 160 });
-previewOpacity.value = withTiming(1, { duration: 130 });
-previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
+      backdropOpacity.value = withTiming(1, { duration: 105 });
+      previewOpacity.value = withTiming(1, { duration: 90 });
+      previewScale.value = withSpring(1, { damping: 24, stiffness: 460, mass: 0.55 });
     }
   }, [visible, product]);
 
@@ -185,9 +153,9 @@ const closeWithAnimation = (onDone?: unknown) => {
   if (isClosingRef.current) return;
   isClosingRef.current = true;
   pendingCallbackRef.current = typeof onDone === 'function' ? (onDone as () => void) : null;
-  backdropOpacity.value = withTiming(0, { duration: 140 });
-  previewOpacity.value = withTiming(0, { duration: 120 });
-  previewScale.value = withTiming(0.92, { duration: 140 }, (finished) => {
+  backdropOpacity.value = withTiming(0, { duration: 95 });
+  previewOpacity.value = withTiming(0, { duration: 85 });
+  previewScale.value = withTiming(0.94, { duration: 95 }, (finished) => {
     if (finished) {
       runOnJS(handleFinishClose)();
     }
@@ -279,20 +247,18 @@ const requiredCIPoints = (p as any).ptsNum
               style={[
                 StyleSheet.absoluteFill,
                 {
-                  backgroundColor: 'rgba(5, 5, 12, 0.65)',
-                  backdropFilter: 'blur(10px)',
-                  WebkitBackdropFilter: 'blur(10px)',
-                } as any,
+                  backgroundColor: 'rgba(8, 10, 16, 0.74)',
+                },
               ]}
             />
               ) : Platform.OS === 'ios' ? (
               <>
                 <BlurView
-                  intensity={28}
+                  intensity={18}
                   tint="dark"
                   style={StyleSheet.absoluteFill}
                 />
-                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5, 5, 12, 0.42)' }]} />
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5, 5, 12, 0.45)' }]} />
               </>
               ) : (
               <View
@@ -345,21 +311,9 @@ const requiredCIPoints = (p as any).ptsNum
                           style={styles.previewImage}
                           contentFit="cover"
                           contentPosition="center"
+                          priority="high"
+                          cachePolicy="memory-disk"
                           transition={0}
-                          onLoad={
-                            idx === 0
-                              ? (e) => {
-                                  const w = e.source?.width;
-                                  const h = e.source?.height;
-                                  if (w && h && h > 0) {
-                                    const r = w / h;
-                                    if (r > 0.45 && r < 2.5) {
-                                      setImageRatio(r);
-                                    }
-                                  }
-                                }
-                              : undefined
-                          }
                         />
                       </Pressable>
                     ))}

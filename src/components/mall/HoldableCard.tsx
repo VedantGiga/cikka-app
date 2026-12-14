@@ -17,7 +17,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   containerStyle,
   onPress,
   onHold,
-  delayLongPress = 220,
+  delayLongPress = 150,
 }) => {
   const containerRef = useRef<View>(null);
   const scale = useState(() => new Animated.Value(1))[0];
@@ -26,8 +26,8 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
     Animated.spring(scale, {
       toValue: 0.96,
       useNativeDriver: true,
-      speed: 25,
-      bounciness: 4,
+      speed: 40,
+      bounciness: 2,
     }).start();
   };
 
@@ -35,21 +35,21 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
-      speed: 25,
-      bounciness: 4,
+      speed: 40,
+      bounciness: 2,
     }).start();
   };
 
   const handleLongPress = () => {
     try {
-      Vibration.vibrate(Platform.OS === 'ios' ? 15 : 25);
+      Vibration.vibrate(Platform.OS === 'ios' ? 12 : 20);
     } catch (_) {}
 
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
-      speed: 25,
-      bounciness: 4,
+      speed: 40,
+      bounciness: 2,
     }).start();
 
     // Trigger hold popup smoothly
@@ -70,7 +70,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
           onPressOut={handlePressOut}
           onLongPress={handleLongPress}
           delayLongPress={delayLongPress}
-          unstable_pressDelay={Platform.OS === 'web' ? 0 : 70}
+          unstable_pressDelay={0}
         >
           {children}
         </Pressable>

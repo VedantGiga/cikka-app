@@ -562,20 +562,40 @@ export function CikkaPayDeck3D({
               },
             ]}
           >
-            {/* Subtle soft natural gradient shadow pool below card */}
-            <LinearGradient
-              colors={
-                isCurrentCenter
-                  ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
-                  : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
-              }
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
+            {/* Subtle soft natural gradient shadow pool below card (syncs with flip) */}
+            <Animated.View
+              pointerEvents="none"
               style={[
                 styles.gradientShadowPool,
                 isCurrentCenter && styles.centerGradientShadowPool,
+                { overflow: 'hidden' },
+                isCurrentCenter && {
+                  opacity: flipAnim.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [1, 0.25, 1],
+                  }),
+                  transform: [
+                    {
+                      scaleX: flipAnim.interpolate({
+                        inputRange: [0, 0.5, 1],
+                        outputRange: [1, 0.12, 1],
+                      }),
+                    },
+                  ],
+                },
               ]}
-            />
+            >
+              <LinearGradient
+                colors={
+                  isCurrentCenter
+                    ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
+                    : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
+                }
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
 
             <TouchableOpacity
               activeOpacity={1}

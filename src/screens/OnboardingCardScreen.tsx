@@ -582,15 +582,7 @@ export default function OnboardingCardScreen({
     outputRange: ['0deg', '0.7deg'],
   });
 
-  // Dynamic keyboard responsive transforms: both header and card scale down in sync with clear separation
-  const cardKeyboardScale = keyboardAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 0.65],
-  });
-  const cardKeyboardShiftY = keyboardAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 2],
-  });
+  // Dynamic keyboard responsive transforms: header gently compacts while card stays full-size
   const headerKeyboardScale = keyboardAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [1, 0.82],
@@ -692,15 +684,15 @@ export default function OnboardingCardScreen({
             </Text>
           </Animated.View>
 
-          {/* Interactive Floating Card Preview - stays in view, scales gracefully in place (zoom out) */}
+          {/* Interactive Floating Card Preview - keeps full size when keyboard opens */}
           <Animated.View
             style={[
-              isKeyboardOpen ? styles.cardStageCompact : styles.cardStage,
+              styles.cardStage,
               {
                 opacity: cardOpacity,
                 transform: [
-                  { scale: Animated.multiply(cardScale, cardKeyboardScale) },
-                  { translateY: Animated.add(cardFloatY, cardKeyboardShiftY) },
+                  { scale: cardScale },
+                  { translateY: cardFloatY },
                   { rotateZ: cardTilt },
                 ],
               },
@@ -956,13 +948,6 @@ const styles = StyleSheet.create({
   cardStage: {
     marginVertical: 8,
     height: CARD_HEIGHT + 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardStageCompact: {
-    marginTop: 6,
-    marginBottom: 4,
-    height: Math.round(CARD_HEIGHT * 0.65) + 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
