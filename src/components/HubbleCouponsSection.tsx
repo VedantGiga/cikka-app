@@ -33,7 +33,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
-import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
+import { CI_POINTS_PER_RUPEE, ciPointsToRupees, rupeesToCiPoints } from '../constants/rewards';
 import { useAuth } from '../context/AuthContext';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -1082,7 +1082,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   );
 
   const { user } = useAuth();
-  const { wallet, refreshWallet } = useWallet();
+  const { wallet, refreshWallet, withdraw } = useWallet();
+  const [withdrawModalVisible, setWithdrawModalVisible] = useState(false);
+  const [withdrawInput, setWithdrawInput] = useState('');
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [withdrawError, setWithdrawError] = useState('');
+  const [withdrawSuccess, setWithdrawSuccess] = useState('');
   const { refreshNotifications, addNotification, unreadCount, hasUnread } = useNotifications();
   const recentSearchesKey = getUserScopedKey(STORAGE_BASE_KEYS.RECENT_SEARCHES, user?.id);
   const recentSearchesKeyRef = useRef<string | null>(recentSearchesKey);
@@ -3299,13 +3304,27 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 {availablePointsFormatted}
               </Text>
-              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 11.5 }]}>
-                {availableCiPoints > 0
-                  ? `≈ ₹${approxRupeesFormatted} instant value`
-                  : (allCatalogBrands.length > 0 ? allCatalogBrands.length : brands.length) > 0
-                    ? `${allCatalogBrands.length > 0 ? allCatalogBrands.length : brands.length} partner vouchers`
-                    : 'Partner vouchers'}
-              </Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  setWithdrawError('');
+                  setWithdrawSuccess('');
+                  setWithdrawInput(availableCiPoints > 0 ? String(availableCiPoints) : '');
+                  setWithdrawModalVisible(true);
+                }}
+                style={styles.heroWithdrawBtn}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    styles.heroWithdrawBtnText,
+                    isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
+                    isCompactPhone && { fontSize: 11.5 },
+                  ]}
+                >
+                  Withdraw &gt;
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -3341,7 +3360,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
                   ]}
                 >
-                  521 Brands  •  All Categories
+                  521 Brands  •  All Brands
                 </Text>
                 <CikkaIcon name="ChevronRight" size={isTablet ? 16 : 14} color="#FFFFFF" />
               </TouchableOpacity>
@@ -4415,6 +4434,134 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           voucher={null}
         />
       )}
+
+      {/* WITHDRAW CI POINTS FROM MAIN WALLET MODAL */}
+      <Modal
+        visible={withdrawModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !withdrawBusy && setWithdrawModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.withdrawBackdrop}
+          activeOpacity={1}
+          onPress={() => !withdrawBusy && setWithdrawModalVisible(false)}
+        >
+          <View style={styles.withdrawSheet} onStartShouldSetResponder={() => true}>
+            <View style={styles.withdrawHandle} />
+            <Text style={styles.withdrawTitle}>Withdraw CI Points</Text>
+            <Text style={styles.withdrawSub}>
+              Available in main wallet: {availableCiPoints.toLocaleString('en-IN')} pts (₹
+              {ciPointsToRupees(availableCiPoints).toLocaleString('en-IN', {
+                maximumFractionDigits: 2,
+              })}
+              )
+            </Text>
+
+            <View style={styles.withdrawQuickRow}>
+              {[
+                { label: '25%', pts: Math.floor(availableCiPoints * 0.25) },
+                { label: '50%', pts: Math.floor(availableCiPoints * 0.5) },
+                { label: 'Max', pts: availableCiPoints },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.label}
+                  activeOpacity={0.8}
+                  disabled={availableCiPoints <= 0 || withdrawBusy}
+                  onPress={() => {
+                    setWithdrawError('');
+                    setWithdrawInput(opt.pts > 0 ? String(opt.pts) : '');
+                  }}
+                  style={styles.withdrawQuickChip}
+                >
+                  <Text style={styles.withdrawQuickChipText}>{opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.withdrawInputBox}>
+              <TextInput
+                value={withdrawInput}
+                onChangeText={(txt) => {
+                  setWithdrawError('');
+                  setWithdrawSuccess('');
+                  setWithdrawInput(txt.replace(/[^0-9]/g, ''));
+                }}
+                keyboardType="number-pad"
+                placeholder="Enter CI Points to withdraw"
+                placeholderTextColor="#94A3B8"
+                style={styles.withdrawInput}
+                editable={!withdrawBusy}
+              />
+              <Text style={styles.withdrawEqText}>
+                = ₹
+                {ciPointsToRupees(parseInt(withdrawInput || '0', 10) || 0).toLocaleString(
+                  'en-IN',
+                  { maximumFractionDigits: 2 }
+                )}
+              </Text>
+            </View>
+
+            {withdrawError ? <Text style={styles.withdrawErrorText}>{withdrawError}</Text> : null}
+            {withdrawSuccess ? (
+              <Text style={styles.withdrawSuccessText}>{withdrawSuccess}</Text>
+            ) : null}
+
+            <View style={styles.withdrawActions}>
+              <TouchableOpacity
+                activeOpacity={0.88}
+                disabled={withdrawBusy}
+                style={[styles.withdrawConfirmBtn, withdrawBusy && { opacity: 0.65 }]}
+                onPress={async () => {
+                  const pts = parseInt(withdrawInput || '0', 10);
+                  if (!Number.isFinite(pts) || pts <= 0) {
+                    setWithdrawError('Enter a valid CI Points amount to withdraw.');
+                    return;
+                  }
+                  if (pts > availableCiPoints) {
+                    setWithdrawError(
+                      `Insufficient CI Points (Available: ${availableCiPoints.toLocaleString('en-IN')} pts).`
+                    );
+                    return;
+                  }
+                  setWithdrawBusy(true);
+                  setWithdrawError('');
+                  setWithdrawSuccess('');
+                  try {
+                    const res = await withdraw('points', pts);
+                    if (res.success) {
+                      setWithdrawSuccess(
+                        `Withdrew ${pts.toLocaleString('en-IN')} CI Points (₹${ciPointsToRupees(pts).toLocaleString('en-IN', { maximumFractionDigits: 2 })}) from your main wallet.`
+                      );
+                      setWithdrawInput('');
+                      refreshWallet?.();
+                    } else {
+                      setWithdrawError(res.error || 'Could not complete withdrawal.');
+                    }
+                  } finally {
+                    setWithdrawBusy(false);
+                  }
+                }}
+              >
+                {withdrawBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.withdrawConfirmText}>Confirm Withdraw</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                disabled={withdrawBusy}
+                style={styles.withdrawCancelBtn}
+                onPress={() => setWithdrawModalVisible(false)}
+              >
+                <Text style={styles.withdrawCancelText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
@@ -5075,6 +5222,16 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     marginTop: 2,
+  },
+  heroWithdrawBtn: {
+    marginTop: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  heroWithdrawBtnText: {
+    color: 'rgba(255, 255, 255, 0.94)',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   floatAssetBurger: {
     position: 'absolute',
@@ -6872,5 +7029,119 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(8, 48, 96, 0.2)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  withdrawBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  withdrawSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 28,
+  },
+  withdrawHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  withdrawTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  withdrawSub: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  withdrawQuickRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  withdrawQuickChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+  },
+  withdrawQuickChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  withdrawInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 48,
+    backgroundColor: '#F8FAFC',
+    marginBottom: 10,
+  },
+  withdrawInput: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  withdrawEqText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0369A1',
+    marginLeft: 8,
+  },
+  withdrawErrorText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#DC2626',
+    marginBottom: 10,
+  },
+  withdrawSuccessText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#059669',
+    marginBottom: 10,
+  },
+  withdrawActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  withdrawConfirmBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  withdrawConfirmText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  withdrawCancelBtn: {
+    paddingHorizontal: 18,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  withdrawCancelText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#334155',
   },
 });

@@ -3257,9 +3257,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         style={[
           styles.bottomBar,
           {
-            paddingBottom: Platform.OS === 'android'
-              ? Math.max(insets.bottom, 48) + 16
-              : Math.max(insets.bottom, 16) + 12,
+            paddingBottom: Math.max(insets.bottom + 8, 14),
           },
         ]}
       >
@@ -4716,7 +4714,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
     paddingHorizontal: 18,
@@ -5824,24 +5822,24 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   rzpTabPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#E2E8F0',
   },
   rzpTabPillActive: {
-    backgroundColor: '#f5f3ff',
-    borderColor: '#7c3aed',
+    backgroundColor: '#09090B',
+    borderColor: '#09090B',
   },
   rzpTabText: {
-    fontSize: 12,
+    fontSize: 13,
     fontFamily: 'Inter_600SemiBold',
-    color: '#4b5563',
+    color: '#475569',
   },
   rzpTabTextActive: {
-    color: '#6d28d9',
+    color: '#FFFFFF',
   },
   rzpFormWrap: {
     gap: 10,

@@ -1986,33 +1986,35 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   // then smoothly cross-fades out and guarantees content is 100% visible.
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
-  const hasDismissedSkeletonRef = useRef(false);
 
-  // Timers live in refs and are only cleared on unmount. Previously they were cleared whenever
-  // `isActive` flipped (e.g. arriving from Rewards), which froze the skeleton half-faded on top
-  // of the catalogue ("stuttered" ghost blocks over the products).
-  const skeletonTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
-    if (isActive && !hasDismissedSkeletonRef.current) {
-      hasDismissedSkeletonRef.current = true;
-      skeletonTimersRef.current.push(
-        setTimeout(() => {
-          Animated.timing(skeletonOpacity, {
-            toValue: 0,
-            duration: 250,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }).start(() => setIsInitialLoading(false));
-        }, 350),
-        // Hard fail-safe: the overlay can never stay on screen.
-        setTimeout(() => {
-          skeletonOpacity.setValue(0);
-          setIsInitialLoading(false);
-        }, 650)
-      );
-    }
-  }, [isActive]);
-  useEffect(() => () => skeletonTimersRef.current.forEach(clearTimeout), []);
+    if (!isActive || !isInitialLoading) return;
+    let cancelled = false;
+    const fadeTimer = setTimeout(() => {
+      if (cancelled) return;
+      Animated.timing(skeletonOpacity, {
+        toValue: 0,
+        duration: 250,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => {
+        if (!cancelled) setIsInitialLoading(false);
+      });
+    }, 350);
+
+    // Hard fail-safe: the overlay can never stay on screen.
+    const failSafeTimer = setTimeout(() => {
+      if (cancelled) return;
+      skeletonOpacity.setValue(0);
+      setIsInitialLoading(false);
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(fadeTimer);
+      clearTimeout(failSafeTimer);
+    };
+  }, [isActive, isInitialLoading, skeletonOpacity]);
 
   // Curated category stripes mount immediately with the top fold
   const [isContentExpanded] = useState(true);
