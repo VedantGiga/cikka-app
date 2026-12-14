@@ -297,6 +297,9 @@ interface NavTabButtonProps {
   uiTargetSV: SharedValue<number>;
   /** >0 while the long-press capsule is open (taps there are handled by JS only). */
   genieProgressSV: SharedValue<number>;
+  /** Page layer on screen; a quick tap swaps it on the UI thread (see NavAnimDriver). */
+  visibleTabSV: SharedValue<number>;
+  mountedMaskSV: SharedValue<number>;
 }
 
 // Must match the JS tab hold timer (230ms) and tap movement threshold (10px).
@@ -312,6 +315,8 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   iconSize = 24,
   uiTargetSV,
   genieProgressSV,
+  visibleTabSV,
+  mountedMaskSV,
 }) => {
   // PERF: instant feedback on the UI thread. A Manual gesture that never activates, so it can't
   // steal the touch from the existing PanResponder (hold menu, scrub, taps all unchanged) — it
@@ -348,13 +353,17 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
           if (quickTap && genieProgressSV.value < 0.001) {
             uiTargetSV.value = index;
             pillIndexSV.value = withTiming(index, NAV_PILL_TIMING);
+            // Swap the page in this same frame (only if that tab's layer is already mounted).
+            if ((mountedMaskSV.value >> index) & 1) {
+              visibleTabSV.value = index;
+            }
           }
           manager.fail();
         })
         .onTouchesCancelled((_e, manager) => {
           manager.fail();
         }),
-    [index, pillIndexSV, tabScale, uiTargetSV, genieProgressSV, touchStartX, touchStartY, touchStartT, touchMoved]
+    [index, pillIndexSV, tabScale, uiTargetSV, genieProgressSV, visibleTabSV, mountedMaskSV, touchStartX, touchStartY, touchStartT, touchMoved]
   );
 
   const wrapStyle = useAnimatedStyle(() => ({
@@ -449,6 +458,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   // PERF: when rendered inside NavVisibilityProvider, share its UI-thread driver so scroll-driven
   // hide/show starts instantly from the scroll handler (no re-render needed). Same timing/easing.
   const navDriver = useNavAnimDriver();
+  const fallbackVisibleTabSV = useSharedValue(-1);
+  const fallbackMountedMaskSV = useSharedValue(0);
+  const visibleTabSV = navDriver ? navDriver.visibleTab : fallbackVisibleTabSV;
+  const mountedMaskSV = navDriver ? navDriver.mountedMask : fallbackMountedMaskSV;
   const localNavVisibleSV = useSharedValue(visible ? 1 : 0);
   const navVisibleProgressSV = navDriver ? navDriver.progress : localNavVisibleSV;
 
@@ -1160,6 +1173,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 panHandlers={tabPanResponders[0].panHandlers}
                 uiTargetSV={uiTargetSV}
                 genieProgressSV={genieProgressSV}
+                visibleTabSV={visibleTabSV}
+                mountedMaskSV={mountedMaskSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1169,6 +1184,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 panHandlers={tabPanResponders[1].panHandlers}
                 uiTargetSV={uiTargetSV}
                 genieProgressSV={genieProgressSV}
+                visibleTabSV={visibleTabSV}
+                mountedMaskSV={mountedMaskSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1178,6 +1195,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 panHandlers={tabPanResponders[2].panHandlers}
                 uiTargetSV={uiTargetSV}
                 genieProgressSV={genieProgressSV}
+                visibleTabSV={visibleTabSV}
+                mountedMaskSV={mountedMaskSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1187,6 +1206,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 panHandlers={tabPanResponders[3].panHandlers}
                 uiTargetSV={uiTargetSV}
                 genieProgressSV={genieProgressSV}
+                visibleTabSV={visibleTabSV}
+                mountedMaskSV={mountedMaskSV}
                 iconSize={navIconSize}
               />
             </View>

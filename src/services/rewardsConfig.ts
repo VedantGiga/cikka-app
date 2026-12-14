@@ -22,6 +22,9 @@ export interface RewardSlab {
   cashbackMax: number;
   cashbackDefault: number;
   label?: string;
+  /** CI Points range for Cikka Pay "scale" mode. */
+  ciPointsMin?: number;
+  ciPointsMax?: number;
 }
 
 export interface PublicRewardsConfig {
@@ -48,6 +51,8 @@ export interface PayChannel {
   /** CI Points per ₹1 of bill (0.1 = 1 point per ₹10). */
   ciPointsPerRupeePaid: number;
   slabs: RewardSlab[];
+  /** "scale": cashback & CI Points scale with the amount inside each slab (same as backend). */
+  slabMode?: 'fixed' | 'scale';
 }
 
 /** Matches the backend's built-in Cikka Pay logic (what is actually credited). */
@@ -59,6 +64,21 @@ const DEFAULT_PAY_SLABS: RewardSlab[] = [
   { min: 10000.01, max: 50000, cashbackMin: 17, cashbackMax: 18, cashbackDefault: 17 },
   { min: 50000.01, max: 100000, cashbackMin: 19, cashbackMax: 20, cashbackDefault: 19 },
   { min: 100000.01, max: null, cashbackMin: 22, cashbackMax: 22, cashbackDefault: 22 },
+];
+
+/** Official Cikka Pay table (credit card AND utility) — same as cikka-backend CREDIT_CARD_TABLE_SLABS. */
+const CREDIT_CARD_TABLE_SLABS: RewardSlab[] = [
+  { min: 0, max: 10, cashbackMin: 0, cashbackMax: 0, cashbackDefault: 0, ciPointsMin: 15, ciPointsMax: 15 },
+  { min: 10.01, max: 50, cashbackMin: 2, cashbackMax: 5, cashbackDefault: 2, ciPointsMin: 15, ciPointsMax: 15 },
+  { min: 50.01, max: 100, cashbackMin: 5, cashbackMax: 6, cashbackDefault: 5, ciPointsMin: 20, ciPointsMax: 20 },
+  { min: 100.01, max: 1000, cashbackMin: 6, cashbackMax: 8, cashbackDefault: 6, ciPointsMin: 45, ciPointsMax: 55 },
+  { min: 1000.01, max: 5000, cashbackMin: 10, cashbackMax: 11, cashbackDefault: 10, ciPointsMin: 60, ciPointsMax: 75 },
+  { min: 5000.01, max: 10000, cashbackMin: 12, cashbackMax: 15, cashbackDefault: 12, ciPointsMin: 100, ciPointsMax: 180 },
+  { min: 10000.01, max: 25000, cashbackMin: 16, cashbackMax: 18, cashbackDefault: 16, ciPointsMin: 180, ciPointsMax: 240 },
+  { min: 25000.01, max: 50000, cashbackMin: 19, cashbackMax: 22, cashbackDefault: 19, ciPointsMin: 240, ciPointsMax: 310 },
+  { min: 50000.01, max: 75000, cashbackMin: 23, cashbackMax: 30, cashbackDefault: 23, ciPointsMin: 310, ciPointsMax: 330 },
+  { min: 75000.01, max: 100000, cashbackMin: 31, cashbackMax: 32, cashbackDefault: 31, ciPointsMin: 330, ciPointsMax: 360 },
+  { min: 100000.01, max: null, cashbackMin: 33, cashbackMax: 34, cashbackDefault: 33, ciPointsMin: 360, ciPointsMax: 410 },
 ];
 
 /** Exactly the logic the app shipped with — used until the backend answers, and offline. */
@@ -80,13 +100,13 @@ export const BUILT_IN_REWARDS_CONFIG: PublicRewardsConfig = {
   },
   pay: {
     enabled: true,
-    creditCard: { enabled: true, minAmount: 1, ciPointsPerRupeePaid: 0.1, slabs: DEFAULT_PAY_SLABS },
-    utility: { enabled: true, minAmount: 1, ciPointsPerRupeePaid: 0.1, slabs: DEFAULT_PAY_SLABS },
+    creditCard: { enabled: true, minAmount: 1, ciPointsPerRupeePaid: 0.1, slabs: CREDIT_CARD_TABLE_SLABS, slabMode: 'scale' },
+    utility: { enabled: true, minAmount: 1, ciPointsPerRupeePaid: 0.1, slabs: CREDIT_CARD_TABLE_SLABS, slabMode: 'scale' },
     tierThresholds: { premium: 20000, vip: 50000 },
   },
 };
 
-const STORAGE_KEY = 'cikka.rewardsConfig.v2';
+const STORAGE_KEY = 'cikka.rewardsConfig.v4'; // v4: official table for credit card + utility
 const MIN_REFRESH_MS = 15_000;
 /** While the app is open, re-check for newly published settings this often. */
 const POLL_MS = 30_000;
@@ -114,7 +134,16 @@ function sanitize(raw: any, version: number): PublicRewardsConfig | null {
       enabled: c.enabled !== false,
       minAmount: num(c.minAmount) ? c.minAmount : 0,
       ciPointsPerRupeePaid: c.ciPointsPerRupeePaid,
-      slabs: c.slabs.map((s: any) => ({ min: s.min, max: s.max, cashbackMin: s.cashbackMin ?? s.cashbackDefault, cashbackMax: s.cashbackMax ?? s.cashbackDefault, cashbackDefault: s.cashbackDefault })),
+      slabs: c.slabs.map((s: any) => ({
+        min: s.min,
+        max: s.max,
+        cashbackMin: s.cashbackMin ?? s.cashbackDefault,
+        cashbackMax: s.cashbackMax ?? s.cashbackDefault,
+        cashbackDefault: s.cashbackDefault,
+        ...(num(s.ciPointsMin) && num(s.ciPointsMax) ? { ciPointsMin: s.ciPointsMin, ciPointsMax: s.ciPointsMax } : {}),
+      })),
+      // Only trust "scale" when every slab has a points range (else the backend falls back too).
+      slabMode: c.slabMode === 'scale' && c.slabs.every((s: any) => num(s.ciPointsMin) && num(s.ciPointsMax)) ? 'scale' : 'fixed',
     };
   };
   const cc = channel(p?.creditCard);

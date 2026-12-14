@@ -12,6 +12,14 @@ export interface NavAnimDriver {
   progress: SharedValue<number>;
   target: number;
   blocked: boolean;
+  /**
+   * PERF: which tab layer is on screen (0 home, 1 pay, 2 mall, 3 rewards, 4 profile).
+   * The bottom-nav tap writes it on the UI thread so the page swaps in the same frame as the
+   * pill; the tabs layout keeps it in sync with React state for every other kind of switch.
+   */
+  visibleTab: SharedValue<number>;
+  /** Bitmask of tab layers that are mounted (bit i = layer i); taps only swap to mounted layers. */
+  mountedMask: SharedValue<number>;
 }
 export const NAV_VISIBILITY_TIMING = { duration: 210, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 export const driveNavTo = (driver: NavAnimDriver, target: number) => {
@@ -54,9 +62,11 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const lastVisibilityToggleTime = useRef(0);
 
   const navProgress = useSharedValue(1);
+  const visibleTab = useSharedValue(-1);
+  const mountedMask = useSharedValue(0);
   const driverRef = useRef<NavAnimDriver | null>(null);
   if (!driverRef.current) {
-    driverRef.current = { progress: navProgress, target: 1, blocked: false };
+    driverRef.current = { progress: navProgress, target: 1, blocked: false, visibleTab, mountedMask };
   }
   const syncDriver = useCallback(() => {
     const d = driverRef.current!;
