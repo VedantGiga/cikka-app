@@ -94,6 +94,184 @@ export function resolveBankGradient(card: CardItem): [string, string, ...string[
   return ['#18181b', '#27272a', '#09090b'];
 }
 
+export interface CikkaPayCardFaceProps {
+  card: CardItem;
+  artMap?: CardArtMap;
+  presetArtMap?: Record<string, any>;
+  cardW?: number;
+  cardH?: number;
+  cardRadius?: number;
+  isTablet?: boolean;
+  tScale?: number;
+  renderOverlay?: (helpers: { ink: any; inkSoft: any }) => React.ReactNode;
+}
+
+/**
+ * Renders the front face of a Cikka Pay credit card, including custom Atelier art,
+ * preset globe/mesh skins, due summary, masked number, and network badge.
+ */
+export function CikkaPayCardFace({
+  card,
+  artMap,
+  presetArtMap = {},
+  cardW = CARD_W,
+  cardH = CARD_H,
+  cardRadius = 22,
+  isTablet = false,
+  tScale = 1,
+  renderOverlay,
+}: CikkaPayCardFaceProps) {
+  const cardGradientColors = resolveBankGradient(card);
+  const art = artMap?.[card.id];
+  const presetArt = !art
+    ? cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)]
+    : undefined;
+  const artPalette = art ? getPalette(art.paletteId) : null;
+  const deboss =
+    art?.finish === 'metallic'
+      ? {
+          textShadowColor: artPalette?.lightSurface ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.22)',
+          textShadowOffset: { width: 0, height: 1 },
+          textShadowRadius: 0.5,
+        }
+      : null;
+  const isLightPreset = !!presetArt && LIGHT_PRESET_ARTS.has(presetArt);
+  const isLightGradient =
+    !artPalette &&
+    !presetArt &&
+    (() => {
+      const lums = cardGradientColors.map(getHexLuminance).filter((v): v is number => v !== null);
+      return lums.length > 0 && lums.reduce((a, b) => a + b, 0) / lums.length > 0.55;
+    })();
+
+  const ink = artPalette
+    ? { color: artPalette.ink, ...deboss }
+    : isLightPreset || isLightGradient
+      ? { color: '#111111' }
+      : null;
+  const inkSoft = artPalette
+    ? { color: artPalette.ink, opacity: 0.72, ...deboss }
+    : isLightPreset || isLightGradient
+      ? { color: '#111111', opacity: 0.72 }
+      : null;
+
+  const dueTagInk = artPalette
+    ? { color: artPalette.ink, ...deboss }
+    : presetArt
+      ? LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt]
+        ? { color: LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt] }
+        : {
+            color: '#FFFFFF',
+            textShadowColor: 'rgba(0, 0, 0, 0.28)',
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 2,
+          }
+      : isLightGradient
+        ? { color: '#111111' }
+        : { color: 'rgba(255, 255, 255, 0.95)' };
+
+  return (
+    <LinearGradient
+      colors={cardGradientColors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[
+        styles.cardGradient,
+        {
+          width: cardW,
+          height: cardH,
+          borderRadius: cardRadius,
+          padding: isTablet ? Math.round(16 * tScale) : 16,
+        },
+        (art || presetArt) && { overflow: 'hidden' },
+      ]}
+    >
+      {presetArt ? (
+        <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+          <CardArtLayer artId={presetArt} width={cardW} height={cardH} />
+        </View>
+      ) : null}
+      {art ? (
+        <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+          <AtelierSkin art={art} />
+        </View>
+      ) : null}
+      {art && art.emblem !== 'none' && artPalette ? (
+        <View pointerEvents="none" style={styles.atelierEmblemWrap}>
+          <AtelierEmblem emblem={art.emblem} color={artPalette.accent} scale={0.8} />
+        </View>
+      ) : null}
+
+      {renderOverlay ? (
+        renderOverlay({ ink, inkSoft })
+      ) : (
+        <>
+          <View style={styles.cardHeaderRow}>
+            <Text
+              style={[
+                styles.cardNameText,
+                ink,
+                isTablet && {
+                  fontSize: Math.round(12.5 * tScale),
+                  maxWidth: Math.round(170 * tScale),
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {card.name.toUpperCase()}
+            </Text>
+            <Text style={[styles.dueTagText, dueTagInk, isTablet && { fontSize: Math.round(12 * tScale) }]}>
+              {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
+            </Text>
+          </View>
+
+          <View style={styles.cardBalanceWrap}>
+            <View style={styles.cardBalanceRow}>
+              <View>
+                <Text style={[styles.totalDueLabel, inkSoft, isTablet && { fontSize: Math.round(9.5 * tScale) }]}>
+                  TOTAL DUE
+                </Text>
+                <Text style={[styles.balanceAmountText, ink, isTablet && { fontSize: Math.round(25 * tScale) }]}>
+                  {card.balance || card.dueAmount || '₹0.00'}
+                </Text>
+              </View>
+              {card.minDue && card.minDue !== '₹0.00' && card.minDue !== '₹0' && card.minDue !== '0' ? (
+                <View style={styles.minDueWrap}>
+                  <Text style={[styles.minDueLabel, inkSoft, isTablet && { fontSize: Math.round(8.5 * tScale) }]}>
+                    MIN PAYABLE
+                  </Text>
+                  <Text style={[styles.minDueAmountText, ink, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>
+                    {card.minDue}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={styles.cardFooterRow}>
+            <Text style={[styles.cardNumberText, inkSoft, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
+              •••• •••• •••• {card.last4}
+            </Text>
+            <View style={styles.networkLogoWrap}>
+              {presetArt ? null : card.network === 'visa' ? (
+                <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
+                  <Circle cx="8" cy="8" r="7" fill="#1434cb" opacity={0.9} />
+                  <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.85} />
+                </Svg>
+              ) : (
+                <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
+                  <Circle cx="8" cy="8" r="7" fill="#eb001b" opacity={0.95} />
+                  <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
+                </Svg>
+              )}
+            </View>
+          </View>
+        </>
+      )}
+    </LinearGradient>
+  );
+}
+
 export function CikkaPayDeck3D({
   artMap,
   activeCardRef,
@@ -315,148 +493,18 @@ export function CikkaPayDeck3D({
     };
   };
 
-  const renderCardContent = (card: CardItem) => {
-    const cardGradientColors = resolveBankGradient(card);
-    const art = artMap?.[card.id];
-    // Atelier art (chosen by the user) wins over a preset art.
-    const presetArt = !art ? cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)] : undefined;
-    const artPalette = art ? getPalette(art.paletteId) : null;
-    const deboss =
-      art?.finish === 'metallic'
-        ? {
-            textShadowColor: artPalette?.lightSurface ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.22)',
-            textShadowOffset: { width: 0, height: 1 },
-            textShadowRadius: 0.5,
-          }
-        : null;
-    const isLightPreset = !!presetArt && LIGHT_PRESET_ARTS.has(presetArt);
-    const isLightGradient =
-      !artPalette &&
-      !presetArt &&
-      (() => {
-        const lums = cardGradientColors.map(getHexLuminance).filter((v): v is number => v !== null);
-        return lums.length > 0 && lums.reduce((a, b) => a + b, 0) / lums.length > 0.55;
-      })();
-
-    const ink = artPalette
-      ? { color: artPalette.ink, ...deboss }
-      : isLightPreset || isLightGradient
-        ? { color: '#111111' }
-        : null;
-    const inkSoft = artPalette
-      ? { color: artPalette.ink, opacity: 0.72, ...deboss }
-      : isLightPreset || isLightGradient
-        ? { color: '#111111', opacity: 0.72 }
-        : null;
-
-    const dueTagInk = artPalette
-      ? { color: artPalette.ink, ...deboss }
-      : presetArt
-        ? LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt]
-          ? { color: LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt] }
-          : {
-              color: '#FFFFFF',
-              textShadowColor: 'rgba(0, 0, 0, 0.28)',
-              textShadowOffset: { width: 0, height: 1 },
-              textShadowRadius: 2,
-            }
-        : isLightGradient
-          ? { color: '#111111' }
-          : { color: 'rgba(255, 255, 255, 0.95)' };
-
-    return (
-      <LinearGradient
-        colors={cardGradientColors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[
-          styles.cardGradient,
-          isTablet && {
-            width: cardW,
-            height: cardH,
-            borderRadius: Math.round(22 * tScale),
-            padding: Math.round(16 * tScale),
-          },
-          (art || presetArt) && { overflow: 'hidden' },
-        ]}
-      >
-        {presetArt ? (
-          <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
-            <CardArtLayer artId={presetArt} width={cardW} height={cardH} />
-          </View>
-        ) : null}
-        {art ? (
-          // Clip the art to the card's rounded corners (Android doesn't clip absolutely
-          // positioned SVG/gradient layers to the parent's borderRadius on its own).
-          <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
-            <AtelierSkin art={art} />
-          </View>
-        ) : null}
-        {art && art.emblem !== 'none' && artPalette ? (
-          <View pointerEvents="none" style={styles.atelierEmblemWrap}>
-            <AtelierEmblem emblem={art.emblem} color={artPalette.accent} scale={0.8} />
-          </View>
-        ) : null}
-        {/* Row 1: Bank Name & Due Tag */}
-        <View style={styles.cardHeaderRow}>
-          <Text
-            style={[
-              styles.cardNameText,
-              ink,
-              isTablet && {
-                fontSize: Math.round(12.5 * tScale),
-                maxWidth: Math.round(170 * tScale),
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {card.name.toUpperCase()}
-          </Text>
-          <Text style={[styles.dueTagText, dueTagInk, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-            {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
-          </Text>
-        </View>
-
-        {/* Row 2: Total Due & Minimum Payable */}
-        <View style={styles.cardBalanceWrap}>
-          <View style={styles.cardBalanceRow}>
-            <View>
-              <Text style={[styles.totalDueLabel, inkSoft, isTablet && { fontSize: Math.round(9.5 * tScale) }]}>TOTAL DUE</Text>
-              <Text style={[styles.balanceAmountText, ink, isTablet && { fontSize: Math.round(25 * tScale) }]}>
-                {card.balance || card.dueAmount || '₹0.00'}
-              </Text>
-            </View>
-            {card.minDue && card.minDue !== '₹0.00' && card.minDue !== '₹0' && card.minDue !== '0' ? (
-              <View style={styles.minDueWrap}>
-                <Text style={[styles.minDueLabel, inkSoft, isTablet && { fontSize: Math.round(8.5 * tScale) }]}>MIN PAYABLE</Text>
-                <Text style={[styles.minDueAmountText, ink, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>{card.minDue}</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        {/* Row 3: Number & Network Logo */}
-        <View style={styles.cardFooterRow}>
-          <Text style={[styles.cardNumberText, inkSoft, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
-            •••• •••• •••• {card.last4}
-          </Text>
-          <View style={styles.networkLogoWrap}>
-            {presetArt ? null : card.network === 'visa' ? (
-              <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
-                <Circle cx="8" cy="8" r="7" fill="#1434cb" opacity={0.9} />
-                <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.85} />
-              </Svg>
-            ) : (
-              <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
-                <Circle cx="8" cy="8" r="7" fill="#eb001b" opacity={0.95} />
-                <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
-              </Svg>
-            )}
-          </View>
-        </View>
-      </LinearGradient>
-    );
-  };
+  const renderCardContent = (card: CardItem) => (
+    <CikkaPayCardFace
+      card={card}
+      artMap={artMap}
+      presetArtMap={presetArtMap}
+      cardW={cardW}
+      cardH={cardH}
+      cardRadius={cardRadius}
+      isTablet={isTablet}
+      tScale={tScale}
+    />
+  );
 
   // PERF: build each card's Animated interpolation graph once per position instead of on every
   // render. Recreating ~15 native-driven nodes per card on each re-render forced the native

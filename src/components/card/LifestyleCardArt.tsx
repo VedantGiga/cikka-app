@@ -98,13 +98,34 @@ export const hasCardArt = (artId?: string | null) => !!artId && (!!CARD_ART_XML[
 
 /** Draws a card art. Without width/height it fills its parent. */
 export function CardArtLayer({ artId, width, height }: { artId: string; width?: number; height?: number }) {
+  // Scope SVG <defs> IDs per instance so multiple mounted screens (e.g. PayScreen + CardStatementsScreen)
+  // never collide on url(#...) references in the web DOM.
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const w: any = width ?? '100%';
   const h: any = height ?? '100%';
   const img = CARD_ART_IMAGES[artId];
-  if (img) return <Image source={img} style={{ width: w, height: h }} resizeMode="cover" />;
   const xml = CARD_ART_XML[artId];
-  if (!xml) return null;
-  return <SvgXml xml={xml} width={w} height={h} preserveAspectRatio="xMidYMid slice" />;
+  const scopedXml = React.useMemo(() => {
+    if (!xml) return null;
+    const ids = new Set<string>();
+    xml.replace(/\bid="([^"]+)"/g, (_, id) => {
+      ids.add(id);
+      return '';
+    });
+    if (ids.size === 0) return xml;
+    let out = xml;
+    for (const id of ids) {
+      const nextId = `${id}_${uid}`;
+      out = out
+        .split(`id="${id}"`).join(`id="${nextId}"`)
+        .split(`url(#${id})`).join(`url(#${nextId})`)
+        .split(`href="#${id}"`).join(`href="#${nextId}"`);
+    }
+    return out;
+  }, [xml, uid]);
+  if (img) return <Image source={img} style={{ width: w, height: h }} resizeMode="cover" />;
+  if (!scopedXml) return null;
+  return <SvgXml xml={scopedXml} width={w} height={h} preserveAspectRatio="xMidYMid slice" />;
 }
 
 /* ── Preset card art saved per linked card (local only, until the card-art API exists) ── */
