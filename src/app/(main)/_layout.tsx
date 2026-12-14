@@ -189,6 +189,13 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen
+        name="card-statements"
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#F7F7FA', flex: 1 },
+        }}
+      />
+      <Stack.Screen
         name="security-settings"
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
@@ -211,7 +218,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 220,
-          contentStyle: { backgroundColor: '#33A1EE', flex: 1 },
+          contentStyle: { backgroundColor: '#071426', flex: 1 },
         }}
       />
     </Stack>

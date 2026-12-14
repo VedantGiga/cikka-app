@@ -88,7 +88,7 @@ const SUPPORT_CATEGORIES: SupportCategoryConfig[] = [
   {
     id: 'bbps',
     title: 'BBPS & Utility Bills',
-    subtitle: 'Electricity, mobile, DTH, FASTag & gas',
+    subtitle: 'Electricity & FASTag bill payments',
     categories: ['bbps'],
   },
   {
@@ -100,7 +100,7 @@ const SUPPORT_CATEGORIES: SupportCategoryConfig[] = [
   {
     id: 'rewards',
     title: 'CI Points, Wallet & Cashback',
-    subtitle: 'Redemption, gift cards & scratch cards',
+    subtitle: 'Redemption, gift cards & instant cashback',
     categories: ['rewards'],
   },
   {
@@ -126,6 +126,24 @@ const SUPPORT_CATEGORIES: SupportCategoryConfig[] = [
 const ALL_FAQ_ITEMS: KnowledgeItem[] = Object.values(CIKKA_KNOWLEDGE_BASE).filter(
   (item) => item.category !== 'smalltalk' && item.category !== 'fallback' && item.intentId !== 'ambassador.capabilities'
 );
+
+/**
+ * Renders **bold** spans using real bold Text nodes and strips em-dashes.
+ */
+function renderFormattedCopy(raw: string, boldColor = '#18181B'): React.ReactNode {
+  const cleaned = String(raw || '').replace(/\s*—\s*/g, ', ');
+  const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <Text key={idx} style={{ fontWeight: '700', color: boldColor }}>
+          {part.slice(2, -2)}
+        </Text>
+      );
+    }
+    return part;
+  });
+}
 
 const HelpCenterSearchBar = React.memo<{
   onSearchChange: (text: string) => void;
@@ -686,7 +704,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                             </TouchableOpacity>
                             {isExpanded && (
                               <View style={styles.faqAnswerBody}>
-                                <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
+                                <Text style={styles.faqAnswerText} selectable>{renderFormattedCopy(answerText)}</Text>
                                 <View style={styles.faqActionRow}>
                                   <TouchableOpacity
                                     style={styles.faqTicketLinkBtn}
@@ -936,7 +954,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                         ]}
                         selectable
                       >
-                        {msg.text}
+                        {renderFormattedCopy(msg.text, isUser ? '#FFFFFF' : '#18181B')}
                       </Text>
 
                       {/* Optional Escalate Link / Action Hook */}

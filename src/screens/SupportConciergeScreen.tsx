@@ -129,7 +129,7 @@ const MINIMAL_FAQS: SupportFaqItem[] = [
     topic: 'Gift Card & Voucher',
     question: 'Can I transfer a gift card to someone else?',
     answer:
-      'Yes, you can share a gift card with anyone after it\'s generated. Please note that gift cards are like cash—once shared, there’s no way to stop the other person from using it. Share with caution.',
+      'Yes, you can share a gift card with anyone after it\'s generated. Please note that gift cards are like cash, so once shared there\'s no way to stop the other person from using it. Share with caution.',
   },
   {
     id: 7,

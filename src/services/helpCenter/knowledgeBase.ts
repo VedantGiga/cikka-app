@@ -117,7 +117,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'About Cikka & AI Ambassador',
     shortTitle: 'About Cikka',
     responses: [
-      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and real withdrawable rupee cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
+      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and real withdrawable cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
     ],
     suggestedQuestions: [
       'What can you do for me?',
@@ -184,7 +184,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'How to Pay Credit Card Bill on Cikka',
     shortTitle: 'Pay Credit Card Bill',
     responses: [
-      'Paying your credit card bill on Cikka Pay is effortless, 100% free, and takes under 30 seconds:\n\n1. Open the **Cards** tab at the bottom.\n2. Select your linked credit card or tap **+ Add Card** if not yet added.\n3. Verify your bill amount (or enter a custom amount).\n4. Choose your preferred UPI app (GPay, PhonePe, Paytm, CRED, BHIM) or Net Banking.\n5. Authorize the payment with your UPI PIN.\n\nOnce completed, you instantly receive your 12-digit BBPS UTR receipt, guaranteed CI Points, and a reward scratch card!',
+      'Paying your credit card bill on Cikka Pay is effortless, 100% free, and takes under 30 seconds:\n\n1. Open the **Cards** tab at the bottom.\n2. Select your linked credit card or tap **+ Add Card** if not yet added.\n3. Verify your bill amount (or enter a custom amount).\n4. Choose your preferred UPI app (GPay, PhonePe, Paytm, CRED, BHIM).\n5. Authorize the payment with your UPI PIN.\n\nOnce completed, you instantly receive your 12-digit BBPS UTR receipt, guaranteed CI Points, and instant cashback!',
     ],
     suggestedQuestions: [
       'Is there any convenience fee for bill payment?',
@@ -206,7 +206,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Payment Deducted but Transaction Failed',
     shortTitle: 'Failed Transaction Resolution',
     responses: [
-      'Please do not worry — your money is 100% safe. When an amount is deducted from your bank but the bill status shows pending or failed, here is exactly what happens:\n\n1. **Banking Gateway Latency**: During peak hours, your bank and the NPCI switch take a few minutes to reconcile.\n2. **Automatic Settlement**: In 95% of cases, the payment automatically completes within 1 to 2 hours, and your BBPS UTR is generated.\n3. **RBI Auto-Reversal Guarantee**: If the transaction cannot be completed, the deducted funds are automatically reversed back to your source bank account within 2 to 5 business days as mandated by RBI.\n\nIf the status does not update within 2 hours, you can raise an instant ticket below with your bank transaction ID.',
+      'Please do not worry, your money is 100% safe. When an amount is deducted from your bank but the bill status shows pending or failed, here is what happens:\n\n1. **Banking Gateway Latency**: During peak hours, your bank and the NPCI switch take a few minutes to reconcile.\n2. **Automatic Settlement**: In 95% of cases, the payment automatically completes within 1 to 2 hours, and your BBPS UTR is generated.\n3. **RBI Auto-Reversal Guarantee**: If the transaction cannot be completed, the deducted funds are automatically reversed back to your source bank account within 2 to 5 business days as mandated by RBI.\n\nIf the status does not update within 2 hours, you can raise an instant ticket below with your bank transaction ID.',
     ],
     contextualFollowUps: {
       'how long': 'Bank auto-reversals take 2 to 5 business days depending on your issuing bank’s clearing cycle.',
@@ -277,7 +277,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Zero Convenience Fee Guarantee',
     shortTitle: 'Zero Convenience Fees',
     responses: [
-      'Yes, credit card bill payments on Cikka are 100% free of charge!\n\n• **Zero Platform Fees**: Unlike other apps that charge ₹2 to ₹3 per payment, Cikka charges ₹0.00.\n• **Zero Gateway Markups**: You pay exactly your statement due amount — not a single paisa extra.\n• **Plus Rewards**: In addition to zero fees, you earn guaranteed CI Points and reward scratch cards on every payment!',
+      'Yes, credit card bill payments on Cikka are 100% free of charge!\n\n• **Zero Platform Fees**: Unlike other apps that charge ₹2 to ₹3 per payment, Cikka charges ₹0.00.\n• **Zero Gateway Markups**: You pay exactly your statement due amount, not a single paisa extra.\n• **Plus Rewards**: In addition to zero fees, you earn guaranteed CI Points and instant cashback on every eligible payment!',
     ],
     suggestedQuestions: [
       'What payment methods can I use to pay card dues?',
@@ -299,7 +299,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Minimum Due vs Total Amount Due',
     shortTitle: 'Min Due vs Total Due',
     responses: [
-      'Understanding the difference is critical to protecting your financial health:\n\n• **Total Amount Due**: The complete balance billed during your billing cycle. Paying this in full ensures you pay **0% interest** and maintain a healthy credit score.\n• **Minimum Amount Due (MAD)**: Usually 5% of your total balance. Paying only the minimum due saves you from late payment penalties, **BUT** the remaining 95% balance attracts massive finance charges (36% to 48% APR) starting from the transaction date!\n\n**Recommendation**: Always pay the Total Due whenever possible to avoid high interest traps.',
+      'Understanding the difference helps you manage your credit card payments smoothly:\n\n• **Total Amount Due**: The complete balance billed during your billing cycle. Paying this in full ensures you pay **0% interest** and maintain a healthy credit score.\n• **Minimum Amount Due (MAD)**: Usually around 5% of your total balance. Paying only the minimum due helps you avoid late payment fees, **BUT** the remaining balance may attract standard bank finance charges starting from the transaction date.\n\n**Recommendation**: Always pay the Total Due whenever possible to avoid extra interest charges.',
     ],
     suggestedQuestions: [
       'When is my credit card due date?',
@@ -409,7 +409,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Supported Payment Modes for Bill Payment',
     shortTitle: 'Payment Methods',
     responses: [
-      'You can pay your credit card and utility dues using any of the following fast, secure payment modes:\n\n• **UPI Apps**: Google Pay, PhonePe, Paytm, CRED, Amazon Pay, BHIM, and any installed banking UPI app.\n• **UPI Collect / VPA**: Enter your UPI ID (e.g., yourname@okhdfcbank) to receive an instant payment request.\n• **Net Banking**: Supported across all major Indian banks for seamless direct debit.\n\nAll modes enjoy our **Zero Convenience Fee** guarantee and instant BBPS confirmation.',
+      'You can pay your credit card and utility dues quickly and securely using UPI:\n\n• **UPI Apps**: Pay directly with Google Pay, PhonePe, Paytm, CRED, Amazon Pay, BHIM, or any installed UPI app on your phone.\n\nUPI payments enjoy our **Zero Convenience Fee** guarantee and instant BBPS confirmation.',
     ],
     suggestedQuestions: [
       'Is there any convenience fee for bill payment?',
@@ -814,7 +814,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'How to Earn CI Points on Cikka',
     shortTitle: 'Earn CI Points',
     responses: [
-      'You earn guaranteed CI Points across every activity in the Cikka ecosystem:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and reward scratch cards on every transaction.\n2. **Utility & BBPS Payments**: Recharge mobile, DTH, FASTag, and pay electricity bills to stack points.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant rupee cashback on every completed order.\n\nKeep paying and shopping through Cikka to boost your member tier and unlock higher milestone rewards!',
+      'You earn guaranteed CI Points and cashback across Cikka Pay and Cikka Mall:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and cashback on every transaction.\n2. **Utility & BBPS Payments**: Pay your FASTag and electricity bills on Cikka Pay to earn CI Points and cashback.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant cashback on every completed order.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
@@ -836,7 +836,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Redeeming CI Points on Cikka Mall',
     shortTitle: 'Redeem CI Points',
     responses: [
-      'You can redeem your accumulated CI Points for instant discounts across Cikka Mall:\n\n1. Browse your favorite lifestyle, electronics, and fashion items on **Cikka Mall**.\n2. Add them to your cart and proceed to Checkout.\n3. On the payment summary screen, simply toggle **Apply CI Points**.\n4. Your order total will be discounted instantly before completing payment!\n\n*(Note: CI Points can also be used in the Reward Store to unlock exclusive brand vouchers!)*',
+      'You can redeem your accumulated CI Points for instant discounts across Cikka Mall:\n\n1. Browse your favorite lifestyle, cosmetic, bags, shoes, and fashion items on **Cikka Mall**.\n2. Add them to your cart and proceed to Checkout.\n3. On the payment summary screen, simply toggle **Apply CI Points**.\n4. Your order total will be discounted instantly before completing payment!\n\nNote: CI Points can also be used in the Reward Store to unlock exclusive brand vouchers.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -858,7 +858,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'When Cashback & CI Points Are Credited',
     shortTitle: 'Rewards Crediting Timeline',
     responses: [
-      'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and scratch cards are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Instant provisional cashback is credited right away. Final withdrawable cashback activates upon completion of the 7-day return window.\n• **Reward Scratch Cards**: As soon as you scratch your card in the Rewards tab, the rupee cashback is added directly into your Cikka Wallet.',
+      'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and cashback are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Instant provisional cashback is credited right away. Final withdrawable cashback activates upon completion of the 7-day return window.\n• **Wallet Cashback**: Eligible cashback is added directly into your Cikka Wallet.',
     ],
     suggestedQuestions: [
       'How to withdraw wallet cashback to my bank?',
@@ -880,7 +880,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Cikka Wallet Cashback Explained',
     shortTitle: 'Wallet Cashback',
     responses: [
-      'Your Cikka Wallet balance represents **real rupee currency** earned from bill payments, scratch cards, and shopping:\n\n• **Difference from CI Points**: CI Points are shopping reward points applied for discounts on Cikka Mall. Wallet cashback is actual INR money!\n• **Transfer to Bank**: You can transfer your wallet cashback directly to any bank account via your UPI ID with **zero withdrawal fees**.\n• **Bill Payments**: You can also use your wallet balance towards your next credit card or utility bill payment.',
+      'Your Cikka Wallet balance represents **real cashback** earned from bill payments and shopping:\n\n• **Difference from CI Points**: CI Points are shopping reward points applied for discounts on Cikka Mall. Wallet cashback is actual INR money!\n• **Transfer to Bank**: You can transfer your wallet cashback directly to any bank account via your UPI ID with **zero withdrawal fees**.\n• **Bill Payments**: You can also use your wallet balance towards your next credit card or utility bill payment.',
     ],
     suggestedQuestions: [
       'How to withdraw wallet cashback to my bank via UPI?',
@@ -921,10 +921,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_scratch_cards',
     intentId: 'rewards.scratch_cards',
     category: 'rewards',
-    title: 'Reward Scratch Cards & Mystery Boxes',
-    shortTitle: 'Scratch Cards',
+    title: 'Instant Cashback & CI Points',
+    shortTitle: 'Cashback & Points',
     responses: [
-      'Every time you settle a credit card bill or utility recharge on Cikka, you unlock an exclusive reward scratch card:\n\n• **How to Claim**: Go to the **Rewards** tab, tap on any unlocked scratch card, and swipe across to reveal your prize.\n• **Prizes**: Guaranteed cash rewards credited directly to your wallet, bonus CI Points, or partner discount coupons.\n• **Validity**: Unscratched cards remain valid for 30 days from the payment date.',
+      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards balance and redeemable across 521+ brand vouchers or Cikka Mall.\n• **Wallet Cashback**: Eligible payments unlock instant rupee cashback directly in your Cikka Wallet.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -934,7 +934,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     actionHook: {
       type: 'navigate',
       screen: 'rewards',
-      label: 'Open Reward Cards →',
+      label: 'Open Rewards →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -968,7 +968,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Gift Card Cancellation & Refund Policy',
     shortTitle: 'Gift Card Refunds',
     responses: [
-      'Due to banking and merchant security protocols, digital brand vouchers and gift cards **cannot be cancelled, returned, or refunded** once the secret code or PIN has been revealed.\n\n• Please verify your chosen brand, denomination, and terms before confirming.\n• If a code shows as invalid on the brand app, please take a screenshot of the error message and tap below to contact support — we will verify the code activation with the issuing brand.',
+      'Due to banking and merchant security protocols, digital brand vouchers and gift cards **cannot be cancelled, returned, or refunded** once the secret code or PIN has been revealed.\n\n• Please verify your chosen brand, denomination, and terms before confirming.\n• If a code shows as invalid on the brand app, please take a screenshot of the error message and tap below to contact support, and we will verify the code activation with the issuing brand.',
     ],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',

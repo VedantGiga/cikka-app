@@ -98,8 +98,40 @@ const POPULAR_PRIORITY_KEYWORDS = [
   'ajio',
 ];
 
-const DARK_BAND_BG = '#0E222B';
-const DARK_HERO_BG = '#091A2C';
+const DARK_BAND_BG = '#061221';
+const DARK_HERO_BG = '#08182B';
+
+/**
+ * Daily Deal of the Day schedule (Sunday..Saturday) — update any slot or set
+ * `DAILY_DEAL_OVERRIDE` to feature a specific brand for the day.
+ */
+const DAILY_DEAL_OVERRIDE: string | null = null;
+const DAILY_DEAL_SCHEDULE: string[] = [
+  'amazon',    // Sunday
+  'flipkart',  // Monday
+  'swiggy',    // Tuesday
+  'myntra',    // Wednesday
+  'zomato',    // Thursday
+  'zepto',     // Friday
+  'starbucks', // Saturday
+];
+
+function pickDailyDealBrand(brands: BrandItem[]): BrandItem | null {
+  if (brands.length === 0) return null;
+  const todayKeyword = DAILY_DEAL_OVERRIDE || DAILY_DEAL_SCHEDULE[new Date().getDay()];
+  const orderedKeywords = [
+    todayKeyword,
+    'amazon',
+    'flipkart',
+    'starbucks',
+    'apollo',
+  ].filter(Boolean) as string[];
+  for (const kw of orderedKeywords) {
+    const match = brands.find((b) => b.title.toLowerCase().includes(kw.toLowerCase()));
+    if (match) return match;
+  }
+  return [...brands].sort((a, b) => (b.discountPercentage || 0) - (a.discountPercentage || 0))[0] || null;
+}
 
 const SHORTCUT_CARD_STYLE: Record<string, { bg: string; asset: any }> = {
   NEW_BRANDS: { bg: '#ECEAE6', asset: require('../../assets/images/cat-new-brands.jpg') },
@@ -608,9 +640,7 @@ export default function AllCouponCategoriesScreen() {
       };
     }
 
-    const dealBrand =
-      pickByKeywords(brands, ['amazon', 'flipkart', 'starbucks', 'apollo']) ||
-      [...brands].sort((a, b) => (b.discountPercentage || 0) - (a.discountPercentage || 0))[0];
+    const dealBrand = pickDailyDealBrand(brands);
 
     const saveAgainBrands: BrandItem[] = [];
     const saveIds = new Set<string>();
@@ -1056,10 +1086,10 @@ export default function AllCouponCategoriesScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Background: Cikka signature sky-blue gradient */}
+      {/* Background: Cikka darkish-blue theme */}
       <LinearGradient
-        colors={['#33A1EE', '#6FBDF5', '#B2D9FA', '#62B2ED', '#39A0ED']}
-        locations={[0, 0.16, 0.36, 0.76, 1]}
+        colors={['#071426', '#0A1E36', '#0F2B4D', '#0A1E36', '#061222']}
+        locations={[0, 0.18, 0.4, 0.76, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -1067,7 +1097,7 @@ export default function AllCouponCategoriesScreen() {
 
       {/* Always-pinned Top Title Bar */}
       <LinearGradient
-        colors={['#33A1EE', '#47AEF3']}
+        colors={['#071426', '#0A1D33']}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={[
@@ -1145,7 +1175,7 @@ export default function AllCouponCategoriesScreen() {
             style={[styles.collapsibleInner, animatedSearchHeaderStyle]}
           >
             <LinearGradient
-              colors={['rgba(71, 174, 243, 0.98)', 'rgba(98, 184, 245, 0.94)', 'rgba(111, 189, 245, 0.0)']}
+              colors={['rgba(10, 29, 51, 0.98)', 'rgba(10, 30, 54, 0.94)', 'rgba(10, 30, 54, 0.0)']}
               locations={[0, 0.82, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
@@ -1236,7 +1266,7 @@ export default function AllCouponCategoriesScreen() {
                 <View style={styles.relatedNoticeBanner}>
                   <CikkaIcon name="Sparkles" size={14} color="#0369A1" />
                   <Text style={styles.relatedNoticeText} numberOfLines={2}>
-                    No exact coupon named "{debouncedQuery.trim()}" — showing relatable brands you can use
+                    No exact coupon named "{debouncedQuery.trim()}": showing relatable brands you can use
                   </Text>
                 </View>
               </View>
@@ -1258,7 +1288,7 @@ export default function AllCouponCategoriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#33A1EE',
+    backgroundColor: '#071426',
   },
   fixedTopBar: {
     flexDirection: 'row',
@@ -1365,8 +1395,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   categoryChipActive: {
-    backgroundColor: '#0E222B',
-    borderColor: '#0E222B',
+    backgroundColor: '#2563EB',
+    borderColor: '#3B82F6',
   },
   categoryChipLabel: {
     fontSize: 14.5,

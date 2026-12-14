@@ -63,7 +63,7 @@ export function handleDynamicFallback(
       `I understand you have a question regarding credit cards and bill payments on Cikka Pay, ${name}.\n\n` +
       `• **Zero Convenience Fee**: Settle any Visa, Mastercard, RuPay, or Amex card bill with 100% zero convenience charges via UPI.\n` +
       `• **Instant BBPS Settlement**: Transactions typically clear in 15–30 minutes, backed by an official 12-digit BBPS UTR.\n` +
-      `• **Guaranteed Rewards**: Every payment earns guaranteed CI Points and reward scratch cards.\n\n` +
+      `• **Guaranteed Rewards**: Every payment earns guaranteed CI Points and instant cashback.\n\n` +
       `Would you like to check your pending dues or view your payment history?`;
 
     return {
@@ -129,7 +129,7 @@ export function handleDynamicFallback(
       `Here is how your rewards and wallet work on Cikka, ${name}:\n\n` +
       `• **CI Points**: Earned on every credit card bill payment, utility recharge, and mall purchase. Apply your points at checkout on Cikka Mall for instant discounts!\n` +
       `• **Wallet Cashback**: Real rupee balance that you can transfer directly to your bank account via UPI with **zero withdrawal fees**.\n` +
-      `• **Reward Scratch Cards**: Unlock instant prizes after every successful bill settlement.\n\n` +
+      `• **Instant Cashback**: Earn direct wallet cashback after every eligible bill settlement.\n\n` +
       `Would you like to check your balance or withdraw your wallet cashback?`;
 
     return {
