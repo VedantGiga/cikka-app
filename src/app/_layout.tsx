@@ -14,6 +14,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { enableFreeze, enableScreens } from 'react-native-screens';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from '../utils/navigationBar';
 import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
@@ -255,6 +256,8 @@ export default function RootLayout() {
 
   // Never return null on initial render so Expo Router always mounts the root navigator
   return (
+    // Required for UI-thread gestures (e.g. instant bottom-nav taps). Plain flex:1 view, no visual change.
+    <GestureHandlerRootView style={layoutStyles.gestureRoot}>
     <AuthProvider>
       <SecurityProvider>
         <CardProvider>
@@ -274,10 +277,15 @@ export default function RootLayout() {
         </CardProvider>
       </SecurityProvider>
     </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const layoutStyles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+    backgroundColor: '#09090B',
+  },
   rootContainer: {
     flex: 1,
     backgroundColor: '#09090B',

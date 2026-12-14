@@ -117,7 +117,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'About Cikka & AI Ambassador',
     shortTitle: 'About Cikka',
     responses: [
-      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and real withdrawable cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
+      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated lifestyle, cosmetic, bags, shoes, and fashion items with guaranteed rewards.\n• **Rewards**: Earn CI Points and Rewards Wallet cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
     ],
     suggestedQuestions: [
       'What can you do for me?',
@@ -486,50 +486,6 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     metadata: { verified: true, module: 'BBPS' },
   },
 
-  'bbps.mobile_recharge': {
-    id: 'kb_mobile_recharge',
-    intentId: 'bbps.mobile_recharge',
-    category: 'bbps',
-    title: 'Mobile Postpaid Bill Payment',
-    shortTitle: 'Mobile Postpaid',
-    responses: [
-      'Cikka supports instant **Mobile Postpaid** bill payments via BBPS with zero convenience fees:\n\n1. Open the **Pay** tab and tap **Mobile Postpaid**.\n2. Select your telecom operator (Jio, Airtel, Vodafone Idea / Vi, or BSNL).\n3. Enter your 10-digit postpaid mobile number to fetch your live due amount.\n4. Pay securely via UPI and earn guaranteed CI Points and scratch cards.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'How do I redeem my CI Points?',
-      'Where can I find my BBPS UTR receipt?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'mobile-recharge',
-      label: 'Pay Mobile Postpaid →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
-  'bbps.dth': {
-    id: 'kb_dth',
-    intentId: 'bbps.dth',
-    category: 'bbps',
-    title: 'DTH Recharge on Cikka',
-    shortTitle: 'DTH Recharge',
-    responses: [
-      'Recharge your DTH connection in seconds with zero convenience fees on Cikka:\n\n• Supported operators: Tata Play (Tata Sky), Airtel Digital TV, Dish TV, Sun Direct, and D2H.\n• Open **Pay → DTH**, select your operator, enter your Subscriber ID / Registered Mobile Number, pick an amount, and pay via UPI for instant activation.',
-    ],
-    suggestedQuestions: [
-      'How to recharge FASTag on Cikka?',
-      'When are cashback and CI Points credited?',
-      'What are my pending bills?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'dth',
-      label: 'Recharge DTH →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
   'bbps.fastag': {
     id: 'kb_fastag',
     intentId: 'bbps.fastag',
@@ -552,57 +508,14 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     metadata: { verified: true, module: 'BBPS' },
   },
 
-  'bbps.gas_water_broadband': {
-    id: 'kb_gas_water_broadband',
-    intentId: 'bbps.gas_water_broadband',
-    category: 'bbps',
-    title: 'Gas, Water, Broadband & Cable TV Bills',
-    shortTitle: 'Utility Bills',
-    responses: [
-      'You can settle all your household utilities under the **Pay** tab on Cikka:\n\n• **Piped Gas (PNG)**: IGL, MGL, Adani Total Gas, Gujarat Gas, etc.\n• **Water Boards**: Delhi Jal Board, Bangalore Water (BWSSB), MCGM Mumbai, Hyderabad Water, etc.\n• **Broadband & Landline**: JioFiber, Airtel Xstream, ACT Fibernet, Hathway, BSNL Broadband, and Landline Postpaid.\n• **Cable TV**: Hathway, DEN, Asianet, and more.\n\nAll payments are free of convenience charges and backed by official BBPS receipts.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'Are there any convenience fees on bill payments?',
-      'When are cashback and CI Points credited?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'pay-see-all',
-      label: 'Browse All Billers →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
-  'bbps.lpg_cylinder': {
-    id: 'kb_lpg_cylinder',
-    intentId: 'bbps.lpg_cylinder',
-    category: 'bbps',
-    title: 'LPG Gas Cylinder Booking via BBPS',
-    shortTitle: 'Book Cylinder',
-    responses: [
-      'You can book and pay for your LPG cooking gas cylinder directly on Cikka:\n\n1. Go to the **Pay** tab and select **Book Cylinder** (or **LPG Gas**).\n2. Choose your provider (Indane, HP Gas, or Bharat Gas).\n3. Enter your Registered Mobile Number or 17-digit LPG ID to fetch your booking details.\n4. Complete payment via UPI and receive an instant BBPS confirmation receipt.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'Where can I find my BBPS UTR receipt?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'book-cylinder',
-      label: 'Book Cylinder →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
   'bbps.loan_insurance': {
     id: 'kb_loan_insurance',
     intentId: 'bbps.loan_insurance',
     category: 'bbps',
-    title: 'Loan EMI, Insurance & Civic Payments',
-    shortTitle: 'Finance & Civic Bills',
+    title: 'Loan EMI Payments via BBPS',
+    shortTitle: 'Loan EMI',
     responses: [
-      'Beyond utilities, Cikka’s BBPS Pay hub also supports finance, travel, and civic payments:\n\n• **Finance**: Loan Repayment (EMIs), Insurance premiums (LIC, Health & Life), Recurring Deposits, and Mutual Funds.\n• **Travel & Commute**: FASTag, Metro Card recharge, and EV Charging.\n• **Civic & Housing**: Municipal Taxes and Housing Society dues.\n\nAll transactions are processed via NPCI-backed Setu BBPS with instant receipts in Payment History.',
+      'You can pay your **Loan EMIs** quickly on Cikka via NPCI-backed Setu BBPS with zero convenience fees:\n\n1. Go to the **Pay** tab and select **Loan Repayment**.\n2. Choose your lender or NBFC.\n3. Enter your Loan Account Number to fetch your live EMI due.\n4. Complete payment securely via UPI and get instant BBPS receipts in Payment History.',
     ],
     suggestedQuestions: [
       'Where can I find my BBPS UTR receipt?',
@@ -611,7 +524,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     actionHook: {
       type: 'navigate',
       screen: 'pay-see-all',
-      label: 'Explore All Services →',
+      label: 'Pay Loan EMI →',
     },
     metadata: { verified: true, module: 'BBPS' },
   },
@@ -819,7 +732,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     suggestedQuestions: [
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
     ],
     actionHook: {
       type: 'navigate',
@@ -840,7 +753,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
       'Do CI Points ever expire?',
     ],
     actionHook: {
@@ -861,7 +774,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
       'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and cashback are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Instant provisional cashback is credited right away. Final withdrawable cashback activates upon completion of the 7-day return window.\n• **Wallet Cashback**: Eligible cashback is added directly into your Cikka Wallet.',
     ],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
       'Where can I check my reward balance?',
     ],
@@ -877,20 +790,20 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_wallet_cashback',
     intentId: 'rewards.wallet_cashback',
     category: 'rewards',
-    title: 'Cikka Wallet Cashback Explained',
-    shortTitle: 'Wallet Cashback',
+    title: 'Rewards Wallet Cashback & CI Points Explained',
+    shortTitle: 'Rewards Wallet',
     responses: [
-      'Your Cikka Wallet balance represents **real cashback** earned from bill payments and shopping:\n\n• **Difference from CI Points**: CI Points are shopping reward points applied for discounts on Cikka Mall. Wallet cashback is actual INR money!\n• **Transfer to Bank**: You can transfer your wallet cashback directly to any bank account via your UPI ID with **zero withdrawal fees**.\n• **Bill Payments**: You can also use your wallet balance towards your next credit card or utility bill payment.',
+      'Whatever **Cashback** and **CI Points** Cikka offers on any transaction over **Cikka Pay** and **Cikka Mall** are credited directly into your **Rewards Wallet**:\n\n• **Cashback Usage**: Cashback is redeemable **only for Cikka Mall product purchases** (not on any bill payments and cannot be withdrawn to a bank account).\n• **CI Points Usage**: CI Points can be used to get **products free of cost on Cikka Mall** and to unlock **brand coupons & vouchers on the Rewards Store**.\n• **Claiming to Main Cikka Account**: Eligible rewards from your Rewards Wallet can be claimed into your **main Cikka account** based on order return and cancellation parameters.',
     ],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank via UPI?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'View Wallet Balance →',
+      label: 'View Rewards Wallet →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -899,10 +812,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_cashback_withdrawal',
     intentId: 'rewards.cashback_withdrawal',
     category: 'rewards',
-    title: 'Withdrawing Wallet Cashback to Bank via UPI',
-    shortTitle: 'Withdraw Cashback',
+    title: 'Claiming Rewards to Your Main Cikka Account',
+    shortTitle: 'Claim Rewards',
     responses: [
-      'Withdrawing your wallet cashback to your personal bank account is completely free and instant:\n\n1. Open the **Wallet** tab.\n2. Tap **Withdraw to Bank**.\n3. Enter your verified UPI ID (VPA) (e.g. `yourname@oksbi` or `yourname@paytm`).\n4. Confirm the amount you want to withdraw.\n5. Tap **Withdraw Now**.\n\nThe funds are credited to your linked bank account via IMPS/UPI instantly with **0% transfer fees**!',
+      'All rewards (Cashback & CI Points) earned on Cikka Pay and Cikka Mall go directly into your **Rewards Wallet**. You can claim them into your **main Cikka account** (not to a bank account) subject to return and cancellation rules:\n\n1. Open the **Rewards Wallet** tab.\n2. Select eligible rewards once the order return/cancellation window clears.\n3. Tap **Claim to Cikka Account**.\n\n• **Cashback** can only be redeemed on **Cikka Mall** product purchases (not on bill payments).\n• **CI Points** can be redeemed for **free-of-cost products on Cikka Mall** and **brand coupons & vouchers on the Rewards Store**.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -912,7 +825,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Withdraw to UPI →',
+      label: 'Open Rewards Wallet →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -924,7 +837,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Instant Cashback & CI Points',
     shortTitle: 'Cashback & Points',
     responses: [
-      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards balance and redeemable across 521+ brand vouchers or Cikka Mall.\n• **Wallet Cashback**: Eligible payments unlock instant rupee cashback directly in your Cikka Wallet.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Wallet.',
+      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards Wallet and redeemable for free-of-cost products on Cikka Mall or 521+ brand vouchers in the Rewards Store.\n• **Rewards Wallet Cashback**: Eligible payments unlock cashback directly in your Rewards Wallet, redeemable on Cikka Mall product purchases.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Rewards Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -950,7 +863,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'Can I cancel or refund a gift card?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -972,7 +885,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -994,7 +907,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
@@ -1162,7 +1075,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     suggestedQuestions: [
       'Is my personal and financial data safe?',
       'What are my pending bills?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I claim rewards to my main Cikka account?',
     ],
     actionHook: {
       type: 'navigate',

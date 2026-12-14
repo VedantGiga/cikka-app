@@ -60,6 +60,22 @@ export const CARD_W = 280;
 export const CARD_H = 164;
 export const SPACING = 290;
 
+function getHexLuminance(hex: string): number | null {
+  const clean = hex.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const LIGHT_PRESET_ARTS = new Set(['hdfc_pixel_yellow', 'hdfc_pixel_ice_blue']);
+const LIGHT_TOP_RIGHT_PRESET_ARTS: Record<string, string> = {
+  hdfc_pixel_yellow: '#111111',
+  hdfc_pixel_ice_blue: '#111111',
+  hdfc_regalia_gold: '#1E150E',
+};
+
 export function resolveBankGradient(card: CardItem): [string, string, ...string[]] {
   const rawName = (card.name || '').toLowerCase().trim();
   const rawBank = ((card as any).bankName || '').toLowerCase().trim();
@@ -313,8 +329,40 @@ export function CikkaPayDeck3D({
             textShadowRadius: 0.5,
           }
         : null;
-    const ink = artPalette ? { color: artPalette.ink, ...deboss } : null;
-    const inkSoft = artPalette ? { color: artPalette.ink, opacity: 0.72, ...deboss } : null;
+    const isLightPreset = !!presetArt && LIGHT_PRESET_ARTS.has(presetArt);
+    const isLightGradient =
+      !artPalette &&
+      !presetArt &&
+      (() => {
+        const lums = cardGradientColors.map(getHexLuminance).filter((v): v is number => v !== null);
+        return lums.length > 0 && lums.reduce((a, b) => a + b, 0) / lums.length > 0.55;
+      })();
+
+    const ink = artPalette
+      ? { color: artPalette.ink, ...deboss }
+      : isLightPreset || isLightGradient
+        ? { color: '#111111' }
+        : null;
+    const inkSoft = artPalette
+      ? { color: artPalette.ink, opacity: 0.72, ...deboss }
+      : isLightPreset || isLightGradient
+        ? { color: '#111111', opacity: 0.72 }
+        : null;
+
+    const dueTagInk = artPalette
+      ? { color: artPalette.ink, ...deboss }
+      : presetArt
+        ? LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt]
+          ? { color: LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt] }
+          : {
+              color: '#FFFFFF',
+              textShadowColor: 'rgba(0, 0, 0, 0.28)',
+              textShadowOffset: { width: 0, height: 1 },
+              textShadowRadius: 2,
+            }
+        : isLightGradient
+          ? { color: '#111111' }
+          : { color: 'rgba(255, 255, 255, 0.95)' };
 
     return (
       <LinearGradient
@@ -364,7 +412,7 @@ export function CikkaPayDeck3D({
           >
             {card.name.toUpperCase()}
           </Text>
-          <Text style={[styles.dueTagText, inkSoft, isTablet && { fontSize: Math.round(12 * tScale) }]}>
+          <Text style={[styles.dueTagText, dueTagInk, isTablet && { fontSize: Math.round(12 * tScale) }]}>
             {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
           </Text>
         </View>
@@ -817,7 +865,7 @@ const styles = StyleSheet.create({
   dueTagText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#c084fc',
+    color: 'rgba(255, 255, 255, 0.95)',
     letterSpacing: 0.3,
   },
   cardBalanceWrap: {

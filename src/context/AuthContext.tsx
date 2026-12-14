@@ -24,8 +24,18 @@ interface AuthContextType {
   offerNotApplicablePending: boolean;
   clearOfferNotApplicablePending: () => void;
   sendOtp: (phone: string) => Promise<{ devOtp?: string; isExistingUser?: boolean; isVerified?: boolean; message?: string }>;
-  verifyOtp: (phone: string, otp: string) => Promise<{ token?: string; user?: any; isExistingUser?: boolean; isVerified?: boolean }>;
+  verifyOtp: (phone: string, otp: string) => Promise<{
+    token?: string;
+    user?: any;
+    isExistingUser?: boolean;
+    isVerified?: boolean;
+    referralApplied?: boolean;
+    /** NONE | APPLIED | INVALID | NOT_ELIGIBLE */
+    referralStatus?: string;
+  }>;
   updateUserProfile: (updates: Partial<User>) => Promise<void>;
+  /** Re-fetches the profile from the server (e.g. to get the real referral code). */
+  refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -163,6 +173,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const activeToken = tokenRef.current;
+    if (!activeToken || activeToken === 'dev-local-jwt-token') return;
+    try {
+      const res = await apiRequest('/user-auth/me');
+      if (res?.user) {
+        setUser((prev) => {
+          if (!prev) return prev;
+          const merged = { ...prev, ...res.user } as User;
+          AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(merged)).catch(() => { });
+          return merged;
+        });
+      }
+    } catch (err: any) {
+      console.warn('[AuthContext] Profile refresh note:', err?.message);
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     setToken(null);
     setAuthToken(null);
@@ -184,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sendOtp,
       verifyOtp,
       updateUserProfile,
+      refreshUser,
       logout,
     }),
     [
@@ -195,6 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sendOtp,
       verifyOtp,
       updateUserProfile,
+      refreshUser,
       logout,
     ]
   );

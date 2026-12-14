@@ -48,6 +48,24 @@ export interface NotificationPreferences {
   campaignOffers: boolean;
 }
 
+/**
+ * Applies the user's Alert Preferences toggles (mirrors the backend gate in
+ * cikka-backend/src/utils/userNotifications.ts):
+ * - "Bill & BBPS Updates" (billReminders): every bills-category update — due reminders,
+ *   payment receipts and BBPS settlement status.
+ * - "Deals & Drops" (campaignOffers): Cikka Mall deals, offers & voucher drops (campaigns).
+ */
+export function isNotificationAllowedByPreferences(
+  item: Pick<NotificationItem, 'category' | 'type' | 'metadata'>,
+  prefs: NotificationPreferences,
+): boolean {
+  if (item.category === 'bills' && !prefs.billReminders) return false;
+  const type = String(item.type || item.metadata?.type || '').toUpperCase();
+  const isDeal = Boolean(item.metadata?.isCampaign) || type === 'MALL_OFFER';
+  if (isDeal && !prefs.campaignOffers) return false;
+  return true;
+}
+
 export interface NotificationContextType {
   notifications: NotificationItem[];
   unreadCount: number;
@@ -499,6 +517,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { cards } = useCards();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   const [isNotifsViewed, setIsNotifsViewed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -855,6 +875,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (isExcludedWalletNotification(item)) {
       return;
     }
+    // Respect the Alert Preferences toggles for app-generated updates (e.g. due reminders).
+    if (!isNotificationAllowedByPreferences(item, preferencesRef.current)) {
+      return;
+    }
     setIsNotifsViewed(false);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
@@ -992,16 +1016,23 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     saveNotifications(validInitial);
   }, [saveNotifications]);
 
+  // What the user sees (list + badge) follows the toggles. The full list stays stored, so
+  // switching a toggle back on brings those updates back.
+  const visibleNotifications = useMemo(
+    () => notifications.filter((item) => isNotificationAllowedByPreferences(item, preferences)),
+    [notifications, preferences],
+  );
+
   const unreadCount = useMemo(() => {
-    return notifications.filter((item) => !item.read && !isNotificationExpired(item)).length;
-  }, [notifications]);
+    return visibleNotifications.filter((item) => !item.read && !isNotificationExpired(item)).length;
+  }, [visibleNotifications]);
 
   const hasUnread = unreadCount > 0;
   const hasUnreadNotifsBadge = hasUnread;
 
   const value = useMemo(
     () => ({
-      notifications,
+      notifications: visibleNotifications,
       unreadCount,
       hasUnread,
       hasUnreadNotifsBadge,
@@ -1016,7 +1047,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       refreshNotifications: fetchServerNotifications,
     }),
     [
-      notifications,
+      visibleNotifications,
       unreadCount,
       hasUnread,
       hasUnreadNotifsBadge,

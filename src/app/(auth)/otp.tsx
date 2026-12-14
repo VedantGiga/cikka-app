@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
+import { Alert } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useSecurity } from '../../context/SecurityContext';
 import AuthOtpScreen from '../../screens/AuthOtpScreen';
@@ -19,6 +20,19 @@ export default function OtpRoute() {
     return await runTryAsync(async () => {
       setLoading(true);
       const res = await verifyOtp(phone, otp);
+
+      // Referral feedback (existing users are routed to the "offer not applicable" screen separately).
+      if (res?.referralStatus === 'APPLIED') {
+        Alert.alert(
+          'Referral applied 🎉',
+          'Make your first bill payment or Cikka Mall order to get 100 CI Points as a welcome bonus.',
+        );
+      } else if (res?.referralStatus === 'INVALID') {
+        Alert.alert(
+          'Referral code not found',
+          "We couldn't find that referral code, so you'll continue without it.",
+        );
+      }
 
       // Single source of truth:
       // An existing user has already completed PAN verification and has a valid user name.

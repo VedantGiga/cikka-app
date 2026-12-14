@@ -390,6 +390,12 @@ export default function PayScreen({
   const item4Anim = useState(() => new Animated.Value(1))[0];
 
   useEffect(() => {
+    if (prevActiveRef.current && !isActive) {
+      setIsExpanded(false);
+      setIsCardFlipped(false);
+    }
+    prevActiveRef.current = isActive;
+
     headerAnim.setValue(1);
     sheetAnim.setValue(1);
     deckAnim.setValue(1);

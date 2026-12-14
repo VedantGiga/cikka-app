@@ -1987,6 +1987,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
   const hasDismissedSkeletonRef = useRef(false);
+  // True when this screen mounted while its tab was hidden (background pre-warm).
+  const mountedWhileHiddenRef = useRef(!isActive);
 
   // Timers live in refs and are only cleared on unmount. Previously they were cleared whenever
   // `isActive` flipped (e.g. arriving from Rewards), which froze the skeleton half-faded on top
@@ -1995,6 +1997,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   useEffect(() => {
     if (isActive && !hasDismissedSkeletonRef.current) {
       hasDismissedSkeletonRef.current = true;
+      // PERF: Mall is normally pre-built in the background before the user opens it, so the
+      // catalog is already rendered underneath. The 600ms shimmer then only HIDES ready content,
+      // which felt like the page reacting late. Reveal it immediately in that case.
+      if (mountedWhileHiddenRef.current) {
+        skeletonOpacity.setValue(0);
+        setIsInitialLoading(false);
+        return;
+      }
       skeletonTimersRef.current.push(
         setTimeout(() => {
           Animated.timing(skeletonOpacity, {

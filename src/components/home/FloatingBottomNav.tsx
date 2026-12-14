@@ -21,6 +21,7 @@ import Reanimated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -292,7 +293,16 @@ interface NavTabButtonProps {
   tabScale: SharedValue<number>;
   panHandlers: any;
   iconSize?: number;
+  /** Where the pill currently is / is sliding to (-1 = mid-scrub). Lets JS skip restarting a slide the UI thread already began. */
+  uiTargetSV: SharedValue<number>;
+  /** >0 while the long-press capsule is open (taps there are handled by JS only). */
+  genieProgressSV: SharedValue<number>;
 }
+
+// Must match the JS tab hold timer (230ms) and tap movement threshold (10px).
+const NAV_HOLD_MS = 230;
+const NAV_TAP_SLOP = 10;
+export const NAV_PILL_TIMING = { duration: 220, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) };
 
 const NavTabButton = React.memo<NavTabButtonProps>(({
   index,
@@ -300,7 +310,53 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   tabScale,
   panHandlers,
   iconSize = 24,
+  uiTargetSV,
+  genieProgressSV,
 }) => {
+  // PERF: instant feedback on the UI thread. A Manual gesture that never activates, so it can't
+  // steal the touch from the existing PanResponder (hold menu, scrub, taps all unchanged) — it
+  // only starts the press-scale and pill slide immediately, even while JS is busy rendering a page.
+  const touchStartX = useSharedValue(0);
+  const touchStartY = useSharedValue(0);
+  const touchStartT = useSharedValue(0);
+  const touchMoved = useSharedValue(false);
+  const instantTap = React.useMemo(
+    () =>
+      Gesture.Manual()
+        .onTouchesDown((e) => {
+          const t = e.allTouches[0];
+          if (!t) return;
+          touchStartX.value = t.absoluteX;
+          touchStartY.value = t.absoluteY;
+          touchStartT.value = Date.now();
+          touchMoved.value = false;
+          tabScale.value = withTiming(0.95, { duration: 75 });
+        })
+        .onTouchesMove((e) => {
+          const t = e.allTouches[0];
+          if (!t) return;
+          if (
+            Math.abs(t.absoluteX - touchStartX.value) > NAV_TAP_SLOP ||
+            Math.abs(t.absoluteY - touchStartY.value) > NAV_TAP_SLOP
+          ) {
+            touchMoved.value = true;
+          }
+        })
+        .onTouchesUp((_e, manager) => {
+          tabScale.value = withTiming(1, { duration: 110 });
+          const quickTap = !touchMoved.value && Date.now() - touchStartT.value < NAV_HOLD_MS;
+          if (quickTap && genieProgressSV.value < 0.001) {
+            uiTargetSV.value = index;
+            pillIndexSV.value = withTiming(index, NAV_PILL_TIMING);
+          }
+          manager.fail();
+        })
+        .onTouchesCancelled((_e, manager) => {
+          manager.fail();
+        }),
+    [index, pillIndexSV, tabScale, uiTargetSV, genieProgressSV, touchStartX, touchStartY, touchStartT, touchMoved]
+  );
+
   const wrapStyle = useAnimatedStyle(() => ({
     transform: [{ scale: tabScale.value }],
   }));
@@ -332,6 +388,7 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   });
 
   return (
+    <GestureDetector gesture={instantTap}>
     <Reanimated.View
       style={[styles.tabBtnWrap, wrapStyle]}
       {...panHandlers}
@@ -345,6 +402,7 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
         </Reanimated.View>
       </View>
     </Reanimated.View>
+    </GestureDetector>
   );
 });
 
@@ -498,9 +556,15 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   }, [tabWidth, tabWidthSV]);
 
   // Smooth UI-thread pill slide in normalized tab units; immune to layout width updates
+  // Pill destination (see NavTabButtonProps.uiTargetSV).
+  const uiTargetSV = useSharedValue(activeTab);
   const moveToTab = useCallback((targetIdx: number, force = false) => {
     if (!force && targetTabRef.current === targetIdx) return;
     targetTabRef.current = targetIdx;
+    if (!force && uiTargetSV.value === targetIdx) {
+      return; // pill is already at / sliding to this tab (started instantly on the UI thread)
+    }
+    uiTargetSV.value = targetIdx;
     pillIndexSV.value = withTiming(targetIdx, {
       duration: 220,
       easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
@@ -776,6 +840,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
           const clampedIdx = Math.max(0, Math.min(3, tabIdx + gestureState.dx / curTabW));
           pillIndexSV.value = clampedIdx;
+          uiTargetSV.value = -1; // scrubbing: destination unknown until release
           return;
         }
 
@@ -1093,6 +1158,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 pillIndexSV={pillIndexSV}
                 tabScale={tabScale0}
                 panHandlers={tabPanResponders[0].panHandlers}
+                uiTargetSV={uiTargetSV}
+                genieProgressSV={genieProgressSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1100,6 +1167,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 pillIndexSV={pillIndexSV}
                 tabScale={tabScale1}
                 panHandlers={tabPanResponders[1].panHandlers}
+                uiTargetSV={uiTargetSV}
+                genieProgressSV={genieProgressSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1107,6 +1176,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 pillIndexSV={pillIndexSV}
                 tabScale={tabScale2}
                 panHandlers={tabPanResponders[2].panHandlers}
+                uiTargetSV={uiTargetSV}
+                genieProgressSV={genieProgressSV}
                 iconSize={navIconSize}
               />
               <NavTabButton
@@ -1114,6 +1185,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 pillIndexSV={pillIndexSV}
                 tabScale={tabScale3}
                 panHandlers={tabPanResponders[3].panHandlers}
+                uiTargetSV={uiTargetSV}
+                genieProgressSV={genieProgressSV}
                 iconSize={navIconSize}
               />
             </View>
