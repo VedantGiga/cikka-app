@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
@@ -180,8 +181,14 @@ function SmoothDrawerModal({
   const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
   const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
   const [rendered, setRendered] = useState(visible);
+  // Android: subtle blur is added only once the sheet has stopped moving
+  // (a live blur under a moving sheet re-renders every frame and stutters).
+  const blurAnim = useState(() => new Animated.Value(0))[0];
+  const [blurReady, setBlurReady] = useState(false);
 
   useEffect(() => {
+    // Only listen while open — ~15 drawers are mounted on this screen.
+    if (!visible) return;
     const handleKeyboardShow = (e: any) => {
       const h = e?.endCoordinates?.height || 260;
       const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 180;
@@ -214,7 +221,7 @@ function SmoothDrawerModal({
       hideSubWill.remove();
       hideSubDid.remove();
     };
-  }, []);
+  }, [visible]);
 
   useEffect(() => {
     if (visible) {
@@ -222,7 +229,13 @@ function SmoothDrawerModal({
       sheetAnim.setValue(SCREEN_HEIGHT || 750);
       keyboardShiftAnim.setValue(0);
       backdropAnim.setValue(0);
-      Animated.parallel([
+      // Start on the next frame so mounting the drawer content doesn't eat the first frames.
+      let cancelled = false;
+      const raf = requestAnimationFrame(() => {
+        if (cancelled) return;
+        sheetAnim.stopAnimation();
+        backdropAnim.stopAnimation();
+        Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 1,
           duration: 240,
@@ -236,14 +249,34 @@ function SmoothDrawerModal({
           mass: 0.85,
           useNativeDriver: true,
         }),
-      ]).start();
+        ]).start(({ finished }) => {
+          if (!finished || cancelled || Platform.OS !== 'android') return;
+          blurAnim.setValue(0);
+          setBlurReady(true);
+          Animated.timing(blurAnim, {
+            toValue: 1,
+            duration: 160,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start();
+        });
+      });
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(raf);
+      };
     } else if (rendered) {
+      blurAnim.stopAnimation();
+      blurAnim.setValue(0);
+      setBlurReady(false);
       if (instantHide) {
         backdropAnim.setValue(0);
         sheetAnim.setValue(SCREEN_HEIGHT || 750);
         setRendered(false);
         return;
       }
+      sheetAnim.stopAnimation();
+      backdropAnim.stopAnimation();
       Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 0,
@@ -257,8 +290,9 @@ function SmoothDrawerModal({
           easing: Easing.bezier(0.32, 0, 0.67, 0),
           useNativeDriver: true,
         }),
-      ]).start(() => {
-        setRendered(false);
+      ]).start(({ finished }) => {
+        // Don't unmount if it was reopened mid-close.
+        if (finished) setRendered(false);
       });
     }
   }, [visible, instantHide]);
@@ -291,12 +325,27 @@ function SmoothDrawerModal({
         ]}
       >
         {/* Stationary Ambient Blur Backdrop (In-tree so Android dimezisBlurView blurs ProfileScreen cleanly with zero white flash) */}
+        {/* Android: plain scrim — a live blur re-renders every frame under the moving sheet and stutters. */}
         <CikkaBlurBackdrop
           opacityAnim={backdropAnim}
           blurIntensity={12}
-          darkness="rgba(0, 0, 0, 0.14)"
+          darkness={Platform.OS === 'android' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.14)'}
+          inModal={Platform.OS === 'android'}
           onPress={onClose}
         />
+        {Platform.OS === 'android' && blurReady && (
+          <Animated.View
+            style={[StyleSheet.absoluteFill, { opacity: blurAnim }]}
+            pointerEvents="none"
+          >
+            <BlurView
+              intensity={5}
+              tint="dark"
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
+        )}
 
         {/* Bottom Sheet Popup Container (Slides smoothly from bottom and shifts above keyboard) */}
         <Animated.View
