@@ -1,5 +1,5 @@
 /**
- * Standalone Screen 4: Profile Verified (NSDL & Bureau Authenticated)
+ * Standalone Screen 4: Profile Verified (PAN details checked)
  *
  * Features:
  * - Exact procedural Web Audio API sound synthesis for sequential telemetry checkmarks.
@@ -11,9 +11,9 @@
 export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34, isFailed = false): string {
   const safeTop = Math.max(topInset, 24);
   const safeBottom = Math.max(bottomInset, 16);
-  const badgeText = isFailed ? 'Verification Failed' : 'NSDL &amp; Bureau Authenticated';
-  const headerTitle = isFailed ? 'Could not verify profile' : 'Profile verified';
-  const step3Text = isFailed ? 'Invalid credentials or bureau mismatch' : 'User verified';
+  const badgeText = isFailed ? 'Verification Failed' : 'PAN Details Collected';
+  const headerTitle = isFailed ? 'Could not verify profile' : 'Profile under verification';
+  const step3Text = isFailed ? 'Invalid credentials or bureau mismatch' : 'Sent for verification';
   const ctaText = isFailed ? 'Try Again' : 'Continue';
   const badgeDotColor = isFailed ? '#ef4444' : '#ffffff';
   const actionType = isFailed ? 'RETRY' : 'CONTINUE';
@@ -475,7 +475,7 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34, isFa
               </svg>
             </div>
           </div>
-          <span>Connecting with RBI-authorized bureaus</span>
+          <span>Securing your PAN details</span>
         </div>
         <div class="telemetry-row" id="telemetry-row-2">
           <div class="telemetry-icon-box">
@@ -486,7 +486,7 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34, isFa
               </svg>
             </div>
           </div>
-          <span>Fetching user data</span>
+          <span>Connecting PAN to your profile</span>
         </div>
         <div class="telemetry-row" id="telemetry-row-3">
           <div class="telemetry-icon-box">

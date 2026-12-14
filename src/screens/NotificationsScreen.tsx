@@ -325,7 +325,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
       const clamped = Math.max(0, Math.min(rawIdx, creditCardReminders.length - 1));
       if (clamped !== activeCcIndexRef.current) {
         activeCcIndexRef.current = clamped;
-        setActiveCcIndex(clamped);
+        // PERF: low-priority so the re-render never blocks the swipe gesture mid-flight
+        React.startTransition(() => setActiveCcIndex(clamped));
       }
     },
     [cardWidth, creditCardReminders.length]

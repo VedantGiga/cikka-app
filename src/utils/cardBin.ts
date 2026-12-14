@@ -1,0 +1,141 @@
+/**
+ * Card number helpers for the add-card screens.
+ *
+ * PCI: the full card number only ever lives in component state on the device. Nothing in this
+ * file sends, stores or logs it. Only `last4`, the detected bank id and the network leave the
+ * screen (exactly what the existing Setu fetch and /cards/save already use).
+ */
+import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+
+export type CardNetwork = 'VISA' | 'MASTERCARD' | 'RUPAY' | 'AMEX';
+
+export const digitsOnly = (v: string) => String(v || '').replace(/\D/g, '');
+
+/** Network from the leading digits (worked out locally, no API). */
+export function detectNetwork(input: string): CardNetwork | null {
+  const d = digitsOnly(input);
+  if (!d) return null;
+  if (/^3[47]/.test(d)) return 'AMEX';
+  // RuPay before Visa/Mastercard: 60, 65, 81, 82, 508, 353, 356
+  if (/^(60|65|81|82|508|353|356)/.test(d)) return 'RUPAY';
+  if (d[0] === '4') return 'VISA';
+  if (/^5[1-5]/.test(d)) return 'MASTERCARD';
+  if (d.length >= 4) {
+    const p4 = Number(d.slice(0, 4));
+    if (p4 >= 2221 && p4 <= 2720) return 'MASTERCARD';
+  } else if (/^2[2-7]/.test(d)) {
+    return 'MASTERCARD';
+  }
+  return null;
+}
+
+export const cardLengthFor = (network: CardNetwork | null) => (network === 'AMEX' ? 15 : 16);
+
+/** "4111111111111111" → "4111 1111 1111 1111" (Amex: 4-6-5). */
+export function formatCardNumber(input: string): string {
+  const d = digitsOnly(input);
+  if (detectNetwork(d) === 'AMEX') {
+    return [d.slice(0, 4), d.slice(4, 10), d.slice(10, 15)].filter(Boolean).join(' ');
+  }
+  return (d.match(/.{1,4}/g) || []).join(' ');
+}
+
+export function luhnValid(input: string): boolean {
+  const d = digitsOnly(input);
+  if (d.length < 12) return false;
+  let sum = 0;
+  let dbl = false;
+  for (let i = d.length - 1; i >= 0; i--) {
+    let n = d.charCodeAt(i) - 48;
+    if (dbl) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    dbl = !dbl;
+  }
+  return sum % 10 === 0;
+}
+
+export function isCompleteCardNumber(input: string): boolean {
+  const d = digitsOnly(input);
+  return d.length === cardLengthFor(detectNetwork(d)) && luhnValid(d);
+}
+
+/**
+ * BIN (first 6–8 digits) → Cikka bank id.
+ *
+ * TEMPORARY: the BIN lookup API is not connected yet, so this is a local prefix table.
+ * Prefixes must be verified against the issuer/BIN data before release — a wrong prefix sends
+ * the Setu fetch to the wrong biller. Longest prefix wins. Replace `lookupBankId` with the API
+ * call later; the screens only use `detectBank`.
+ */
+export const LOCAL_BIN_TABLE: Record<string, string> = {
+  // 'XXXXXX': 'hdfc',
+};
+
+function lookupBankId(bin: string): string | null {
+  for (let len = Math.min(8, bin.length); len >= 6; len--) {
+    const hit = LOCAL_BIN_TABLE[bin.slice(0, len)];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Bank detected from the BIN, or null when unknown / fewer than 6 digits typed. */
+export function detectBank(input: string): BankItem | null {
+  const d = digitsOnly(input);
+  if (d.length < 6) return null;
+  const id = lookupBankId(d.slice(0, 8));
+  return (id && CIKKA_BANKS.find((b) => b.id === id)) || null;
+}
+
+/** Neutral look used on the card preview until the bank is known. */
+export const NEUTRAL_CARD_GRADIENT: [string, string, string] = ['#1a1033', '#2a1650', '#0d0718'];
+
+/**
+ * TEMPORARY (no card-art API yet): specific test card numbers that get a card art on the
+ * "card linked" screen. Checked on the device only — the number itself is never sent anywhere.
+ */
+// Test cards → HDFC card art. Each shows "HDFC Bank" (text only, no logo, no network mark).
+const TEST_CARD_ART: Record<string, { art: string; bankName: string; cardName: string }> = {
+  '5555510000081006': { art: 'hdfc_millennia', bankName: 'HDFC Bank', cardName: 'Millennia' },
+  '4000000000000010': { art: 'hdfc_regalia_gold', bankName: 'HDFC Bank', cardName: 'Regalia Gold' },
+  '4000000000000028': { art: 'hdfc_moneyback_plus', bankName: 'HDFC Bank', cardName: 'MoneyBack+' },
+  '4000000000000036': { art: 'hdfc_tata_neu_infinity', bankName: 'HDFC Bank', cardName: 'Tata Neu Infinity' },
+  '4000000000000044': { art: 'hdfc_tata_neu_plus', bankName: 'HDFC Bank', cardName: 'Tata Neu Plus' },
+  '4000000000000051': { art: 'hdfc_infinia', bankName: 'HDFC Bank', cardName: 'Infinia' },
+  '4000000000000069': { art: 'hdfc_diners_privilege', bankName: 'HDFC Bank', cardName: 'Diners Club Privilege' },
+  '4000000000000077': { art: 'hdfc_indianoil', bankName: 'HDFC Bank', cardName: 'IndianOil' },
+  '4000000000000085': { art: 'hdfc_freedom', bankName: 'HDFC Bank', cardName: 'Freedom' },
+  '4000000000000093': { art: 'hdfc_pixel_yellow', bankName: 'HDFC Bank', cardName: 'Pixel (Yellow)' },
+  '4000000000000101': { art: 'hdfc_pixel_pink', bankName: 'HDFC Bank', cardName: 'Pixel (Pink)' },
+  '4000000000000119': { art: 'hdfc_pixel_ice_blue', bankName: 'HDFC Bank', cardName: 'Pixel (Ice Blue)' },
+  '4000000000000127': { art: 'hdfc_marriott_bonvoy', bankName: 'HDFC Bank', cardName: 'Marriott Bonvoy' },
+  '4000000000000135': { art: 'hdfc_bizblack', bankName: 'HDFC Bank', cardName: 'BizBlack' },
+};
+
+export function cardArtForNumber(input: string): string | undefined {
+  return TEST_CARD_ART[digitsOnly(input)]?.art;
+}
+
+/** Bank name to show for a test art card (shown as text only, no logo). */
+export function testCardBankName(input: string): string | undefined {
+  return TEST_CARD_ART[digitsOnly(input)]?.bankName;
+}
+
+/**
+ * Card art for a saved card. Uses the art stored on the card, else matches the HDFC test cards
+ * by last 4 digits — no storage needed, so the art survives backend syncs and reinstalls.
+ */
+export function cardArtForSavedCard(card: { artId?: string; bankName?: string; name?: string; last4?: string }): string | undefined {
+  if (card.artId) return card.artId;
+  const bank = `${card.bankName || ''} ${card.name || ''}`.toLowerCase();
+  if (!bank.includes('hdfc')) return undefined;
+  const last4 = String(card.last4 || '').replace(/\D/g, '').slice(-4);
+  if (last4.length !== 4) return undefined;
+  for (const [number, entry] of Object.entries(TEST_CARD_ART)) {
+    if (number.slice(-4) === last4) return entry.art;
+  }
+  return undefined;
+}

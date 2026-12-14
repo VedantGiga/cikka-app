@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
@@ -28,7 +29,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Image,
   Modal,
   Platform,
   ScrollView,
@@ -267,6 +267,7 @@ export default function PayScreen({
         : resolvedUserName || c.cardholder;
     return {
       id: c.id,
+      artId: c.artId,
       name: c.name,
       last4: c.last4,
       cardholder: cleanCardholder,

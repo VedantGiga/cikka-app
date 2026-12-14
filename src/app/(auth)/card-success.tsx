@@ -6,6 +6,7 @@ export default function CardSuccessRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const registeredName = typeof params.registeredName === 'string' ? params.registeredName : '';
+  const cardArt = typeof params.cardArt === 'string' ? params.cardArt : undefined;
 
   const handleComplete = () => {
     router.replace({
@@ -16,6 +17,6 @@ export default function CardSuccessRoute() {
     });
   };
 
-  return <CardSuccessSplash registeredName={registeredName} onComplete={handleComplete} />;
+  return <CardSuccessSplash registeredName={registeredName} cardArt={cardArt} onComplete={handleComplete} />;
 }
 

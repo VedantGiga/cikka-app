@@ -1,3 +1,4 @@
+import { CARD_ART_IMAGES, CARD_ART_XML } from '@/components/card/LifestyleCardArt';
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +26,8 @@ export interface WalletRevealCardDetails {
   network?: string;
   bgGradient?: readonly string[];
   logoSource?: any;
+  /** Card art id (test cards) — applied to the card inside the wallet. */
+  artId?: string;
 }
 
 export interface WalletCardRevealModalProps {
@@ -51,6 +54,64 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return result;
 }
 
+function loadInlineImageUri(source: any, setUri: (u: string | undefined) => void): () => void {
+  let cancelled = false;
+  if (!source) {
+    setUri(undefined);
+    return () => {};
+  }
+
+  let uri: string | undefined;
+  if (typeof source === 'string') {
+    uri = source;
+  } else {
+    runTry(() => {
+      uri = RNImage.resolveAssetSource?.(source)?.uri;
+    }, () => {
+      uri = undefined;
+    }, null);
+  }
+
+  if (!uri) {
+    setUri(undefined);
+    return () => {};
+  }
+  if (uri.startsWith('data:')) {
+    setUri(uri);
+    return () => {};
+  }
+
+  // Immediate URI fallback, then upgrade to inline base64 data URI via ArrayBuffer (Hermes-safe)
+  setUri(uri);
+  fetch(uri)
+    .then((res) => res.arrayBuffer())
+    .then((buf) => {
+      if (!cancelled && buf && buf.byteLength > 0) {
+        setUri(`data:image/png;base64,${arrayBufferToBase64(buf)}`);
+      }
+    })
+    .catch(() => {
+      // Fallback via XMLHttpRequest for file:// or asset:/ URIs on Android
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', uri!, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.onload = () => {
+          if (!cancelled && xhr.response && xhr.response.byteLength > 0) {
+            setUri(`data:image/png;base64,${arrayBufferToBase64(xhr.response)}`);
+          }
+        };
+        xhr.send();
+      } catch {
+        // Keep raw URI fallback
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}
+
 export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   visible,
   cardDetails,
@@ -63,63 +124,14 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
     cardDetails?.logoSource ||
     (cardDetails?.bankId ? BANK_IMAGE_MAP[cardDetails.bankId] : undefined);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!resolvedLogoSource) {
-      setLogoDataUri(undefined);
-      return;
-    }
+  useEffect(() => loadInlineImageUri(resolvedLogoSource, setLogoDataUri), [resolvedLogoSource]);
 
-    let uri: string | undefined;
-    if (typeof resolvedLogoSource === 'string') {
-      uri = resolvedLogoSource;
-    } else {
-      runTry(() => {
-        uri = RNImage.resolveAssetSource?.(resolvedLogoSource)?.uri;
-      }, () => {
-        uri = undefined;
-      }, null);
-    }
-
-    if (!uri) {
-      setLogoDataUri(undefined);
-      return;
-    }
-    if (uri.startsWith('data:')) {
-      setLogoDataUri(uri);
-      return;
-    }
-
-    // Immediate URI fallback, then upgrade to inline base64 data URI via ArrayBuffer (Hermes-safe)
-    setLogoDataUri(uri);
-    fetch(uri)
-      .then((res) => res.arrayBuffer())
-      .then((buf) => {
-        if (!cancelled && buf && buf.byteLength > 0) {
-          setLogoDataUri(`data:image/png;base64,${arrayBufferToBase64(buf)}`);
-        }
-      })
-      .catch(() => {
-        // Fallback via XMLHttpRequest for file:// or asset:/ URIs on Android
-        try {
-          const xhr = new XMLHttpRequest();
-          xhr.open('GET', uri!, true);
-          xhr.responseType = 'arraybuffer';
-          xhr.onload = () => {
-            if (!cancelled && xhr.response && xhr.response.byteLength > 0) {
-              setLogoDataUri(`data:image/png;base64,${arrayBufferToBase64(xhr.response)}`);
-            }
-          };
-          xhr.send();
-        } catch {
-          // Keep raw URI fallback
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [resolvedLogoSource]);
+  // Card art (test cards): SVG markup or a bitmap converted to an inline data URI.
+  const artId = cardDetails?.artId;
+  const artXml = artId ? CARD_ART_XML[artId] : undefined;
+  const artImageSource = artId ? CARD_ART_IMAGES[artId] : undefined;
+  const [artImageUri, setArtImageUri] = useState<string | undefined>(undefined);
+  useEffect(() => loadInlineImageUri(artImageSource, setArtImageUri), [artImageSource]);
 
   const revealHtml = useMemo(
     () =>
@@ -132,6 +144,8 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
         network: cardDetails?.network,
         bgGradient: cardDetails?.bgGradient,
         logoUri: logoDataUri,
+        artSvg: artXml,
+        artImageUri,
       }),
     [
       cardDetails?.bankId,
@@ -142,6 +156,8 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
       cardDetails?.network,
       cardDetails?.bgGradient,
       logoDataUri,
+      artXml,
+      artImageUri,
     ]
   );
   const insets = useSafeAreaInsets();

@@ -1,6 +1,7 @@
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import { CardArtLayer, hasCardArt } from '@/components/card/LifestyleCardArt';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
@@ -26,9 +27,11 @@ const ENTRANCE_FALLBACK_MS = 450;
 export interface CardSuccessSplashProps {
   onComplete?: () => void;
   registeredName?: string;
+  /** Card art applied once the card has landed (e.g. 'lifestyle_blue'). */
+  cardArt?: string;
 }
 
-export default function CardSuccessSplash({ onComplete, registeredName }: CardSuccessSplashProps) {
+export default function CardSuccessSplash({ onComplete, registeredName, cardArt }: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
@@ -70,6 +73,11 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
   const headlineAnim = useState(() => new Animated.Value(0))[0];
   const subheadlineAnim = useState(() => new Animated.Value(0))[0];
   const buttonAnim = useState(() => new Animated.Value(0))[0];
+
+  // 5. Card art reveal (only when a card art is given): art dissolves in with a light sweep
+  const artReveal = useState(() => new Animated.Value(0))[0];
+  const artSheen = useState(() => new Animated.Value(0))[0];
+  const hasArt = hasCardArt(cardArt);
 
   useEffect(() => {
     setAndroidNavBarDark();
@@ -121,6 +129,36 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
             useNativeDriver: true,
           }),
         ]).start();
+
+        // Card art: the card lands in its normal look, then the art is applied.
+        if (hasArt) {
+          Animated.sequence([
+            Animated.delay(420),
+            Animated.parallel([
+              Animated.timing(artReveal, {
+                toValue: 1,
+                duration: 950,
+                easing: Easing.bezier(0.22, 1, 0.36, 1),
+                useNativeDriver: true,
+              }),
+              Animated.timing(artSheen, {
+                toValue: 1,
+                duration: 1250,
+                easing: Easing.bezier(0.45, 0, 0.2, 1),
+                useNativeDriver: true,
+              }),
+              Animated.sequence([
+                Animated.spring(impactScale, { toValue: 1.03, tension: 120, friction: 7, useNativeDriver: true }),
+                Animated.spring(impactScale, { toValue: 1.0, tension: 60, friction: 8, useNativeDriver: true }),
+              ]),
+            ]),
+          ]).start();
+          setTimeout(() => {
+            try {
+              Vibration.vibrate([10, 18]);
+            } catch { }
+          }, 440);
+        }
 
         // Sequential choreography:
         // Card steady -> Card added text -> Your card is ready to earn CI points -> Enter Cikka Club button
@@ -501,12 +539,50 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
               style={StyleSheet.absoluteFill}
             />
 
-
+            {/* Card art: dissolves in over the base card after it lands */}
+            {hasArt && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    opacity: artReveal,
+                    transform: [{ scale: artReveal.interpolate({ inputRange: [0, 1], outputRange: [1.08, 1] }) }],
+                  },
+                ]}
+              >
+                <CardArtLayer artId={cardArt!} width={cardWidth} height={cardHeight} />
+              </Animated.View>
+            )}
+            {hasArt && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.artSheen,
+                  {
+                    height: cardHeight * 1.6,
+                    top: -cardHeight * 0.3,
+                    opacity: artSheen.interpolate({ inputRange: [0, 0.15, 0.75, 1], outputRange: [0, 0.9, 0.6, 0] }),
+                    transform: [
+                      { translateX: artSheen.interpolate({ inputRange: [0, 1], outputRange: [-cardWidth * 0.6, cardWidth * 1.2] }) },
+                      { rotate: '18deg' },
+                    ],
+                  },
+                ]}
+              >
+                <LinearGradient
+                  colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.32)', 'rgba(255,255,255,0)']}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            )}
 
             {/* Row 1: Bank Logo + Bank Name + Contactless Waves */}
             <View style={styles.cardHeaderRow}>
               <View style={[styles.cardBankWrap, isTablet && styles.cardBankWrapTablet]}>
-                {bankLogoSource ? (
+                {hasArt ? null : bankLogoSource ? (
                   <View style={[styles.cardBankLogoWrap, isTablet && styles.cardBankLogoWrapTablet]}>
                     <Image source={bankLogoSource} style={styles.cardBankLogoImg} resizeMode="contain" />
                   </View>
@@ -520,12 +596,14 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
                 </Text>
               </View>
 
-              {/* Contactless Wave Arcs */}
+              {/* Contactless Wave Arcs (the card art has its own) */}
+              <Animated.View style={hasArt ? { opacity: artReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) } : undefined}>
               <Svg width={isTablet ? 24 : 18} height={isTablet ? 24 : 18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={2}>
                 <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
                 <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
                 <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
               </Svg>
+              </Animated.View>
             </View>
 
             {/* Row 2: Authentic EMV Smart Chip */}
@@ -567,7 +645,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
               </View>
 
               <View style={[styles.networkLogoContainer, isTablet && styles.networkLogoContainerTablet]}>
-                {renderNetworkLogo()}
+                {hasArt ? null : renderNetworkLogo()}
               </View>
             </View>
           </Animated.View>
@@ -627,6 +705,11 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 }
 
 const styles = StyleSheet.create({
+  artSheen: {
+    position: 'absolute',
+    left: 0,
+    width: 90,
+  },
   container: {
     flex: 1,
     backgroundColor: '#080410',

@@ -22,7 +22,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Check, ChevronLeft, Layers, Palette, RotateCcw, Shapes, Sparkles } from 'lucide-react-native';
+import { Check, ChevronLeft, FlipHorizontal2, Layers, Palette, RotateCcw, Shapes, Sparkles } from 'lucide-react-native';
 import {
   CARD_PALETTES,
   CardArtStyle,
@@ -32,7 +32,7 @@ import {
   PATTERN_OPTIONS,
   isSameArt,
 } from '@/constants/cardAtelier';
-import { ATELIER_CARD_RATIO, AtelierCardVisual } from './AtelierCardVisual';
+import { ATELIER_CARD_RATIO, AtelierCardBack, AtelierCardVisual } from './AtelierCardVisual';
 
 type DockTab = 'color' | 'finish' | 'pattern' | 'emblem';
 
@@ -110,6 +110,20 @@ export function CardAtelierStudio({
 
   // ── Motion values ──
   const turn = useState(() => new Animated.Value(0))[0]; // 0 = flat, 1 = turned 90°
+  const flip = useState(() => new Animated.Value(0))[0]; // 0 = front, 1 = back
+  const [showBack, setShowBack] = useState(false);
+  // Always open the studio on the front face.
+  useEffect(() => {
+    if (visible) {
+      setShowBack(false);
+      flip.setValue(0);
+    }
+  }, [visible, flip]);
+  const toggleFlip = () => {
+    const next = !showBack;
+    setShowBack(next);
+    Animated.spring(flip, { toValue: next ? 1 : 0, damping: 18, stiffness: 140, mass: 0.9, useNativeDriver: true }).start();
+  };
   const enter = useState(() => new Animated.Value(0))[0]; // backdrop + header fade-in
   const fly = useState(() => new Animated.Value(0))[0]; // 0 = sitting in deck slot, 1 = centered in studio
   const dock = useState(() => new Animated.Value(0))[0]; // dock slide-up
@@ -321,6 +335,19 @@ export function CardAtelierStudio({
                 ],
               }}
             >
+              <View style={{ width: cardW, height: cardH }}>
+              <Animated.View
+                style={[
+                  styles.flipFace,
+                  {
+                    opacity: flip.interpolate({ inputRange: [0, 0.5, 0.501, 1], outputRange: [1, 1, 0, 0] }),
+                    transform: [
+                      { perspective: 1200 },
+                      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) },
+                    ],
+                  },
+                ]}
+              >
               <AtelierCardVisual
                 art={draft}
                 width={cardW}
@@ -375,8 +402,39 @@ export function CardAtelierStudio({
                   </Svg>
                 </Animated.View>
               </AtelierCardVisual>
+              </Animated.View>
+              {/* Back of the card, same art — revealed by the flip */}
+              <Animated.View
+                style={[
+                  styles.flipFace,
+                  StyleSheet.absoluteFill,
+                  {
+                    opacity: flip.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: [0, 0, 1, 1] }),
+                    transform: [
+                      { perspective: 1200 },
+                      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] }) },
+                    ],
+                  },
+                ]}
+              >
+                <AtelierCardBack art={draft} width={cardW} last4={last4} elevation="float" lightShift={lightShift} />
+              </Animated.View>
+              </View>
             </Animated.View>
           </View>
+
+          {/* ── Flip card ── */}
+          <Animated.View style={[styles.flipBtnRow, { opacity: dock }]}>
+            <Pressable
+              onPress={toggleFlip}
+              accessibilityRole="button"
+              accessibilityLabel={showBack ? 'Show front of card' : 'Show back of card'}
+              style={({ pressed }) => [styles.flipBtn, pressed && { backgroundColor: '#EAEAEE' }]}
+            >
+              <FlipHorizontal2 size={15} color={INK} strokeWidth={2.2} />
+              <Text style={styles.flipBtnText}>{showBack ? 'Show front' : 'Flip card'}</Text>
+            </Pressable>
+          </Animated.View>
 
           {/* ── Customize dock ── */}
           <Animated.View
@@ -532,6 +590,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 20,
+  },
+  flipFace: {
+    backfaceVisibility: 'hidden',
+  },
+  flipBtnRow: {
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  flipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: '#F4F4F6',
+  },
+  flipBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: INK,
   },
   backBtn: {
     width: 36,

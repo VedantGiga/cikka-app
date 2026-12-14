@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import MallOrderPlacedScreen from '../../screens/MallOrderPlacedScreen';
-import { handleMainNavigate, navigateToMainTab } from '../../utils/mainNavigation';
+import { exitFlowToMainTab, handleMainNavigate, navigateToMainTab } from '../../utils/mainNavigation';
 
 export default function MallOrderPlacedScreenRoute() {
   const router = useRouter();
@@ -27,6 +27,11 @@ export default function MallOrderPlacedScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
+        // Rewards from the post-order flow: go straight there, no flash of the screens below.
+        if (screen === 'rewards') {
+          exitFlowToMainTab(router, 'rewards', data);
+          return;
+        }
         handleMainNavigate(router, screen, data);
       }}
       onBack={handleBack}

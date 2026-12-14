@@ -7,6 +7,10 @@ export interface WalletRevealHtmlCardParams {
   network?: string;
   bgGradient?: readonly string[];
   logoUri?: string;
+  /** Card art SVG markup (test cards). */
+  artSvg?: string;
+  /** Card art bitmap as a data URI (test cards). */
+  artImageUri?: string;
 }
 
 function escapeHtml(raw: string): string {
@@ -104,6 +108,17 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
   const c2 = escapeHtml(grad[2] || grad[1] || grad[0]);
   const logoUri = params?.logoUri ? escapeHtml(params.logoUri) : '';
   const fallbackLogoHtml = getBankLogoSvg(params?.bankId, params?.bankName);
+  // Card art: the art carries its own look, so the logo, expiry and network mark are hidden.
+  const artSvg = params?.artSvg
+    ? params.artSvg.replace(/<svg/, '<svg preserveAspectRatio="xMidYMid slice"')
+    : '';
+  const artImageUri = params?.artImageUri ? escapeHtml(params.artImageUri) : '';
+  const hasArt = !!(artSvg || artImageUri);
+  const artHtml = artSvg
+    ? `<div class="card-art">${artSvg}</div>`
+    : artImageUri
+      ? `<div class="card-art"><img src="${artImageUri}" alt="" /></div>`
+      : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -118,11 +133,12 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       --sheet-close: oklch(0.94 0.004 260);
       --sheet-close-fg: oklch(0.45 0.01 260);
       --title: oklch(0.55 0.005 260);
-      --cta: rgba(255, 255, 255, 0.92);
-      --cta-fg: #111827;
-      --folder-out: linear-gradient(180deg, oklch(0.965 0.003 260), oklch(0.93 0.004 260));
-      --folder-rainbow: linear-gradient(160deg, oklch(0.72 0.17 135) 0%, oklch(0.86 0.15 95) 22%, oklch(0.97 0.02 90) 42%, oklch(0.83 0.08 240) 70%, oklch(0.65 0.14 290) 100%);
-      --folder-rainbow-low: linear-gradient(170deg, oklch(0.8 0.15 70) 0%, oklch(0.72 0.17 35) 35%, oklch(0.63 0.2 0) 65%, oklch(0.6 0.16 300) 100%);
+      --cta: #111827;
+      --cta-fg: #ffffff;
+      /* Black full-grain leather wallet (grain + tan stitching + snap) */
+      --folder-out: radial-gradient(rgba(255,255,255,0.045) 0.6px, transparent 1px) 0 0 / 3px 3px, radial-gradient(rgba(0,0,0,0.35) 0.6px, transparent 1px) 1.5px 1.5px / 3px 3px, linear-gradient(180deg, #2a2a2d 0%, #1b1b1e 55%, #111113 100%);
+      --folder-rainbow: radial-gradient(rgba(255,255,255,0.045) 0.6px, transparent 1px) 0 0 / 3px 3px, radial-gradient(rgba(0,0,0,0.35) 0.6px, transparent 1px) 1.5px 1.5px / 3px 3px, linear-gradient(170deg, #303034 0%, #1f1f22 50%, #141416 100%);
+      --folder-rainbow-low: radial-gradient(rgba(255,255,255,0.045) 0.6px, transparent 1px) 0 0 / 3px 3px, radial-gradient(rgba(0,0,0,0.35) 0.6px, transparent 1px) 1.5px 1.5px / 3px 3px, linear-gradient(175deg, #29292c 0%, #1a1a1d 55%, #0e0e10 100%);
       --card-ti: linear-gradient(135deg, #f8f9fb 0%, #e4e7ec 32%, #f4f5f7 56%, #d5d9e0 82%, #eceef2 100%);
       --chip: linear-gradient(135deg, oklch(0.9 0.005 260), oklch(0.72 0.008 260) 50%, oklch(0.88 0.005 260));
       --shadow-card: 0 18px 40px -16px oklch(0 0 0 / 0.28), 0 2px 6px oklch(0 0 0 / 0.08);
@@ -283,7 +299,7 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       inset: 0;
       border-top-left-radius: 14px;
       border-top-right-radius: 14px;
-      box-shadow: inset 0 -2px 0 oklch(1 0 0 / 0.9);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -10px 18px -10px rgba(0,0,0,0.7);
     }
 
     .flap-outer {
@@ -295,8 +311,48 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       place-items: center;
       transform: rotateX(180deg);
       -webkit-transform: rotateX(180deg);
-      box-shadow: 0 10px 30px -15px oklch(0 0 0 / 0.25);
+      box-shadow: 0 14px 30px -14px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255,255,255,0.1);
     }
+
+    /* ── Leather details: stitching, pocket lip, snap button ── */
+    .flap-inner::after, .flap-outer::after, .folder-bottom::after {
+      content: '';
+      position: absolute;
+      inset: 7px;
+      border: 1.4px dashed rgba(201, 170, 120, 0.55);
+      border-radius: 9px;
+      pointer-events: none;
+    }
+    .folder-bottom {
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), 0 16px 30px -16px rgba(0,0,0,0.6);
+    }
+    /* pocket lip across the top of the bottom panel */
+    .folder-bottom::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 30px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02) 60%, rgba(0,0,0,0.35));
+      border-bottom: 1.4px dashed rgba(201, 170, 120, 0.45);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      z-index: 1;
+    }
+    /* metal snap on the outside of the flap */
+    .flap-outer::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      width: 22px;
+      height: 22px;
+      margin-left: -11px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #f4f4f5 0%, #b8b8bd 35%, #6b6b72 70%, #3a3a3f 100%);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.6), inset 0 -1px 2px rgba(0,0,0,0.4);
+    }
+    .folder-activate-text, .folder-hold-circle { display: none; }
 
     .card-slot {
       position: absolute;
@@ -327,6 +383,22 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       -webkit-backface-visibility: hidden;
     }
 
+    .card-art {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .card-art svg, .card-art img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+    .card-el > :not(.card-art):not(.card-sheen) {
+      position: relative;
+      z-index: 1;
+    }
     .card-sheen {
       position: absolute;
       inset: 0;
@@ -491,7 +563,7 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       top: 237px;
       width: 250px;
       height: 1px;
-      background: oklch(1 0 0 / 0.9);
+      background: rgba(201, 170, 120, 0.35);
       will-change: opacity;
       animation: animPocketFront 4.1s linear forwards;
     }
@@ -499,15 +571,17 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     .cta {
       position: absolute;
       left: 50%;
-      margin-left: -80px;
-      width: 160px;
-      bottom: 40px;
-      height: 46px;
+      margin-left: -150px;
+      width: 300px;
+      bottom: 30px;
+      height: 60px;
+      box-shadow: 0 10px 24px -10px rgba(17, 24, 39, 0.55);
       border-radius: 9999px;
       display: grid;
       place-items: center;
-      font-size: 16px;
-      font-weight: 600;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
       border: none;
       cursor: pointer;
       outline: none;
@@ -518,7 +592,7 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     }
 
     .cta-text {
-      opacity: 0.35;
+      opacity: 0.6;
       will-change: opacity;
       animation: animCtaText 4.1s linear forwards;
     }
@@ -646,15 +720,16 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
         <!-- card sitting in pocket -->
         <div class="card-slot">
           <div class="card-ti card-el">
+            ${artHtml}
             <div class="card-sheen"></div>
             <div class="card-top-row">
               <div class="card-bank-wrap">
-                <div class="card-logo-box">
+                <div class="card-logo-box" ${hasArt ? 'style="display:none"' : ''}>
                   ${logoUri ? `<img class="card-logo-img" src="${logoUri}" alt="${bankName}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><span class="card-logo-svg-wrap" style="display:none;align-items:center;justify-content:center;">${fallbackLogoHtml}</span>` : `<span class="card-logo-svg-wrap" style="display:flex;align-items:center;justify-content:center;">${fallbackLogoHtml}</span>`}
                 </div>
                 <div class="card-bank-name">${bankName}</div>
               </div>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="2">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="2" ${hasArt ? 'style="visibility:hidden"' : ''}>
                 <path d="M8.5 16.5a5 5 0 0 1 0-9" stroke-linecap="round" />
                 <path d="M12 19a8.5 8.5 0 0 1 0-14" stroke-linecap="round" />
                 <path d="M15.5 21.5a12 12 0 0 1 0-19" stroke-linecap="round" />
@@ -677,11 +752,11 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
                 <span class="card-meta-label">CARDHOLDER</span>
                 <span class="card-meta-value">${cardholder}</span>
               </div>
-              <div class="card-meta-col" style="align-items:center;">
+              <div class="card-meta-col" style="align-items:center;${hasArt ? 'visibility:hidden;' : ''}">
                 <span class="card-meta-label">EXPIRES</span>
                 <span class="card-meta-value">${expiry}</span>
               </div>
-              <div class="card-network-text">${network}</div>
+              <div class="card-network-text">${hasArt ? '' : network}</div>
             </div>
           </div>
         </div>

@@ -24,6 +24,8 @@ export interface RewardStoreAdCarouselProps {
   onNavigate?: (screen: string, data?: any) => void;
   onExplorePress?: (item: AdBannerItem) => void;
   style?: any;
+  /** PERF: autoplay pauses while the Rewards tab is hidden (nobody can see it). */
+  isActive?: boolean;
 }
 
 export interface AdBannerItem {
@@ -158,6 +160,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
   onNavigate,
   onExplorePress,
   style,
+  isActive = true,
 }) => {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
@@ -185,6 +188,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
 
   // Auto-scroll every 3.8 seconds with wrap-around
   useEffect(() => {
+    if (!isActive) return;
     const timer = setInterval(() => {
       if (isInteractingRef.current) return;
       setActiveIndex((prev) => {
@@ -199,7 +203,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
     }, 3800);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [isActive]);
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = event.nativeEvent.contentOffset.x;

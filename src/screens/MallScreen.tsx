@@ -453,6 +453,7 @@ const MemoizedMallProductCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedMallProductCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
   const cardBg = isSpecial ? '#DBEAFE' : '#EDF3F9';
@@ -551,6 +552,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedCuratedEssentialCardProps) => {
+  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
   const rewardPts = getCIPointsForPrice(item.price, 1, true);
   const discount = getProductDiscount(item.id, item.title);
@@ -1986,34 +1988,31 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
   const hasDismissedSkeletonRef = useRef(false);
 
+  // Timers live in refs and are only cleared on unmount. Previously they were cleared whenever
+  // `isActive` flipped (e.g. arriving from Rewards), which froze the skeleton half-faded on top
+  // of the catalogue ("stuttered" ghost blocks over the products).
+  const skeletonTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     if (isActive && !hasDismissedSkeletonRef.current) {
       hasDismissedSkeletonRef.current = true;
-
-      // Smooth fade-out after 350ms initial shimmer
-      const fadeTimer = setTimeout(() => {
-        Animated.timing(skeletonOpacity, {
-          toValue: 0,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(() => {
+      skeletonTimersRef.current.push(
+        setTimeout(() => {
+          Animated.timing(skeletonOpacity, {
+            toValue: 0,
+            duration: 250,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => setIsInitialLoading(false));
+        }, 350),
+        // Hard fail-safe: the overlay can never stay on screen.
+        setTimeout(() => {
+          skeletonOpacity.setValue(0);
           setIsInitialLoading(false);
-        });
-      }, 350);
-
-      // Hard fail-safe: Unconditionally unmount skeleton overlay at 500ms
-      // so it can NEVER get stuck on screen under any device or Hermes condition
-      const failSafeTimer = setTimeout(() => {
-        setIsInitialLoading(false);
-      }, 500);
-
-      return () => {
-        clearTimeout(fadeTimer);
-        clearTimeout(failSafeTimer);
-      };
+        }, 650)
+      );
     }
   }, [isActive]);
+  useEffect(() => () => skeletonTimersRef.current.forEach(clearTimeout), []);
 
   // Curated category stripes mount immediately with the top fold
   const [isContentExpanded] = useState(true);
@@ -2054,6 +2053,26 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const festOffsetsRef = useRef<Record<string, { relativeY: number; height: number }>>({});
   const lastScrollYRef = useRef(0);
   const lastFestCheckYRef = useRef(-100);
+
+  // Progressive rendering for the full results grid: mount the first cards right away and add
+  // more as the user scrolls near them, instead of mounting the whole catalogue at once.
+  const GRID_PAGE = 24;
+  const [gridLimit, setGridLimit] = useState(GRID_PAGE);
+  const gridLimitRef = useRef(GRID_PAGE);
+  const filteredCountRef = useRef(0);
+  filteredCountRef.current = filteredProducts.length;
+  useEffect(() => {
+    gridLimitRef.current = GRID_PAGE;
+    setGridLimit(GRID_PAGE);
+  }, [filteredProducts]);
+  const maybeGrowGrid = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (gridLimitRef.current >= filteredCountRef.current) return;
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    if (contentOffset.y + layoutMeasurement.height > contentSize.height - 1600) {
+      gridLimitRef.current += GRID_PAGE;
+      setGridLimit(gridLimitRef.current);
+    }
+  }, []);
   const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
 
   const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
@@ -2102,6 +2121,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);
+    maybeGrowGrid(event);
     const scrollY = event.nativeEvent.contentOffset.y;
     mallHeaderScrollYSV.value = Math.max(0, scrollY);
     if (Math.abs(scrollY - lastFestCheckYRef.current) >= 40) {
@@ -2109,7 +2129,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
       checkFestsInView(scrollY, vH);
     }
-  }, [onScrollHandler, checkFestsInView, mallHeaderScrollYSV]);
+  }, [onScrollHandler, maybeGrowGrid, checkFestsInView, mallHeaderScrollYSV]);
 
   const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
@@ -2843,7 +2863,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     </Text>
                   </View>
                 ) : (
-                  renderProductGrid(filteredProducts)
+                  renderProductGrid(filteredProducts.slice(0, gridLimit))
                 )}
               </View>
 

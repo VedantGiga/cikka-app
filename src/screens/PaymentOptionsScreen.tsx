@@ -571,7 +571,7 @@ export default function PaymentOptionsScreen({
               <Text style={styles.dueSubText}>{dueText}</Text>
             </View>
             <View style={styles.nsdlBadge}>
-              <Text style={styles.nsdlBadgeText}>NSDL Verified</Text>
+              <Text style={styles.nsdlBadgeText}>PAN Verified</Text>
             </View>
           </View>
 

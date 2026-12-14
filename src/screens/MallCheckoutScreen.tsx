@@ -36,12 +36,6 @@ import type { RazorpayMethodsResponse, UpiAppId } from '@/services/razorpayCusto
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
-import {
-  createTempBypassCard,
-  createTempBypassPaymentResult,
-  getTempBypassTotal,
-  TEMP_BYPASS_CHECKOUT_CARD,
-} from '@/utils/tempCheckoutBypass';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -632,7 +626,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
-  // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
+  // Dynamic authenticated user profile (PAN name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
@@ -1879,33 +1873,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     setErrorMsg('');
     setInfoMsg('');
 
-    if (TEMP_BYPASS_CHECKOUT_CARD) {
-      setPaying(true);
-      try {
-        const card = selectedCard as CardItem;
-        const methodLabel =
-          paymentMode === 'upi'
-            ? selectedUpiApp
-              ? `UPI (${selectedUpiApp})`
-              : 'UPI'
-            : `${card?.bankName || card?.name || 'HDFC Bank'}${card?.last ? ` •••• ${card.last}` : ' •••• 4242'}`;
-        const bypassRes = createTempBypassPaymentResult();
-        const bypassTotal = getTempBypassTotal(finalTotal, itemsList);
-        await completeMallOrder(
-          { ...bypassRes, ...(quote ? { quote } : {}) },
-          bypassRes,
-          methodLabel,
-          bypassTotal
-        );
-      } catch {
-        // Keep temporary checkout bypass error-free
-      } finally {
-        setPaying(false);
-        resetSlider();
-      }
-      return;
-    }
-
     if (!activeAddress || !activeAddress.fullAddr) {
       setErrorMsg('Please add or select a delivery address to proceed.');
       setPaying(false);
@@ -2478,27 +2445,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         }),
       });
 
-      if (TEMP_BYPASS_CHECKOUT_CARD) {
-        try {
-          const cardForBypass = selectedSavedCard || createTempBypassCard();
-          const methodLabel = `${cardForBypass.bankName || cardForBypass.name || 'Card'}${cardForBypass.last ? ` •••• ${cardForBypass.last}` : ''}`;
-          const bypassRes = createTempBypassPaymentResult();
-          const bypassTotal = getTempBypassTotal(finalTotal, itemsList);
-          await completeMallOrder(
-            { ...bypassRes, ...(quote ? { quote } : {}) },
-            bypassRes,
-            methodLabel,
-            bypassTotal
-          );
-        } catch {
-          // Keep temporary checkout bypass error-free
-        } finally {
-          setPaying(false);
-          resetSlider();
-        }
-        return;
-      }
-
       if (res.quote) acceptQuote(res.quote);
       const paidTotal = res.quote?.total ?? quote.total;
       const bankName = res.bank_name || cardForPayment.bankName || 'Card';
@@ -2728,7 +2674,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   payingRef.current = paying;
   const canSlideRef = useRef(false);
   const hasSelectedPayment =
-    TEMP_BYPASS_CHECKOUT_CARD || paymentMode !== 'saved_card' || safeCardIdx >= 0;
+    paymentMode !== 'saved_card' || safeCardIdx >= 0;
   canSlideRef.current = !paying && hasSelectedPayment;
 
   const panResponder = useMemo(
@@ -2802,7 +2748,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         ctaLabel="Ok thanks"
         statusLabel="Purchase successful"
         onBack={handleContinueToOrder}
-        onContinue={handleContinueToOrder}
+        onContinue={() => {
+          // "Ok thanks" → straight to the Reward Store. Don't clear the reveal first, or the
+          // screen underneath flashes before navigation.
+          onNavigate?.('rewards');
+        }}
         onOpenRewardStore={() => {
           onNavigate?.('rewards');
         }}
@@ -2983,15 +2933,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               <TouchableOpacity
                 style={styles.addCardBtn}
                 onPress={() => {
-                  if (TEMP_BYPASS_CHECKOUT_CARD) {
-                    setErrorMsg('');
-                    const bypassCard = createTempBypassCard();
-                    setOneTimeCard(bypassCard);
-                    setPaymentMode('saved_card');
-                    setSelectedCardIdx(0);
-                    setInfoMsg('Temporary bypass active: test card selected (•••• 4242). Slide to pay to continue.');
-                    return;
-                  }
                   if (!activeAddress || !activeAddress.fullAddr) {
                     setErrorMsg('Please add or select a delivery address to proceed.');
                     setShowNewAddressForm(true);

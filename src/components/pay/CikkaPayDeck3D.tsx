@@ -16,9 +16,12 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
+import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { cardArtForSavedCard } from '@/utils/cardBin';
 
 export interface CardItem {
   id: string;
+  artId?: string;
   name: string;
   cardType?: string;
   last4: string;
@@ -119,6 +122,16 @@ export function CikkaPayDeck3D({
   const hasMovedRef = useRef(false);
   const animatingToIndexRef = useRef<number | null>(null);
   const [isDraggingState, setIsDraggingState] = useState(false);
+
+  // Preset card art saved when the card was linked (e.g. the onboarding test card).
+  const [presetArtMap, setPresetArtMap] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    loadPresetArtMap().then((m) => alive && setPresetArtMap(m));
+    return () => {
+      alive = false;
+    };
+  }, [cards.length]);
 
   // Continuous carousel position:
   // Card 0: 0, Card 1: -spacing, Card 2: -2 * spacing
@@ -273,9 +286,24 @@ export function CikkaPayDeck3D({
     }))[0];
 
 
+  const cardRadius = isTablet ? Math.round(22 * tScale) : 22;
+
+  /** Text colours for the card back so it stays readable on light card-art palettes. */
+  const backInkFor = (card: CardItem) => {
+    const art = artMap?.[card.id];
+    if (!art) return { label: null, meta: null };
+    const pal = getPalette(art.paletteId);
+    return {
+      label: { color: pal.ink, opacity: 0.6 },
+      meta: { color: pal.ink },
+    };
+  };
+
   const renderCardContent = (card: CardItem) => {
     const cardGradientColors = resolveBankGradient(card);
     const art = artMap?.[card.id];
+    // Atelier art (chosen by the user) wins over a preset art.
+    const presetArt = !art ? cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)] : undefined;
     const artPalette = art ? getPalette(art.paletteId) : null;
     const deboss =
       art?.finish === 'metallic'
@@ -301,10 +329,21 @@ export function CikkaPayDeck3D({
             borderRadius: Math.round(22 * tScale),
             padding: Math.round(16 * tScale),
           },
-          art && { overflow: 'hidden' },
+          (art || presetArt) && { overflow: 'hidden' },
         ]}
       >
-        {art ? <AtelierSkin art={art} /> : null}
+        {presetArt ? (
+          <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+            <CardArtLayer artId={presetArt} width={cardW} height={cardH} />
+          </View>
+        ) : null}
+        {art ? (
+          // Clip the art to the card's rounded corners (Android doesn't clip absolutely
+          // positioned SVG/gradient layers to the parent's borderRadius on its own).
+          <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+            <AtelierSkin art={art} />
+          </View>
+        ) : null}
         {art && art.emblem !== 'none' && artPalette ? (
           <View pointerEvents="none" style={styles.atelierEmblemWrap}>
             <AtelierEmblem emblem={art.emblem} color={artPalette.accent} scale={0.8} />
@@ -354,7 +393,7 @@ export function CikkaPayDeck3D({
             •••• •••• •••• {card.last4}
           </Text>
           <View style={styles.networkLogoWrap}>
-            {card.network === 'visa' ? (
+            {presetArt ? null : card.network === 'visa' ? (
               <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
                 <Circle cx="8" cy="8" r="7" fill="#1434cb" opacity={0.9} />
                 <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.85} />
@@ -370,6 +409,117 @@ export function CikkaPayDeck3D({
       </LinearGradient>
     );
   };
+
+  // PERF: build each card's Animated interpolation graph once per position instead of on every
+  // render. Recreating ~15 native-driven nodes per card on each re-render forced the native
+  // animation graph to detach/reattach, causing a hitch right as a swipe settled. Same values.
+  const cardAnimNodes = React.useMemo(() => cards.map((_card, index) => {
+    const cardOffset = index * spacing;
+    const relativeX = Animated.add(animX, cardOffset);
+
+    // 1:1 linear physical horizontal translation with zero distortion
+    const translateX = relativeX;
+
+    // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
+    const rotateY = relativeX.interpolate({
+      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
+    });
+
+    // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
+    const scale = relativeX.interpolate({
+      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      outputRange: [0.78, 0.88, 1, 0.88, 0.78],
+    });
+
+    // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
+    const opacity = relativeX.interpolate({
+      inputRange: [
+        -spacing * 2.2,
+        -spacing * 1.6,
+        -spacing,
+        0,
+        spacing,
+        spacing * 1.6,
+        spacing * 2.2,
+      ],
+      outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
+    });
+
+    const isCurrentCenter = index === currentIndex;
+    const translateY = isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -18],
+        extrapolate: 'clamp',
+      })
+      : 0;
+
+    const expandScale = isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1.2],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const flipScale = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.45, 1],
+        outputRange: [1, 1.24, 1.18],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const flipRotateX = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: ['0deg', '-12deg', '0deg'],
+      })
+      : '0deg';
+
+    const flipRotateZ = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: ['0deg', '2.5deg', '0deg'],
+      })
+      : '0deg';
+
+    const frontFlipRotateY = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '180deg'],
+      })
+      : '0deg';
+
+    const backFlipRotateY = isCurrentCenter
+      ? flipAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['180deg', '360deg'],
+      })
+      : '180deg';
+
+    const expandTranslateX = !isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, index < currentIndex ? -Math.round(360 * tScale) : Math.round(360 * tScale)],
+        extrapolate: 'clamp',
+      })
+      : 0;
+
+    const expandOpacity = !isCurrentCenter
+      ? expandAnim.interpolate({
+        inputRange: [0, 0.4, 1],
+        outputRange: [1, 0.2, 0],
+        extrapolate: 'clamp',
+      })
+      : 1;
+
+    const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
+    const finalOpacity = Animated.multiply(opacity, expandOpacity);
+    const finalTranslateX = Animated.add(translateX, expandTranslateX);
+    return { isCurrentCenter, translateY, rotateY, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY };
+  }), [cards.length, currentIndex, spacing, tScale, animX, expandAnim, flipAnim]);
 
   // Strictly 3 cards: indices 0, 1, 2
   // We map each card index i to its dynamic position:
@@ -387,110 +537,7 @@ export function CikkaPayDeck3D({
       {...(!isExpanded ? panResponder.panHandlers : {})}
     >
       {cards.map((card, index) => {
-        const cardOffset = index * spacing;
-        const relativeX = Animated.add(animX, cardOffset);
-
-        // 1:1 linear physical horizontal translation with zero distortion
-        const translateX = relativeX;
-
-        // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
-        const rotateY = relativeX.interpolate({
-          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-          outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
-        });
-
-        // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
-        const scale = relativeX.interpolate({
-          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-          outputRange: [0.78, 0.88, 1, 0.88, 0.78],
-        });
-
-        // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
-        const opacity = relativeX.interpolate({
-          inputRange: [
-            -spacing * 2.2,
-            -spacing * 1.6,
-            -spacing,
-            0,
-            spacing,
-            spacing * 1.6,
-            spacing * 2.2,
-          ],
-          outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
-        });
-
-        const isCurrentCenter = index === currentIndex;
-        const translateY = isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, -10],
-            extrapolate: 'clamp',
-          })
-          : 0;
-
-        const expandScale = isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [1, 1.05],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const flipScale = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.45, 1],
-            outputRange: [1, 1.24, 1.18],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const flipRotateX = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.5, 1],
-            outputRange: ['0deg', '-12deg', '0deg'],
-          })
-          : '0deg';
-
-        const flipRotateZ = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 0.5, 1],
-            outputRange: ['0deg', '2.5deg', '0deg'],
-          })
-          : '0deg';
-
-        const frontFlipRotateY = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ['0deg', '180deg'],
-          })
-          : '0deg';
-
-        const backFlipRotateY = isCurrentCenter
-          ? flipAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: ['180deg', '360deg'],
-          })
-          : '180deg';
-
-        const expandTranslateX = !isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, index < currentIndex ? -Math.round(360 * tScale) : Math.round(360 * tScale)],
-            extrapolate: 'clamp',
-          })
-          : 0;
-
-        const expandOpacity = !isCurrentCenter
-          ? expandAnim.interpolate({
-            inputRange: [0, 0.4, 1],
-            outputRange: [1, 0.2, 0],
-            extrapolate: 'clamp',
-          })
-          : 1;
-
-        const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
-        const finalOpacity = Animated.multiply(opacity, expandOpacity);
-        const finalTranslateX = Animated.add(translateX, expandTranslateX);
+        const { isCurrentCenter, translateY, rotateY, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
         const zIndex = isCurrentCenter ? 50 : 20;
 
         return (
@@ -515,20 +562,40 @@ export function CikkaPayDeck3D({
               },
             ]}
           >
-            {/* Subtle soft natural gradient shadow pool below card */}
-            <LinearGradient
-              colors={
-                isCurrentCenter
-                  ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
-                  : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
-              }
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
+            {/* Subtle soft natural gradient shadow pool below card (syncs with flip) */}
+            <Animated.View
+              pointerEvents="none"
               style={[
                 styles.gradientShadowPool,
                 isCurrentCenter && styles.centerGradientShadowPool,
+                { overflow: 'hidden' },
+                isCurrentCenter && {
+                  opacity: flipAnim.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [1, 0.25, 1],
+                  }),
+                  transform: [
+                    {
+                      scaleX: flipAnim.interpolate({
+                        inputRange: [0, 0.5, 1],
+                        outputRange: [1, 0.12, 1],
+                      }),
+                    },
+                  ],
+                },
               ]}
-            />
+            >
+              <LinearGradient
+                colors={
+                  isCurrentCenter
+                    ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
+                    : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
+                }
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
 
             <TouchableOpacity
               activeOpacity={1}
@@ -590,6 +657,7 @@ export function CikkaPayDeck3D({
                       style={[
                         styles.cardGradient,
                         styles.cardBackGradient,
+                        (artMap?.[card.id] || (cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)])) && { overflow: 'hidden' },
                         isTablet && {
                           width: cardW,
                           height: cardH,
@@ -598,17 +666,28 @@ export function CikkaPayDeck3D({
                         },
                       ]}
                     >
+                      {artMap?.[card.id] ? (
+                        <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+                          <AtelierSkin art={artMap[card.id]} />
+                        </View>
+                      ) : (cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)]) ? (
+                        // Same card art on the back when the card is flipped
+                        <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
+                          <CardArtLayer artId={(cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)])} width={cardW} height={cardH} />
+                          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(7,17,36,0.28)' }]} />
+                        </View>
+                      ) : null}
                       <View style={styles.cardBackBody}>
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>REGISTERED NUMBER</Text>
-                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>REGISTERED NUMBER</Text>
+                            <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.registeredNumber || defaultRegisteredNumber || '—'}
                             </Text>
                           </View>
                           <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>FULL NAME</Text>
-                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>FULL NAME</Text>
+                            <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.cardholder || '—'}
                             </Text>
                           </View>
@@ -616,14 +695,14 @@ export function CikkaPayDeck3D({
 
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
-                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
+                            <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.dueDate || card.dueText || '—'}
                             </Text>
                           </View>
                           <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>TOTAL DUE</Text>
-                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>TOTAL DUE</Text>
+                            <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.dueAmount || card.balance || '—'}
                             </Text>
                           </View>
@@ -631,8 +710,8 @@ export function CikkaPayDeck3D({
 
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>MINIMUM DUE</Text>
-                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>MINIMUM DUE</Text>
+                            <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.minDue || '—'}
                             </Text>
                           </View>
@@ -793,6 +872,10 @@ const styles = StyleSheet.create({
   networkLogoWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  artClip: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
   },
   flipContainer: {
     width: CARD_W,

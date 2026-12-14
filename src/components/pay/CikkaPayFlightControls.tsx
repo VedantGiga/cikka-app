@@ -280,13 +280,14 @@ const styles = StyleSheet.create({
     color: '#1c1a27',
   },
   actionListCard: {
-    width: '100%',
-    borderRadius: 24,
+    width: '78%',
+    alignSelf: 'center',
+    borderRadius: 20,
     backgroundColor: '#e6ebf5',
     borderWidth: 1,
     borderColor: '#d6deee',
     paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingVertical: 2,
     marginTop: 2,
   },
   actionRow: {

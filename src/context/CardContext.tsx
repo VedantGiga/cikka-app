@@ -9,6 +9,8 @@ import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
   id: string;
+  /** Card art applied to this card (test cards, until the card-art API exists). */
+  artId?: string;
   name: string;
   bankName: string;
   last4: string;
@@ -455,9 +457,15 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Functional update: never works from a stale card list (a background bill refresh must not
+  // wipe a card or field that was added a moment ago).
   const updateCard = async (id: string, updates: Partial<AppCardItem>) => {
-    const updated = cards.map((c) => (c.id === id ? { ...c, ...updates } : c));
-    await saveCards(updated);
+    setCards((prev) => {
+      const updated = prev.map((c) => (c.id === id ? { ...c, ...updates } : c));
+      const key = activeStorageKeyRef.current || 'cikka_saved_cards';
+      AsyncStorage.setItem(key, JSON.stringify(updated)).catch(() => { });
+      return updated;
+    });
   };
 
   const recordCardPurchase = async (

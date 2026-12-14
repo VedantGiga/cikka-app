@@ -10,7 +10,7 @@ import {
 } from '@/data/mallCatalog';
 import { fetchActiveProductsFromApi, getInMemoryCatalog } from '@/services/mallService';
 import { getCachedHubbleBrands, setCachedHubbleBrands } from '@/utils/hubbleCatalogCache';
-import { handleMainNavigate, navigateToMainTab } from '@/utils/mainNavigation';
+import { handleMainNavigate, exitFlowToMainTab, navigateToMainTab } from '@/utils/mainNavigation';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -593,7 +593,7 @@ export function RewardRevealView({
             activeOpacity={0.9}
             onPress={() => {
               try {
-                navigateToMainTab(router, 'mall');
+                exitFlowToMainTab(router, 'mall');
               } catch {}
             }}
             style={styles.mallBannerCard}

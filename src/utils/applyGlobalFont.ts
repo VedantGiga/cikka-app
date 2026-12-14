@@ -110,7 +110,53 @@ export const resolveWebFontWeight = (fontWeight?: string | number, currentFont?:
 /**
  * Normalizes style objects to guarantee Inter font family and proper font weight across platforms.
  */
+// PERF: patchStyle runs for EVERY <Text>/<TextInput> on EVERY render (via the JSX patch below).
+// Most texts pass the same StyleSheet object each render, so we memoize the result per style
+// object. Output is byte-for-byte identical to the uncached version; we just skip re-flattening.
+const patchedStyleCache = new WeakMap<object, any>();
+const EMPTY_NATIVE_STYLE = { fontFamily: 'Inter_400Regular' };
+const arrayStyleCache = new WeakMap<object, any>();
+const FALSY_KEY = {};
+const ARRAY_END_KEYS = [{}, {}, {}, {}, {}];
+
 export const patchStyle = (style: any): any => {
+  if (!style && Platform.OS !== 'web') {
+    return EMPTY_NATIVE_STYLE;
+  }
+  if (style && typeof style === 'object' && !Array.isArray(style)) {
+    const cached = patchedStyleCache.get(style);
+    if (cached !== undefined) return cached;
+    const result = patchStyleUncached(style);
+    patchedStyleCache.set(style, result);
+    return result;
+  }
+  // Arrays like [styles.a, styles.b] or [styles.a, cond && styles.b]: the array itself is new each
+  // render but its members are stable StyleSheet objects, so cache by member identity.
+  if (Array.isArray(style) && style.length > 0 && style.length <= 4) {
+    let node: any = arrayStyleCache;
+    for (let i = 0; i < style.length; i++) {
+      const el = style[i];
+      const key = el ? el : FALSY_KEY;
+      if (typeof key !== 'object') return patchStyleUncached(style); // numbers etc.: no caching
+      if (Array.isArray(key)) return patchStyleUncached(style);
+      let next = node.get(key);
+      if (!next) {
+        next = new WeakMap();
+        node.set(key, next);
+      }
+      node = next;
+    }
+    const lenKey = ARRAY_END_KEYS[style.length];
+    const cached = node.get(lenKey);
+    if (cached !== undefined) return cached;
+    const result = patchStyleUncached(style);
+    node.set(lenKey, result);
+    return result;
+  }
+  return patchStyleUncached(style);
+};
+
+const patchStyleUncached = (style: any): any => {
   if (!style) {
     return Platform.OS === 'web'
       ? { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }

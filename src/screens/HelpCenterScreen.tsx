@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -126,6 +126,52 @@ const SUPPORT_CATEGORIES: SupportCategoryConfig[] = [
 const ALL_FAQ_ITEMS: KnowledgeItem[] = Object.values(CIKKA_KNOWLEDGE_BASE).filter(
   (item) => item.category !== 'smalltalk' && item.category !== 'fallback' && item.intentId !== 'ambassador.capabilities'
 );
+
+const HelpCenterSearchBar = React.memo<{
+  onSearchChange: (text: string) => void;
+}>(({ onSearchChange }) => {
+  const [localQuery, setLocalQuery] = useState('');
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      setLocalQuery(text);
+      React.startTransition(() => {
+        onSearchChange(text);
+      });
+    },
+    [onSearchChange]
+  );
+
+  const handleClear = useCallback(() => {
+    setLocalQuery('');
+    React.startTransition(() => {
+      onSearchChange('');
+    });
+  }, [onSearchChange]);
+
+  return (
+    <View style={styles.searchBarWrap}>
+      <View style={styles.searchBarBox}>
+        <Search size={16} color="#94A3B8" />
+        <TextInput
+          style={styles.searchBarInput}
+          placeholder="Search questions (e.g. BBPS, refund, CI Points)..."
+          placeholderTextColor="#71717A"
+          value={localQuery}
+          onChangeText={handleChangeText}
+          autoFocus
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {localQuery.length > 0 && (
+          <TouchableOpacity onPress={handleClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <X size={16} color="#94A3B8" />
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+});
 
 export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScreenProps) {
   const insets = useSafeAreaInsets();
@@ -521,14 +567,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     : [];
 
   const trimmedSearch = searchQuery.trim().toLowerCase();
-  const searchFaqItems: KnowledgeItem[] = trimmedSearch
-    ? ALL_FAQ_ITEMS.filter((item) => {
+  const searchFaqItems: KnowledgeItem[] = useMemo(() => {
+    if (!trimmedSearch) return [];
+    return ALL_FAQ_ITEMS.filter((item) => {
       const titleMatch = item.title.toLowerCase().includes(trimmedSearch);
       const shortMatch = item.shortTitle.toLowerCase().includes(trimmedSearch);
       const ansMatch = item.responses.some((r) => r.toLowerCase().includes(trimmedSearch));
       return titleMatch || shortMatch || ansMatch;
-    })
-    : [];
+    });
+  }, [trimmedSearch]);
 
   return (
     <View style={styles.container}>
@@ -595,25 +642,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
 
           {/* Optional Search Bar */}
           {messages.length === 0 && searchVisible && (
-            <View style={styles.searchBarWrap}>
-              <View style={styles.searchBarBox}>
-                <Search size={16} color="#94A3B8" />
-                <TextInput
-                  style={styles.searchBarInput}
-                  placeholder="Search questions (e.g. BBPS, refund, CI Points)..."
-                  placeholderTextColor="#71717A"
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  autoFocus
-                  autoCorrect={false}
-                />
-                {searchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <X size={16} color="#94A3B8" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
+            <HelpCenterSearchBar onSearchChange={setSearchQuery} />
           )}
 
           {/* Scrollable Content Body */}
@@ -624,7 +653,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
               styles.scrollContent,
               { paddingBottom: Math.max(insets.bottom, 24) },
             ]}
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             showsVerticalScrollIndicator={false}
           >

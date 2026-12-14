@@ -1,5 +1,26 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useMemo } from 'react';
 import { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { Easing, SharedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+
+/**
+ * PERF: UI-thread driver for the floating nav's show/hide animation.
+ * Scroll-driven visibility changes start the animation directly from the scroll handler, so the
+ * nav reacts on the very next frame instead of waiting for a React re-render + effect while a heavy
+ * screen keeps the JS thread busy. `blocked` mirrors external hide reasons (e.g. Add Card sheet).
+ */
+export interface NavAnimDriver {
+  progress: SharedValue<number>;
+  target: number;
+  blocked: boolean;
+}
+export const NAV_VISIBILITY_TIMING = { duration: 210, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+export const driveNavTo = (driver: NavAnimDriver, target: number) => {
+  if (driver.target === target) return;
+  driver.target = target;
+  driver.progress.value = withTiming(target, NAV_VISIBILITY_TIMING);
+};
+const NavAnimDriverContext = createContext<NavAnimDriver | null>(null);
+export const useNavAnimDriver = () => useContext(NavAnimDriverContext);
 
 interface NavVisibilityActionsType {
   setNavVisible: (visible: boolean) => void;
@@ -32,18 +53,31 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const accumulatedUpScroll = useRef(0);
   const lastVisibilityToggleTime = useRef(0);
 
+  const navProgress = useSharedValue(1);
+  const driverRef = useRef<NavAnimDriver | null>(null);
+  if (!driverRef.current) {
+    driverRef.current = { progress: navProgress, target: 1, blocked: false };
+  }
+  const syncDriver = useCallback(() => {
+    const d = driverRef.current!;
+    const show = !d.blocked && !isForceHiddenRef.current && isNavVisibleRef.current;
+    driveNavTo(d, show ? 1 : 0);
+  }, []);
+
   const setNavVisibleDeduplicated = useCallback((visible: boolean) => {
     if (isNavVisibleRef.current !== visible) {
       isNavVisibleRef.current = visible;
       lastVisibilityToggleTime.current = Date.now();
+      syncDriver(); // start the slide immediately on the UI thread
       setIsNavVisible(visible);
     }
-  }, []);
+  }, [syncDriver]);
 
   const setForceHideNav = useCallback((hide: boolean) => {
     isForceHiddenRef.current = hide;
+    syncDriver();
     setIsForceHidden(hide);
-  }, []);
+  }, [syncDriver]);
 
   const resetNavScroll = useCallback(() => {
     lastScrollY.current = 0;
@@ -131,11 +165,13 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   }), [setNavVisibleDeduplicated, setForceHideNav, resetNavScroll, onScrollHandler, onScrollEndHandler]);
 
   return (
-    <NavVisibilityActionsContext.Provider value={actionsValue}>
-      <NavVisibilityStateContext.Provider value={effectiveNavVisible}>
-        {children}
-      </NavVisibilityStateContext.Provider>
-    </NavVisibilityActionsContext.Provider>
+    <NavAnimDriverContext.Provider value={driverRef.current}>
+      <NavVisibilityActionsContext.Provider value={actionsValue}>
+        <NavVisibilityStateContext.Provider value={effectiveNavVisible}>
+          {children}
+        </NavVisibilityStateContext.Provider>
+      </NavVisibilityActionsContext.Provider>
+    </NavAnimDriverContext.Provider>
   );
 };
 

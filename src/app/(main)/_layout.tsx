@@ -206,7 +206,11 @@ export default function MainLayout() {
       <Stack.Screen
         name="all-categories"
         options={{
+          // Transparent modal keeps the Reward Store (tabs) rendered underneath,
+          // so going back reveals it instantly instead of a black repaint.
+          presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 220,
           contentStyle: { backgroundColor: '#33A1EE', flex: 1 },
         }}
       />

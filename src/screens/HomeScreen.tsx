@@ -1,8 +1,13 @@
 import { createBillpaySession } from '@/api/billpay';
-import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { attachKycNameFromCard } from '@/api/kyc';
+import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
 import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
+import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
@@ -416,13 +421,23 @@ export default function HomeScreen({
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
-  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
-  const [showBankPicker, setShowBankPicker] = useState(false);
+  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
+  const [cardNumber, setCardNumber] = useState('');
+  const cardInfo = getCardNumberInfo(cardNumber);
+  const last4 = cardInfo.last4;
+  const selectedBank: BankItem = cardInfo.bank
+    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
+    : { id: 'other', name: testCardBankName(cardInfo.digits) || 'Your card', network: cardInfo.network || 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
+  const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
-  const [last4, setLast4] = useState('4820');
-  const [expiry, setExpiry] = useState('12/28');
-  const [cvv, setCvv] = useState('');
+  const [walletRevealVisible, setWalletRevealVisible] = useState(false);
+  const walletGotItRef = useRef(false);
+  const pendingWalletExitRef = useRef<null | (() => void)>(null);
+  // PCI: drop the full card number as soon as the add-card form closes.
+  useEffect(() => {
+    if (!isAddCardMode) setCardNumber('');
+  }, [isAddCardMode]);
   const [cardholder, setCardholder] = useState(() => {
     if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
       return user.name.toUpperCase();
@@ -701,13 +716,15 @@ export default function HomeScreen({
     isSheetExpandedRef.current = false;
     setIsSheetExpanded(false);
     onToggleAddCard?.(true);
-    sheetScrollRef.current?.scrollTo({ y: 0, animated: true });
-    Animated.timing(addCardTransitionAnim, {
-      toValue: 1,
-      duration: 520,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
+    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+    requestAnimationFrame(() => {
+      Animated.timing(addCardTransitionAnim, {
+        toValue: 1,
+        duration: 320,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }).start();
+    });
   };
 
   const closeAddCard = () => {
@@ -715,7 +732,7 @@ export default function HomeScreen({
     animateSheetExpansion(false);
     Animated.timing(addCardTransitionAnim, {
       toValue: 0,
-      duration: 440,
+      duration: 280,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start(() => {
@@ -819,8 +836,10 @@ export default function HomeScreen({
       }
     }
 
+    attachKycNameFromCard(billData?.customerName);
     try {
       await addCard({
+        artId: cardArtForNumber(cardInfo.digits),
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
@@ -843,14 +862,18 @@ export default function HomeScreen({
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsFetchingBill(false);
+        setWalletRevealVisible(false);
         setCardModalType('duplicate');
         setDuplicateModalVisible(true);
         return;
       }
     }
 
-    closeAddCard();
-    if (onNavigate) {
+    // Leave only after the wallet reveal's "Got it" (or right away if it was already tapped).
+    const exitToPay = () => {
+      setWalletRevealVisible(false);
+      closeAddCard();
+      if (onNavigate) {
       onNavigate('pay', {
         newCard: {
           name: selectedBank.name,
@@ -864,11 +887,27 @@ export default function HomeScreen({
           dueText,
         },
       });
+      }
+    };
+    if (walletGotItRef.current) exitToPay();
+    else pendingWalletExitRef.current = exitToPay;
+  };
+
+  const handleWalletGotIt = () => {
+    walletGotItRef.current = true;
+    const exit = pendingWalletExitRef.current;
+    if (exit) {
+      pendingWalletExitRef.current = null;
+      exit();
     }
   };
 
   const handleLinkCardSubmit = async () => {
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    if (!cardInfo.complete) return;
+    // Test cards: keep their HDFC card art so Cikka Pay shows it.
+    const testArt = cardArtForNumber(cardInfo.digits);
+    if (testArt) savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), testArt).catch(() => {});
     hasCompletedLinkingRef.current = false;
 
     const bankMeta = getBillerForBank(selectedBank.id);
@@ -882,6 +921,15 @@ export default function HomeScreen({
     }
 
     setIsFetchingBill(true);
+    // Same wallet reveal animation as Cikka Pay → Add Card.
+    walletGotItRef.current = false;
+    pendingWalletExitRef.current = null;
+    setWalletRevealVisible(true);
+    // Test cards: no Setu fetch — add the card straight away.
+    if (testArt) {
+      finishCardAddition();
+      return;
+    }
 
     let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -942,6 +990,7 @@ export default function HomeScreen({
     }
     hasCompletedLinkingRef.current = false;
     setIsFetchingBill(false);
+    setWalletRevealVisible(false);
     setProxySessionUrl(null);
     setCardModalType('not_found');
     setDuplicateModalVisible(true);
@@ -1267,6 +1316,8 @@ export default function HomeScreen({
 
               {/* Top Right Action Pills */}
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.topRightActions,
                   isTablet && { gap: Math.round(8 * tScale) },
@@ -1719,6 +1770,8 @@ export default function HomeScreen({
 
               {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.addCardTopBar,
                   {
@@ -1793,17 +1846,19 @@ export default function HomeScreen({
                             },
                           ]}
                         >
-                          <Image
-                            source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                            style={[
-                              styles.cardBankLogoImg,
-                              isTablet && {
-                                width: Math.round(26 * tScale),
-                                height: Math.round(26 * tScale),
-                              },
-                            ]}
-                            contentFit="contain"
-                          />
+                          {cardInfo.bank ? (
+                            <Image
+                              source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                              style={[
+                                styles.cardBankLogoImg,
+                                isTablet && {
+                                  width: Math.round(26 * tScale),
+                                  height: Math.round(26 * tScale),
+                                },
+                              ]}
+                              contentFit="contain"
+                            />
+                          ) : null}
                         </View>
                         <Text style={[styles.cardBankName, isTablet && { fontSize: Math.round(13 * tScale) }]} numberOfLines={1}>
                           {selectedBank.name}
@@ -1855,22 +1910,20 @@ export default function HomeScreen({
                           isTablet && { fontSize: Math.round(15 * tScale), letterSpacing: 3.5 },
                         ]}
                       >
-                        •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+                        {cardInfo.digits.length > 4
+                          ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
+                          : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
                       </Text>
                     </View>
 
-                    {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
+                    {/* Card Row 4: Cardholder & Network (from the card number) */}
                     <View style={styles.cardRow4}>
                       <View>
                         <Text style={[styles.cardMetaLabel, isTablet && { fontSize: Math.round(7.5 * tScale) }]}>CARDHOLDER</Text>
                         <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{cardholder || 'CIKKA MEMBER'}</Text>
                       </View>
-                      <View style={{ alignItems: 'center' }}>
-                        <Text style={[styles.cardMetaLabel, isTablet && { fontSize: Math.round(7.5 * tScale) }]}>EXPIRES</Text>
-                        <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{expiry || '12/28'}</Text>
-                      </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={[styles.cardNetworkText, isTablet && { fontSize: Math.round(13 * tScale) }]}>{selectedBank.network.toUpperCase()}</Text>
+                        <CardNetworkMark network={cardInfo.network} size={isTablet ? tScale : 1} />
                       </View>
                     </View>
                   </Animated.View>
@@ -1930,6 +1983,8 @@ export default function HomeScreen({
             {/* TAB VIEW 0: EXPLORE HUB */}
             {(!isAddCardMode || isAddCardMounted) && (
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   { width: '100%' },
                   isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },
@@ -2203,6 +2258,8 @@ export default function HomeScreen({
             {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
             {(isAddCardMode || isAddCardMounted) && (
               <Animated.View
+                renderToHardwareTextureAndroid={true}
+                needsOffscreenAlphaCompositing={true}
                 style={[
                   styles.addCardTabContainer,
                   !isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },
@@ -2259,80 +2316,16 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 1. Bank Issuer Selector */}
+                {/* Full card number — bank (BIN) and network are detected as you type */}
                 <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
-                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>SELECT BANK ISSUER</Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.bankPickerBtn,
-                      isTablet && {
-                        height: Math.round(50 * tScale),
-                        borderRadius: Math.round(16 * tScale),
-                        paddingHorizontal: 18,
-                      },
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => setShowBankPicker(true)}
-                  >
-                    <View style={styles.bankPickerLeft}>
-                      <View
-                        style={[
-                          styles.bankPickerLogoBox,
-                          isTablet && {
-                            width: Math.round(32 * tScale),
-                            height: Math.round(32 * tScale),
-                            borderRadius: Math.round(8 * tScale),
-                          },
-                        ]}
-                      >
-                        <Image
-                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                          style={[
-                            styles.formBankLogoImg,
-                            isTablet && {
-                              width: Math.round(26 * tScale),
-                              height: Math.round(26 * tScale),
-                            },
-                          ]}
-                          contentFit="contain"
-                        />
-                      </View>
-                      <Text style={[styles.bankPickerName, isTablet && { fontSize: Math.round(14 * tScale) }]}>{selectedBank.name}</Text>
-                    </View>
-                    <View style={styles.bankPickerRight}>
-                      <Text style={[styles.bankPickerChangeText, isTablet && { fontSize: Math.round(12 * tScale) }]}>Change</Text>
-                      <Svg width={isTablet ? Math.round(16 * tScale) : 16} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
-                        <Polyline points="6 9 12 15 18 9" />
-                      </Svg>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-
-                {/* 2. Last 4 Digits of Card */}
-                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
-                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>LAST 4 DIGITS OF CARD</Text>
-                  <View
-                    style={[
-                      styles.last4InputWrap,
-                      isTablet && {
-                        height: Math.round(50 * tScale),
-                        borderRadius: Math.round(16 * tScale),
-                        paddingHorizontal: 18,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.maskedDigitsPrefix, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>•••• •••• ••••</Text>
-                    <TextInput
-                      style={[styles.last4TextInput, isTablet && { fontSize: Math.round(15.5 * tScale) }]}
-                      value={last4}
-                      onChangeText={(val) => setLast4(val.replace(/\D/g, '').slice(0, 4))}
-                      keyboardType="number-pad"
-                      maxLength={4}
-                      placeholder="4820"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(120)}
-                    />
-                  </View>
+                  <CardNumberField
+                    light
+                    value={cardNumber}
+                    onChangeValue={setCardNumber}
+                    onFocus={() => handleInputFocus(120)}
+                    returnKeyType="done"
+                    onSubmitEditing={handleLinkCardSubmit}
+                  />
                 </View>
 
                 {/* 4. CTA Button: Link Card & Fetch Bills */}
@@ -2344,10 +2337,11 @@ export default function HomeScreen({
                       borderRadius: Math.round(18 * tScale),
                       marginTop: Math.round(8 * tScale),
                     },
+                    (!cardInfo.complete) && { opacity: 0.45 },
                   ]}
                   onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
-                  disabled={isFetchingBill}
+                  disabled={isFetchingBill || !cardInfo.complete}
                 >
                   {isFetchingBill ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -2394,12 +2388,23 @@ export default function HomeScreen({
         )
       }
 
-      {/* Bank Picker Modal */}
-      <BankPickerModal
-        visible={showBankPicker}
-        selectedBankId={selectedBank.id}
-        onClose={() => setShowBankPicker(false)}
-        onSelectBank={(b) => setSelectedBank(b)}
+
+
+      {/* Wallet card reveal (same as Cikka Pay → Add Card) */}
+      <WalletCardRevealModal
+        visible={walletRevealVisible}
+        cardDetails={{
+          bankId: selectedBank.id,
+          bankName: selectedBank.name,
+          last4,
+          cardholder,
+          expiry,
+          network: selectedBank.network,
+          bgGradient: selectedBank.bgGradient,
+          logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
+          artId: cardArtForNumber(cardInfo.digits),
+        }}
+        onGotIt={handleWalletGotIt}
       />
 
       {/* Saved Cards Drawer Modal (Matches Profile > Cards with minimal blur backdrop) */}

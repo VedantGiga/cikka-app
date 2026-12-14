@@ -1,3 +1,4 @@
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
@@ -9,7 +10,6 @@ import {
   Platform,
   StatusBar,
   Dimensions,
-  Image,
   Modal,
   Pressable,
   Vibration,

@@ -20,7 +20,10 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
 
   const extractFirstName = (rawName?: string): string => {
     if (!rawName) return 'Member';
-    const clean = rawName.trim().split(/\s+/)[0];
+    // Setu names often start with a title ("MR RAHUL SHARMA") — skip it.
+    const words = rawName.trim().split(/\s+/).filter((w) => !/^(mr|mrs|ms|miss|dr|shri|smt)\.?$/i.test(w));
+    const clean = words[0] || '';
+    if (/^cikka$/i.test(clean) && /member/i.test(rawName)) return 'Member';
     if (
       !clean ||
       clean.toLowerCase() === 'sujal' ||
