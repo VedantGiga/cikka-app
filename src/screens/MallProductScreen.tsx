@@ -49,6 +49,8 @@ import Reanimated, {
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getProfileCompletion } from '@/api/profileCompletion';
+import { getReturnPolicyInfo } from '@/constants/returnPolicy';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
@@ -80,6 +82,20 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const { isFavorite, toggleWishlist } = useWishlist();
   const { addToCart, cartCount, isInCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  // One-time profile boost (paid by the backend on the next Mall / Pay earn): show it if still unused.
+  const [boostLabel, setBoostLabel] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getProfileCompletion()
+      .then((st) => {
+        if (alive && st?.boost?.granted && !st.boost.used) setBoostLabel(st.boost.displayLabel || st.boost.label);
+      })
+      .catch(() => { });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
   const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
   const [resolvedLiveProduct, setResolvedLiveProduct] = useState<MallProduct | null>(null);
@@ -618,7 +634,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     Boolean(data?.isSpecial === true || data?.isSpecial === 'true') ||
     Boolean(data?.bgColor && data?.bgColor !== '#ffffff') ||
     isSpecialSellerProduct(product);
-  const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
+  const maxQty = Math.max(1, Math.min(10, typeof product.stockQty === 'number' && product.stockQty > 0 ? product.stockQty : 10));
+  const ciPts = getCIPointsForPrice(product.price, quantity, isSpecial);
+  const returnPolicyInfo = getReturnPolicyInfo(product.returnPolicy);
   // Dual Calculator Mode 1 redemption points:
   const redemptionPts = getRedemptionPointsForPrice(product.price, isSpecial);
 
@@ -760,13 +778,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             id: product.id,
             name: product.title,
             price: product.price,
-            qty: 1,
+            qty: quantity,
             image: product.image,
             selectedSize,
             selectedColor,
           },
         ]),
-        subtotal: product.price,
+        subtotal: product.price * quantity,
         exchangeContext: JSON.stringify(exchangeContext),
       };
 
@@ -781,7 +799,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       return;
     }
 
-    addToCart(product, 1, selectedSize, selectedColor || undefined);
+    addToCart(product, quantity, selectedSize, selectedColor || undefined);
     setJustAdded(true);
   };
 
@@ -1126,6 +1144,45 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   </View>
                 )}
 
+                {/* 5b. Quantity */}
+                {!exchangeContext && (
+                  <View style={styles.qtySection}>
+                    <Text style={styles.sizeHeading}>Quantity</Text>
+                    <View style={styles.qtyStepper}>
+                      <TouchableOpacity
+                        style={[styles.qtyBtn, quantity <= 1 && styles.qtyBtnDisabled]}
+                        activeOpacity={0.7}
+                        disabled={quantity <= 1}
+                        onPress={() => {
+                          setQuantity((q) => Math.max(1, q - 1));
+                          setJustAdded(false);
+                        }}
+                        accessibilityLabel="Decrease quantity"
+                      >
+                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.6} strokeLinecap="round">
+                          <Line x1="5" y1="12" x2="19" y2="12" />
+                        </Svg>
+                      </TouchableOpacity>
+                      <Text style={styles.qtyValue}>{quantity}</Text>
+                      <TouchableOpacity
+                        style={[styles.qtyBtn, quantity >= maxQty && styles.qtyBtnDisabled]}
+                        activeOpacity={0.7}
+                        disabled={quantity >= maxQty}
+                        onPress={() => {
+                          setQuantity((q) => Math.min(maxQty, q + 1));
+                          setJustAdded(false);
+                        }}
+                        accessibilityLabel="Increase quantity"
+                      >
+                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.6} strokeLinecap="round">
+                          <Line x1="12" y1="5" x2="12" y2="19" />
+                          <Line x1="5" y1="12" x2="19" y2="12" />
+                        </Svg>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
                 {/* 6. 🛡️ Trust & Verification Badges */}
                 <View style={styles.trustBadgesGrid}>
                   <View style={styles.trustBadgeItem}>
@@ -1146,13 +1203,20 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   </View>
 
                   <View style={styles.trustBadgeItem}>
-                    <View style={[styles.trustIconCircle, { backgroundColor: '#dbeafe' }]}>
-                      <Svg width={18} height={18} fill="none" stroke="#1d4ed8" strokeWidth={2.2} viewBox="0 0 24 24">
-                        <Path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                      </Svg>
+                    <View style={[styles.trustIconCircle, { backgroundColor: returnPolicyInfo?.kind === 'none' ? '#fee2e2' : '#dbeafe' }]}>
+                      {returnPolicyInfo?.kind === 'none' ? (
+                        <Svg width={18} height={18} fill="none" stroke="#b91c1c" strokeWidth={2.2} viewBox="0 0 24 24">
+                          <Circle cx="12" cy="12" r="9" />
+                          <Line x1="5.6" y1="5.6" x2="18.4" y2="18.4" strokeLinecap="round" />
+                        </Svg>
+                      ) : (
+                        <Svg width={18} height={18} fill="none" stroke="#1d4ed8" strokeWidth={2.2} viewBox="0 0 24 24">
+                          <Path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                        </Svg>
+                      )}
                     </View>
-                    <Text style={styles.trustTitle}>7 Days Return</Text>
-                    <Text style={styles.trustSubtitle}>Easy Pickup</Text>
+                    <Text style={styles.trustTitle}>{returnPolicyInfo?.title || 'Return Policy'}</Text>
+                    <Text style={styles.trustSubtitle}>{returnPolicyInfo?.subtitle || 'As per seller'}</Text>
                   </View>
 
                   <View style={styles.trustBadgeItem}>
@@ -1427,7 +1491,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             />
             <View style={styles.pointsTextBlock}>
               <Text style={styles.livePointsValue}>{ciPts}</Text>
-              <Text style={styles.pointsSubLabel}>EARNED ON PURCHASE</Text>
+              <Text style={styles.pointsSubLabel}>{boostLabel ? `EARNED + ${boostLabel.toUpperCase()} BOOST` : 'EARNED ON PURCHASE'}</Text>
             </View>
           </View>
 
@@ -1919,6 +1983,43 @@ const styles = StyleSheet.create({
   },
 
   /* ── 3 TRUST BADGES ── */
+  qtySection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 6,
+  },
+  qtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+  },
+  qtyBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  qtyBtnDisabled: {
+    opacity: 0.4,
+  },
+  qtyValue: {
+    minWidth: 30,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
   trustBadgesGrid: {
     flexDirection: 'row',
     gap: 10,

@@ -32,6 +32,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const isWideTablet = isTablet && windowWidth >= 860;
   const inputRef = useRef<TextInput>(null);
   const phone = data?.phone || '';
+  // Set when the user logged in with an alternate number: the code went to the main number.
+  const otpSentTo: string = typeof data?.otpSentTo === 'string' ? data.otpSentTo : '';
   const cleanPhone = phone.replace(/\D/g, '');
 
   // OTP input starts empty so user enters their code
@@ -178,7 +180,16 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                 isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
               ]}
             >
-              We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
+              {otpSentTo ? (
+                <>
+                  {maskedPhone} is your alternate number. We've sent the code to your registered number{' '}
+                  <Text style={styles.phoneHighlight}>{otpSentTo}</Text>
+                </>
+              ) : (
+                <>
+                  We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
+                </>
+              )}
             </Text>
 
             {/* Floating Typography OTP Field on Upper Side */}

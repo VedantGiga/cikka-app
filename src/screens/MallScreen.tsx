@@ -1943,7 +1943,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   } = useMallProducts({ autoFetch: true });
 
   const catalogList = useMemo(() => {
-    return liveCatalogProducts && liveCatalogProducts.length > 0 ? liveCatalogProducts : MALL_PRODUCTS;
+    return liveCatalogProducts || [];
   }, [liveCatalogProducts]);
 
   const filteredProducts = useMemo(() => {

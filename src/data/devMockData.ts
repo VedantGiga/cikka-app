@@ -75,7 +75,7 @@ export const DEV_MOCK_ORDERS: MockOrderItem[] = [
     statusText: 'Delivered',
     statusSubtext: 'Delivered on 19 Nov via Standard Delivery (7-day exchange/return window active)',
     rewardWithdrawn: false,
-    courier: 'Standard Express Delivery • AWB: #CK-98240182',
+    courier: 'Standard Delivery • AWB: #CK-98240182',
     trackingHistory: [
       { step: 'Order Confirmed', date: '18 Nov 2026, 10:15 AM', done: true },
       { step: 'Packed & Dispatched', date: '18 Nov 2026, 03:40 PM', done: true },
@@ -102,9 +102,9 @@ export const DEV_MOCK_ORDERS: MockOrderItem[] = [
     returnWindowEnded: true,
     status: 'DELIVERED',
     statusText: 'Delivered',
-    statusSubtext: 'Delivered on 05 Nov via Express Delivery',
+    statusSubtext: 'Delivered on 05 Nov via Standard Delivery',
     rewardWithdrawn: false,
-    courier: 'Express Delivery • AWB: #CK-77192004',
+    courier: 'Standard Delivery • AWB: #CK-77192004',
     rating: 5,
     reviewText: 'Exceptional linen quality and perfect tailored fit. Super breathable for summer!',
     trackingHistory: [
@@ -134,7 +134,7 @@ export const DEV_MOCK_ORDERS: MockOrderItem[] = [
     statusText: 'In Transit',
     statusSubtext: 'Out for delivery • Courier partner Gurgaon Fulfillment Hub (122008)',
     rewardWithdrawn: false,
-    courier: 'Express Delivery • AWB: #BD-902847291',
+    courier: 'Standard Delivery • AWB: #BD-902847291',
     trackingHistory: [
       { step: 'Order Confirmed', date: '19 Nov 2026, 09:12 AM', done: true },
       { step: 'Packed & Dispatched', date: '19 Nov 2026, 01:25 PM', done: true },
@@ -189,7 +189,7 @@ export const DEV_MOCK_ORDERS: MockOrderItem[] = [
     statusText: 'Delivered',
     statusSubtext: 'Delivered on 16 Nov • 100% Cikka Corporate Funded',
     rewardWithdrawn: true,
-    courier: 'Express Delivery • AWB: #CK-6510398',
+    courier: 'Standard Delivery • AWB: #CK-6510398',
     trackingHistory: [
       { step: 'Order Confirmed', date: '14 Nov 2026, 11:00 AM', done: true },
       { step: 'Packed & Dispatched', date: '14 Nov 2026, 04:30 PM', done: true },
@@ -216,7 +216,7 @@ export const DEV_MOCK_ORDERS: MockOrderItem[] = [
     statusText: 'Exchange In Progress',
     statusSubtext: 'Replacement dispatched • Courier pickup scheduled for tomorrow',
     rewardWithdrawn: false,
-    courier: 'Express Delivery • AWB: #CK-EX-58190',
+    courier: 'Standard Delivery • AWB: #CK-EX-58190',
     trackingHistory: [
       { step: 'Exchange Requested', date: '12 Nov 2026, 02:15 PM', done: true },
       { step: 'Pickup Scheduled', date: '13 Nov 2026, 10:00 AM', done: true },

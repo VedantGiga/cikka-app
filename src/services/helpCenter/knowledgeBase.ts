@@ -117,7 +117,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'About Cikka & AI Ambassador',
     shortTitle: 'About Cikka',
     responses: [
-      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and real withdrawable cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
+      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and cashback that you can use as a discount on Cikka Mall purchases.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
     ],
     suggestedQuestions: [
       'What can you do for me?',
@@ -134,7 +134,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'AI Ambassador Capabilities',
     shortTitle: 'Bot Capabilities',
     responses: [
-      'I am your personal Cikka AI Ambassador! Here is everything I can do for you right now:\n\n1. **Cikka Pay Assistance**: Check pending dues across your cards, explain statement timelines, guide instant zero-fee bill payments, and investigate transactions.\n2. **Cikka Mall Intelligence**: Track your active orders with live courier AWB updates, manage cancellations, and explain our 7-day return policy.\n3. **Rewards Management**: Show your CI Points and withdrawable wallet cashback balance, and guide you on maximizing your savings.\n4. **Security & Account**: Help you enable Biometric App Lock, update account details, verify KYC, and protect your privacy.\n5. **Instant Dispute Resolution**: Guide you through RBI-mandated auto-reversals and escalate urgent tickets directly to human specialists.',
+      'I am your personal Cikka AI Ambassador! Here is everything I can do for you right now:\n\n1. **Cikka Pay Assistance**: Check pending dues across your cards, explain statement timelines, guide instant zero-fee bill payments, and investigate transactions.\n2. **Cikka Mall Intelligence**: Track your active orders with live updates, cancel orders before dispatch, and explain our 7-day return policy.\n3. **Rewards Management**: Show your CI Points and cashback balance, and explain how to use them on Cikka Mall to save more.\n4. **Security & Account**: Help you enable Biometric App Lock, update account details, verify KYC, and protect your privacy.\n5. **Instant Dispute Resolution**: Guide you through RBI-mandated auto-reversals and escalate urgent tickets directly to human specialists.',
     ],
     suggestedQuestions: [
       'What are my pending bills?',
@@ -216,7 +216,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     suggestedQuestions: [
       'Where can I find the 12-digit BBPS UTR number?',
       'What if I paid twice for the same bill?',
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
     ],
     actionHook: {
       type: 'navigate',
@@ -390,7 +390,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
       'If you see an alert saying **"This card is already linked to an account"**, it means the card number is currently associated with an existing Cikka profile (e.g. linked with another mobile number).\n\n• For security reasons, a credit card can only be active on one Cikka profile at a time.\n• If you previously registered with another phone number, please log in with that number to unlink the card first.\n• If you need help transferring it to your current account, tap below to contact our Priority Concierge team.',
     ],
     suggestedQuestions: [
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'How to delete a credit card?',
       'Is my card data safe?',
     ],
@@ -624,12 +624,12 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Tracking Cikka Mall Orders',
     shortTitle: 'Track Order',
     responses: [
-      'You can track your Cikka Mall orders live directly within the app:\n\n1. Open the **Orders** tab or your Profile.\n2. Tap on your active order to see its live progress: **Confirmed → Packed → Shipped → Out for Delivery → Delivered**.\n3. Once dispatched, an official tracking AWB link from our courier partners (BlueDart, Delhivery, Shadowfax, or DTDC) is provided for real-time GPS tracking.\n\nYou also receive SMS and WhatsApp tracking updates as soon as your parcel is out for delivery.',
+      'You can track your Cikka Mall orders live directly within the app:\n\n1. Open the **Orders** tab or your Profile.\n2. Tap on your active order to see its live progress: **Confirmed → Packed → Shipped → Out for Delivery → Delivered**.\n3. Once dispatched, a tracking link is added to your order so you can follow it in real time.\n\nYou also receive SMS and WhatsApp tracking updates as soon as your parcel is out for delivery.',
     ],
     contextualFollowUps: {
-      'how long': 'Orders are typically delivered within 2 to 3 business days in metros, and 4 to 6 business days across other cities.',
+      'how long': 'All Cikka Mall orders are delivered within 5 days of placing the order, anywhere in India.',
       'where is': 'You can view real-time location and AWB updates by tapping on your order in the Orders tab.',
-      'cancel': 'You can cancel an order with 1 tap anytime before it has been dispatched from the warehouse.',
+      'cancel': 'You can cancel an order in the app anytime before it is dispatched. Once it ships, the Cancel option is no longer available.',
     },
     suggestedQuestions: [
       'What is the standard delivery timeline for orders?',
@@ -651,7 +651,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Cikka Mall Delivery Timelines',
     shortTitle: 'Delivery Timelines',
     responses: [
-      'Here are our standard delivery timelines for Cikka Mall purchases:\n\n• **Tier 1 & Metro Cities** (Delhi NCR, Mumbai, Bengaluru, Chennai, Hyderabad, Kolkata, Pune): **2 to 3 business days**.\n• **Rest of India**: **4 to 6 business days**.\n\nAll shipments are fulfilled by India’s premier logistics providers (BlueDart, Delhivery, Shadowfax) with complete doorstep verification.',
+      'Every Cikka Mall order is delivered **within 5 days** of placing it, anywhere in India.\n\nYou can follow your parcel live from the **Orders** section once it is dispatched.',
     ],
     suggestedQuestions: [
       'Where is my order?',
@@ -673,11 +673,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Order Cancellation Policy',
     shortTitle: 'Cancel Order',
     responses: [
-      'You can easily cancel an order on Cikka Mall before it is dispatched:\n\n1. Go to **Orders**.\n2. Select the order you wish to cancel.\n3. Tap **Cancel Order** and select your reason.\n\n**Refund Processing**:\n• If you paid via UPI or Card, the refund is initiated immediately and returns to your source bank within 2 to 4 business days.\n• Any CI Points applied at checkout are credited back to your points balance instantly!',
+      'You can cancel a Cikka Mall order in the app until it is dispatched:\n\n1. Go to **Orders**.\n2. Select the order you wish to cancel.\n3. Tap **Cancel Order**, choose your reason and tap **Confirm Cancellation**.\n\nThe **Cancel Order** option appears only while the order is **Confirmed** or **Packed**. Once it is dispatched, it can no longer be cancelled.\n\n**Refund Processing**:\n• **CI Points** used for the order go back to your **Rewards Wallet** instantly.\n• Any amount paid by **UPI or card** is refunded to the same account within 2 to 4 business days.',
     ],
     contextualFollowUps: {
-      'how long': 'Refunds for cancelled orders reflect in 2 to 4 business days, while CI Points return instantly.',
-      'after shipping': 'If the order has already shipped, you cannot cancel in-app, but you can simply decline delivery at your doorstep for a full refund.',
+      'how long': 'CI Points return to your Rewards Wallet instantly. Any UPI or card payment is refunded to the same account within 2 to 4 business days.',
+      'after shipping': 'Once an order is dispatched it can no longer be cancelled in the app. You can refuse the delivery at your doorstep, or request a return within 7 days of delivery.',
     },
     suggestedQuestions: [
       'When will I get my refund after cancellation?',
@@ -699,7 +699,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: '7-Day Return & Replacement Policy',
     shortTitle: 'Returns & Refunds',
     responses: [
-      'Cikka Mall provides a transparent **7-Day Hassle-Free Return & Replacement Policy**:\n\n• **Eligibility**: Products that are damaged, defective, wrong size, or incorrect upon delivery are eligible for free return or exchange within 7 days of delivery.\n• **Pickup**: Free doorstep reverse pickup is scheduled within 24 to 48 hours.\n• **Refund Timeline**: Once the product passes quality check at our warehouse, your full refund is credited to your original payment method within 2 to 4 business days (or instant refund to your Cikka Wallet).',
+      'Cikka Mall provides a transparent **7-Day Hassle-Free Return & Replacement Policy**:\n\n• **Eligibility**: Products that are damaged, defective, wrong size, or incorrect upon delivery are eligible for free return or exchange within 7 days of delivery.\n• **Pickup**: Free doorstep reverse pickup is scheduled within 24 to 48 hours.\n• **Refund Timeline**: Once the product passes quality check at our warehouse, the CI Points you used are credited back to your **Rewards Wallet** instantly, and any amount paid by UPI or card is refunded to your original payment method within 2 to 4 business days.',
     ],
     contextualFollowUps: {
       'how long': 'Doorstep pickup takes 24–48 hours, and refund takes 2–4 business days post-inspection.',
@@ -725,7 +725,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Return Pickup Scheduling & Process',
     shortTitle: 'Return Pickup',
     responses: [
-      'Once you initiate a return request in the app, here is how the pickup happens:\n\n1. A courier executive from Delhivery or BlueDart is assigned within 24 to 48 hours.\n2. You will receive an SMS with the pickup date and courier agent’s verification code.\n3. Keep the item ready in its original brand box with all tags and accessories.\n4. Hand it over to the agent and receive a physical or digital pickup receipt.\n\nYour refund is automatically triggered as soon as the package is scanned at the hub!',
+      'Once you initiate a return request in the app, here is how the pickup happens:\n\n1. A pickup executive is assigned within 24 to 48 hours.\n2. You will receive an SMS with the pickup date and courier agent’s verification code.\n3. Keep the item ready in its original brand box with all tags and accessories.\n4. Hand it over to the agent and receive a physical or digital pickup receipt.\n\nYour refund is triggered once the product passes quality check: CI Points and any cashback you used go back to your Rewards Wallet instantly.',
     ],
     suggestedQuestions: [
       'What is Cikka Mall’s return policy?',
@@ -751,7 +751,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How do I request a replacement or return?',
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'When will my refund be credited?',
     ],
     actionHook: {
@@ -819,7 +819,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     suggestedQuestions: [
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -840,7 +840,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'Do CI Points ever expire?',
     ],
     actionHook: {
@@ -858,17 +858,17 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'When Cashback & CI Points Are Credited',
     shortTitle: 'Rewards Crediting Timeline',
     responses: [
-      'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and cashback are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Instant provisional cashback is credited right away. Final withdrawable cashback activates upon completion of the 7-day return window.\n• **Wallet Cashback**: Eligible cashback is added directly into your Cikka Wallet.',
+      'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and cashback are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Cashback is credited to your Rewards Wallet right away.\n• **Where it goes**: All CI Points and cashback are added to your **Rewards Wallet**, ready to use on your next Cikka Mall purchase.',
     ],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
       'Where can I check my reward balance?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Open Cikka Wallet →',
+      label: 'Open Rewards Wallet →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -877,13 +877,13 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_wallet_cashback',
     intentId: 'rewards.wallet_cashback',
     category: 'rewards',
-    title: 'Cikka Wallet Cashback Explained',
+    title: 'Rewards Wallet Explained',
     shortTitle: 'Wallet Cashback',
     responses: [
-      'Your Cikka Wallet balance represents **real cashback** earned from bill payments and shopping:\n\n• **Difference from CI Points**: CI Points are shopping reward points applied for discounts on Cikka Mall. Wallet cashback is actual INR money!\n• **Transfer to Bank**: You can transfer your wallet cashback directly to any bank account via your UPI ID with **zero withdrawal fees**.\n• **Bill Payments**: You can also use your wallet balance towards your next credit card or utility bill payment.',
+      'Your **Rewards Wallet** holds your **CI Points** and your **cashback** earned from bill payments and shopping:\n\n• **Cashback**: Use it as a **discount on Cikka Mall purchases**. Turn on **Use cashback** in your bag and it is taken off your order total (up to 20% of your items, max ₹200 per order).\n• **CI Points**: Redeem them in the **Rewards Store** (6 CI Points = ₹1).\n• **Not withdrawable**: Cashback and CI Points can’t be transferred to a bank account or UPI, and can’t be used for bill payments. They are only for saving on Cikka Mall.',
     ],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank via UPI?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
     ],
@@ -899,10 +899,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_cashback_withdrawal',
     intentId: 'rewards.cashback_withdrawal',
     category: 'rewards',
-    title: 'Withdrawing Wallet Cashback to Bank via UPI',
-    shortTitle: 'Withdraw Cashback',
+    title: 'Can I Withdraw My Cashback?',
+    shortTitle: 'Cashback Withdrawal',
     responses: [
-      'Withdrawing your wallet cashback to your personal bank account is completely free and instant:\n\n1. Open the **Wallet** tab.\n2. Tap **Withdraw to Bank**.\n3. Enter your verified UPI ID (VPA) (e.g. `yourname@oksbi` or `yourname@paytm`).\n4. Confirm the amount you want to withdraw.\n5. Tap **Withdraw Now**.\n\nThe funds are credited to your linked bank account via IMPS/UPI instantly with **0% transfer fees**!',
+      'Cashback **can’t be withdrawn** to a bank account or UPI. It is a discount you can use on **Cikka Mall purchases**:\n\n1. Add products to your bag on **Cikka Mall**.\n2. Turn on **Use cashback** in your bag.\n3. Your cashback is taken off the order total (up to 20% of your items, max ₹200 per order).\n\nIf you cancel the order before it is dispatched, the cashback you used goes straight back to your Rewards Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -911,8 +911,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'wallet',
-      label: 'Withdraw to UPI →',
+      screen: 'mall',
+      label: 'Shop on Cikka Mall →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -924,7 +924,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Instant Cashback & CI Points',
     shortTitle: 'Cashback & Points',
     responses: [
-      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards balance and redeemable across 521+ brand vouchers or Cikka Mall.\n• **Wallet Cashback**: Eligible payments unlock instant rupee cashback directly in your Cikka Wallet.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Wallet.',
+      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards balance and redeemable across 521+ brand vouchers or Cikka Mall.\n• **Cashback**: Eligible payments add cashback to your Rewards Wallet, which you can use as a discount on Cikka Mall.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -950,7 +950,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'Can I cancel or refund a gift card?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -972,7 +972,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -990,11 +990,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Checking Points & Wallet Balance',
     shortTitle: 'Check Balance',
     responses: [
-      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and on your Profile dashboard.\n• **Wallet Cash**: Tap the **Wallet** tab at the bottom to see your total withdrawable rupee cash balance and lifetime earnings history.',
+      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and on your Profile dashboard.\n• **Cashback**: Open your **Rewards Wallet** to see your cashback balance and history. Use it as a discount on your next Cikka Mall order.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
@@ -1078,7 +1078,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How to update registered mobile number?',
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'Is my account secure?',
     ],
     metadata: { verified: true, module: 'Account' },
@@ -1157,12 +1157,12 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'PAN Card Verification & KYC Compliance',
     shortTitle: 'KYC & PAN Verification',
     responses: [
-      'Why is PAN verification needed on Cikka?\n\n• **Regulatory Compliance**: As an RBI-regulated fintech ecosystem, financial platforms are mandated under Prevention of Money Laundering (PMLA) norms to verify identity for high-value credit card bill payments and wallet withdrawals.\n• **Higher Limits**: Completing your PAN verification unlocks unlimited monthly bill payments and instantaneous bank withdrawals for your cashback balance.\n• **100% Secure**: Your PAN data is encrypted and validated directly against the NSDL / Income Tax database. It is never shared or misused.',
+      'Why is PAN verification needed on Cikka?\n\n• **Regulatory Compliance**: As an RBI-regulated fintech ecosystem, financial platforms are mandated under Prevention of Money Laundering (PMLA) norms to verify identity for high-value credit card bill payments.\n• **Higher Limits**: Completing your PAN verification unlocks unlimited monthly bill payments and instantaneous bank withdrawals for your cashback balance.\n• **100% Secure**: Your PAN data is encrypted and validated directly against the NSDL / Income Tax database. It is never shared or misused.',
     ],
     suggestedQuestions: [
       'Is my personal and financial data safe?',
       'What are my pending bills?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1201,11 +1201,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Account Deactivation & Deletion',
     shortTitle: 'Delete Account',
     responses: [
-      'If you wish to close or delete your Cikka account:\n\n1. Please ensure all your pending credit card payments are settled and your wallet cashback balance is withdrawn to your bank.\n2. Go to **Profile** > **Security Settings** > **Delete Account** (or tap below to contact Support).\n3. Our compliance team will process your request within 48 hours in accordance with RBI financial data retention rules, permanently removing your app profile.',
+      'If you wish to close or delete your Cikka account:\n\n1. Please ensure all your pending credit card payments are settled. Note: unused CI Points and cashback can’t be withdrawn and are forfeited when the account is deleted, so use them on Cikka Mall first.\n2. Go to **Profile** > **Security Settings** > **Delete Account** (or tap below to contact Support).\n3. Our compliance team will process your request within 48 hours in accordance with RBI financial data retention rules, permanently removing your app profile.',
     ],
     suggestedQuestions: [
-      'How do I speak with a human support agent?',
-      'How to withdraw my remaining wallet balance?',
+      'How do I raise a support ticket?',
+      'What happens to my CI Points and cashback if I delete my account?',
       'What are my pending bills?',
     ],
     actionHook: {
@@ -1224,11 +1224,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Selling on Cikka Mall & Merchant Onboarding',
     shortTitle: 'Seller Onboarding',
     responses: [
-      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Visit our partner portal at `cikka.club/seller` or contact our Merchant Onboarding team.\n• **Benefits**: Direct access to credit card power users, zero listing fees, automated BlueDart/Delhivery courier integration, and weekly merchant payouts.',
+      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Visit our partner portal at `cikka.club/seller` or contact our Merchant Onboarding team.\n• **Benefits**: Direct access to credit card power users, zero listing fees, integrated shipping, and weekly merchant payouts.',
     ],
     suggestedQuestions: [
       'What are the product approval guidelines for sellers?',
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'What is Cikka Mall?',
     ],
     metadata: { verified: true, module: 'Seller' },
@@ -1245,21 +1245,21 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How to sell on Cikka Mall?',
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'What is Cikka Mall?',
     ],
     metadata: { verified: true, module: 'Seller' },
   },
 
-  // ── 8. SUPPORT & HUMAN CONCIERGE ──
+  // ── 8. SUPPORT & TICKET DESK ──
   'support.human_agent': {
     id: 'kb_human_agent',
     intentId: 'support.human_agent',
     category: 'support',
-    title: 'Connecting to 24/7 Human Support Concierge',
-    shortTitle: 'Human Support Agent',
+    title: 'Raising a Support Ticket',
+    shortTitle: 'Raise a Support Ticket',
     responses: [
-      'Our dedicated 24/7 Priority Support Concierge is always here to take care of you:\n\n• **Instant Support Ticket**: Tap **Open Support Desk** below to select your issue topic and submit a ticket with screenshots.\n• **Fast Resolution**: Human support specialists review and respond to financial and order tickets in under 2 hours.\n• **24/7 Live Assistance**: For critical payment discrepancies, our priority desk operates round the clock.',
+      'Cikka Support operates exclusively through in-app support tickets — we do not offer phone calls or live call discussions:\n\n• **Raise a Ticket**: Tap **Open Support Desk** below to select your issue topic, share your transaction/order details, and attach screenshots.\n• **Fast Review**: Our support specialists review and respond to financial and order tickets in under 2 hours.\n• **Track Progress**: View status and resolution updates directly in your Support Desk.',
     ],
     suggestedQuestions: [
       'What if my payment is deducted but bill shows pending?',
@@ -1281,10 +1281,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Urgent Issue Priority Escalation',
     shortTitle: 'Urgent Priority Help',
     responses: [
-      'I completely understand that this is urgent and requires immediate attention. I am flagging your case for **Priority Escalation** with our senior concierge team:\n\n• Please tap **Raise Urgent Priority Ticket** below.\n• Include your transaction UTR or order ID.\n• A senior resolution manager will personally inspect your banking/courier logs and resolve this for you with top priority.',
+      'I completely understand that this is urgent and requires immediate attention. All urgent escalations are handled strictly via priority support tickets (phone calls are not available):\n\n• Please tap **Raise Urgent Priority Ticket** below.\n• Include your transaction UTR or order ID.\n• A senior resolution specialist will inspect your banking/courier logs and update your ticket with top priority.',
     ],
     suggestedQuestions: [
-      'How do I speak with a human support agent?',
+      'How do I raise a support ticket?',
       'What if my payment is deducted but bill shows pending?',
       'Where is my order?',
     ],

@@ -1,9 +1,9 @@
 import { createBillpaySession } from '@/api/billpay';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
-import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { CardNetworkMark } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
+import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
@@ -263,7 +263,7 @@ export default function HomeScreen({
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
     const first = fullName.trim().split(/\s+/)[0];
-    if (!first || first.toLowerCase() === 'sujal' || first.toUpperCase() === 'DEV') {
+    if (!first || first.toUpperCase() === 'DEV') {
       return 'Member';
     }
     return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
@@ -421,32 +421,35 @@ export default function HomeScreen({
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
-  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
-  const [cardNumber, setCardNumber] = useState('');
-  const cardInfo = getCardNumberInfo(cardNumber);
-  const last4 = cardInfo.last4;
-  const selectedBank: BankItem = cardInfo.bank
-    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
-    : { id: 'other', name: testCardBankName(cardInfo.digits) || 'Your card', network: cardInfo.network || 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
+  // Zero PCI-DSS scope: bank + last 4 digits only. The full card number is never collected.
+  const [pickedBank, setPickedBank] = useState<BankItem | null>(null);
+  const [last4, setLast4] = useState('');
+  const [bankPickerVisible, setBankPickerVisible] = useState(false);
+  const last4Ref = useRef<TextInput>(null);
+  const formComplete = Boolean(pickedBank) && /^\d{4}$/.test(last4);
+  const selectedBank: BankItem = pickedBank || { id: 'other', name: '', network: 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
   const [walletRevealVisible, setWalletRevealVisible] = useState(false);
   const walletGotItRef = useRef(false);
   const pendingWalletExitRef = useRef<null | (() => void)>(null);
-  // PCI: drop the full card number as soon as the add-card form closes.
+  // Reset the add-card form when it closes.
   useEffect(() => {
-    if (!isAddCardMode) setCardNumber('');
+    if (!isAddCardMode) {
+      setPickedBank(null);
+      setLast4('');
+    }
   }, [isAddCardMode]);
   const [cardholder, setCardholder] = useState(() => {
-    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+    if (user?.name && !user.name.includes('DEV BYPASS')) {
       return user.name.toUpperCase();
     }
     return 'CIKKA MEMBER';
   });
 
   useEffect(() => {
-    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+    if (user?.name && !user.name.includes('DEV BYPASS')) {
       setCardholder(user.name.toUpperCase());
     }
   }, [user?.name]);
@@ -829,18 +832,14 @@ export default function HomeScreen({
         } else {
           dueText = billData.dueDate;
         }
-      } else if (!isNaN(numAmt) && numAmt > 0) {
-        parsedDueDate = new Date();
-        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-        dueText = 'in 25 days';
       }
+      // Amount but no due date from the biller: leave the date unknown (never invent one).
     }
 
     attachKycNameFromCard(billData?.customerName);
     try {
       await addCard({
-        artId: cardArtForNumber(cardInfo.digits),
-        name: selectedBank.name,
+                name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
         expiry: expiry || '12/28',
@@ -904,10 +903,7 @@ export default function HomeScreen({
 
   const handleLinkCardSubmit = async () => {
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
-    if (!cardInfo.complete) return;
-    // Test cards: keep their HDFC card art so Cikka Pay shows it.
-    const testArt = cardArtForNumber(cardInfo.digits);
-    if (testArt) savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), testArt).catch(() => {});
+    if (!formComplete) return;
     hasCompletedLinkingRef.current = false;
 
     const bankMeta = getBillerForBank(selectedBank.id);
@@ -925,11 +921,6 @@ export default function HomeScreen({
     walletGotItRef.current = false;
     pendingWalletExitRef.current = null;
     setWalletRevealVisible(true);
-    // Test cards: no Setu fetch — add the card straight away.
-    if (testArt) {
-      finishCardAddition();
-      return;
-    }
 
     let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -1846,7 +1837,7 @@ export default function HomeScreen({
                             },
                           ]}
                         >
-                          {cardInfo.bank ? (
+                          {pickedBank ? (
                             <Image
                               source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
                               style={[
@@ -1910,9 +1901,7 @@ export default function HomeScreen({
                           isTablet && { fontSize: Math.round(15 * tScale), letterSpacing: 3.5 },
                         ]}
                       >
-                        {cardInfo.digits.length > 4
-                          ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
-                          : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
+                        {`•••• •••• •••• ${last4.padEnd(4, '•')}`}
                       </Text>
                     </View>
 
@@ -1923,7 +1912,7 @@ export default function HomeScreen({
                         <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{cardholder || 'CIKKA MEMBER'}</Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <CardNetworkMark network={cardInfo.network} size={isTablet ? tScale : 1} />
+                        <CardNetworkMark network={pickedBank ? selectedBank.network : null} size={isTablet ? tScale : 1} />
                       </View>
                     </View>
                   </Animated.View>
@@ -2316,16 +2305,57 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* Full card number — bank (BIN) and network are detected as you type */}
+                {/* 1. Bank (selects the BBPS biller) */}
                 <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
-                  <CardNumberField
-                    light
-                    value={cardNumber}
-                    onChangeValue={setCardNumber}
-                    onFocus={() => handleInputFocus(120)}
-                    returnKeyType="done"
-                    onSubmitEditing={handleLinkCardSubmit}
-                  />
+                  <Text style={styles.formLabel}>Bank</Text>
+                  <TouchableOpacity
+                    style={styles.bankPickerBtn}
+                    activeOpacity={0.85}
+                    disabled={isFetchingBill}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setBankPickerVisible(true);
+                    }}
+                  >
+                    <View style={styles.bankPickerLeft}>
+                      {pickedBank && (pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]) ? (
+                        <View style={styles.bankPickerLogoBox}>
+                          <Image source={pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]} style={styles.formBankLogoImg} contentFit="contain" />
+                        </View>
+                      ) : null}
+                      <Text style={styles.bankPickerName} numberOfLines={1}>
+                        {pickedBank ? pickedBank.name : 'Select your bank'}
+                      </Text>
+                    </View>
+                    <View style={styles.bankPickerRight}>
+                      <Text style={styles.bankPickerChangeText}>{pickedBank ? 'Change' : 'Choose'}</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+
+                {/* 2. Last 4 digits only */}
+                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
+                  <Text style={styles.formLabel}>Last 4 digits of card</Text>
+                  <View style={styles.last4InputWrap}>
+                    <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
+                    <TextInput
+                      ref={last4Ref}
+                      value={last4}
+                      onChangeText={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="1234"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="number-pad"
+                      maxLength={4}
+                      style={styles.last4TextInput}
+                      onFocus={() => handleInputFocus(120)}
+                      returnKeyType="done"
+                      onSubmitEditing={handleLinkCardSubmit}
+                      editable={!isFetchingBill}
+                    />
+                  </View>
+                  <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+                    We never ask for your full card number.
+                  </Text>
                 </View>
 
                 {/* 4. CTA Button: Link Card & Fetch Bills */}
@@ -2337,11 +2367,11 @@ export default function HomeScreen({
                       borderRadius: Math.round(18 * tScale),
                       marginTop: Math.round(8 * tScale),
                     },
-                    (!cardInfo.complete) && { opacity: 0.45 },
+                    (!formComplete) && { opacity: 0.45 },
                   ]}
                   onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
-                  disabled={isFetchingBill || !cardInfo.complete}
+                  disabled={isFetchingBill || !formComplete}
                 >
                   {isFetchingBill ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -2391,6 +2421,18 @@ export default function HomeScreen({
 
 
       {/* Wallet card reveal (same as Cikka Pay → Add Card) */}
+      <BankPickerModal
+        visible={bankPickerVisible}
+        selectedBankId={pickedBank?.id || ''}
+        closeOnSelect
+        onSelectBank={(bank) => {
+          setPickedBank(bank);
+          setBankPickerVisible(false);
+          setTimeout(() => last4Ref.current?.focus(), 250);
+        }}
+        onClose={() => setBankPickerVisible(false)}
+      />
+
       <WalletCardRevealModal
         visible={walletRevealVisible}
         cardDetails={{
@@ -2402,8 +2444,7 @@ export default function HomeScreen({
           network: selectedBank.network,
           bgGradient: selectedBank.bgGradient,
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
-          artId: cardArtForNumber(cardInfo.digits),
-        }}
+                  }}
         onGotIt={handleWalletGotIt}
       />
 

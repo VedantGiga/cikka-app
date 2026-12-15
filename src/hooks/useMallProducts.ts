@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { MallProduct, MALL_PRODUCTS } from '@/data/mallCatalog';
+import { MallProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
@@ -43,7 +43,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
   // Initialize with in-memory catalog for instant synchronous 0ms render
   const [allProducts, setAllProducts] = useState<MallProduct[]>(() => {
     const inMem = getInMemoryCatalog();
-    return inMem.length > 0 ? inMem : MALL_PRODUCTS;
+    return inMem;
   });
   const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);

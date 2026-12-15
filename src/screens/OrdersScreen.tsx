@@ -69,7 +69,7 @@ export interface OrderItem {
 }
 
 const cleanCourierDisplay = (courier?: string): string => {
-  if (!courier) return 'Express Delivery';
+  if (!courier) return 'Standard Delivery';
   let cleaned = courier
     .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
     .replace(/\s*\/\s*/g, ' ')
@@ -79,10 +79,10 @@ const cleanCourierDisplay = (courier?: string): string => {
     .trim();
 
   if (!cleaned || cleaned === '3PL') {
-    return 'Express Delivery';
+    return 'Standard Delivery';
   }
   cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
-  return cleaned || 'Express Delivery';
+  return cleaned || 'Standard Delivery';
 };
 
 const STATUS_ORDER = ['PENDING', 'PACKED', 'SHIPPED', 'DELIVERED'];
@@ -277,20 +277,42 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
     }
   };
 
-  // There is no buyer cancel endpoint: cancellations go through support.
+  // Cancel before dispatch: POST /user/orders/:id/cancel (allowed only while PENDING / PACKED).
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const submitCancelOrder = async (order: OrderItem) => {
+    const key = (order as any).internalId || order.id;
+    setCancellingOrderId(order.id);
+    try {
+      const res = await apiRequest<{ success: boolean; refund?: { pointsRestored?: number; cashbackRestored?: number; cashRefunded?: number } }>(
+        `/user/orders/${encodeURIComponent(key)}/cancel`,
+        { method: 'POST', body: JSON.stringify({ reason: 'mind' }) }
+      );
+      if (!res?.success) throw new Error('Could not cancel this order. Please try again.');
+      const r = res.refund || {};
+      const parts = [
+        r.pointsRestored ? `${r.pointsRestored.toLocaleString('en-IN')} CI Points are back in your Rewards Wallet.` : '',
+        r.cashbackRestored ? `₹${r.cashbackRestored} cashback is back in your Rewards Wallet.` : '',
+        r.cashRefunded ? `₹${r.cashRefunded} will reach your original payment method in 2 to 4 business days.` : '',
+      ].filter(Boolean);
+      setSelectedOrderForTracking(null);
+      Alert.alert('Order cancelled', parts.join('\n\n') || `Order #${order.id} has been cancelled.`);
+      fetchOrders(false);
+    } catch (err: any) {
+      const msg = (isApiError(err) && (err.body?.error || err.message)) || err?.message || 'Could not cancel this order. Please try again.';
+      Alert.alert('Could not cancel', msg);
+      fetchOrders(false);
+    } finally {
+      setCancellingOrderId(null);
+    }
+  };
+
   const handleCancelOrder = (order: OrderItem) => {
     Alert.alert(
-      'Need to cancel?',
-      `Orders can't be cancelled in the app yet. Contact Cikka support with order #${order.id} and we'll help you.`,
+      'Cancel this order?',
+      `Order #${order.id} will be cancelled. CI Points and cashback you used go back to your Rewards Wallet, and any amount you paid is refunded to the original payment method.`,
       [
-        { text: 'Close', style: 'cancel' },
-        {
-          text: 'Contact support',
-          onPress: () => {
-            setSelectedOrderForTracking(null);
-            onNavigate?.('help-support', { orderId: order.id });
-          },
-        },
+        { text: 'Keep order', style: 'cancel' },
+        { text: 'Cancel order', style: 'destructive', onPress: () => submitCancelOrder(order) },
       ]
     );
   };
@@ -617,14 +639,17 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               ))}
             </View>
 
-            {/* No in-app cancel endpoint: point the buyer to support instead */}
+            {/* Shown only before dispatch (server sets canCancel for PENDING / PACKED) */}
             {selectedOrderForTracking?.canCancel && (
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={[styles.cancelBtn, cancellingOrderId === selectedOrderForTracking.id && { opacity: 0.6 }]}
                 activeOpacity={0.8}
+                disabled={cancellingOrderId === selectedOrderForTracking.id}
                 onPress={() => handleCancelOrder(selectedOrderForTracking)}
               >
-                <Text style={styles.cancelBtnText}>Need to cancel? Contact support</Text>
+                <Text style={styles.cancelBtnText}>
+                  {cancellingOrderId === selectedOrderForTracking.id ? 'Cancelling…' : 'Cancel Order'}
+                </Text>
               </TouchableOpacity>
             )}
             <View style={{ height: 40 }} />

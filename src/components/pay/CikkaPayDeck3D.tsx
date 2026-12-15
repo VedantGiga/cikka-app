@@ -18,6 +18,7 @@ import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCard
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
 import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/LifestyleCardArt';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import { getCardDueStatus } from '@/context/CardContext';
 
 export interface CardItem {
   id: string;
@@ -30,6 +31,9 @@ export interface CardItem {
   dueAmount?: string;
   minDue?: string;
   dueDate?: string;
+  dueDay?: number;
+  dueMonthIdx?: number;
+  dueYear?: number;
   cardholder?: string;
   registeredNumber?: string;
   billNumber?: string;
@@ -365,7 +369,7 @@ export function CikkaPayDeck3D({
             {card.name.toUpperCase()}
           </Text>
           <Text style={[styles.dueTagText, inkSoft, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-            {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
+            {getCardDueStatus(card).label}
           </Text>
         </View>
 

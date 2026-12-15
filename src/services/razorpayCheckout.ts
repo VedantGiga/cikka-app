@@ -14,8 +14,7 @@ export interface MallOrderSnapshot {
   pincode?: string;
   city?: string;
   state?: string;
-  delivery_option?: 'standard' | 'express';
-  is_express?: boolean;
+  delivery_option?: 'standard';
   carrier_name?: string;
 }
 

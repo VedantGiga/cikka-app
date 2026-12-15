@@ -24,7 +24,7 @@ function handleCapabilitiesResponse(
   _userSnapshot?: UserLiveSnapshot
 ): { text: string; actionHook: ActionHook; suggestedQuestions: string[] } {
   const memberName = userName && userName !== 'Member' ? userName : 'Member';
-  const text = `Hello ${memberName}! I am your personal Cikka AI Ambassador. I manage your entire Cikka journey and assist you directly with:\n\n• **Cikka Pay**: Check real-time credit card dues, statement deadlines, and settle bills with zero convenience charges via UPI.\n• **Cikka Mall**: Track your orders with live courier updates, inspect your cart, and manage returns & exchanges.\n• **Rewards & Savings**: Monitor your live CI Points balance, withdrawable cashback, and get personalized recommendations to maximize earnings.\n• **Instant Problem Resolution**: Investigate transaction statuses, clarify RBI-mandated auto-reversals, and escalate priority issues directly.\n\nAsk me anything like "What are my pending bills?", "Where is my order?", or "How many points do I have?" to get started!`;
+  const text = `Hello ${memberName}! I am your personal Cikka AI Ambassador. I manage your entire Cikka journey and assist you directly with:\n\n• **Cikka Pay**: Check real-time credit card dues, statement deadlines, and settle bills with zero convenience charges via UPI.\n• **Cikka Mall**: Track your orders live, inspect your cart, and manage returns & exchanges.\n• **Rewards & Savings**: Monitor your live CI Points and cashback balance, and get personalized recommendations to maximize earnings.\n• **Instant Problem Resolution**: Investigate transaction statuses, clarify RBI-mandated auto-reversals, and escalate priority issues directly.\n\nAsk me anything like "What are my pending bills?", "Where is my order?", or "How many points do I have?" to get started!`;
 
   return {
     text,
@@ -133,7 +133,7 @@ function handleActiveOrdersResponse(
 
     if (activeOrders.length > 0) {
       const topOrder = activeOrders[0];
-      const courierDisplay = topOrder.courier || 'Express Delivery';
+      const courierDisplay = topOrder.courier || 'Standard Delivery';
       const trackingLine = topOrder.trackingNumber ? `\n• **Tracking No**: ${topOrder.trackingNumber}` : '';
       const statusTitle = topOrder.statusText || topOrder.status;
 
@@ -198,7 +198,7 @@ function handleRewardBalanceResponse(
     lifetimePoints > 0 ? `\n• **Lifetime CI Points Earned**: ${lifetimePoints.toLocaleString('en-IN')}` : '';
 
   // INVARIANT: Never disclose conversion rate or ratio of CI Points
-  const text = `Here is your live Cikka Rewards portfolio, ${memberName}:\n\n• **CI Points**: **${ciPoints.toLocaleString('en-IN')}** Available\n• **Withdrawable Cashback**: **₹${cashRupees.toLocaleString('en-IN')}**${lifetimeLine}\n\nYou can apply your CI Points for instant discounts at checkout on Cikka Mall, or transfer your withdrawable cashback directly to your bank account via UPI with zero fees.`;
+  const text = `Here is your live Cikka Rewards portfolio, ${memberName}:\n\n• **CI Points**: **${ciPoints.toLocaleString('en-IN')}** Available\n• **Cashback**: **₹${cashRupees.toLocaleString('en-IN')}**${lifetimeLine}\n\nUse your CI Points in the Rewards Store and your cashback as a discount on Cikka Mall purchases. Cashback can’t be withdrawn to a bank account or UPI.`;
 
   return {
     text,

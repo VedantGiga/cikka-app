@@ -69,6 +69,7 @@ import { GPayLogo, PaytmLogo, PhonePeLogo, UpiAppLogo } from '../components/pay/
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
+
 const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 
 export interface MallCheckoutScreenProps {
@@ -619,10 +620,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     amount: number;
   } | null>(null);
 
-  // Selected delivery speed: 'standard' (FREE) vs 'express' (+₹50)
-  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>(
-    data?.deliveryOption === 'express' || data?.deliveryMode === 'express' ? 'express' : 'standard'
-  );
+  // Only standard delivery is offered.
+  const deliveryOption = 'standard' as const;
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
@@ -915,14 +914,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const quoteRequest = React.useMemo<QuoteRequest | null>(() => {
     if (blockedItems.length > 0 || quoteItems.length === 0) return null;
     if (exchangeContext && !exchangeRef) return null;
+    const quotePincode = (addressesList[selectedAddressIdx] || addressesList[0])?.pincode || null;
     return {
       items: quoteItems,
       deliveryOption,
       useCashback,
       availableCashback: realCashbackBalance,
+      pincode: quotePincode,
       ...(exchangeRef ? { exchange: exchangeRef } : {}),
     };
-  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef]);
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef, addressesList, selectedAddressIdx]);
 
   const initialQuote = React.useMemo<MallQuote | null>(() => {
     try {
@@ -998,10 +999,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // What the buyer pays: exactly the server's total (never computed here)
   const finalTotal = quote ? quote.total : 0;
   const refundDue = exchangeContext ? (eligibility?.refund_due ?? quote?.exchange?.refund_due ?? 0) : 0;
-  const quoteReady = !!quote && !quoteStale && blockedItems.length === 0;
+  // Shipway says we can't deliver to the selected pincode → no payment until the address changes.
+  const pincodeUnserviceable = quote?.delivery?.serviceable === false;
+  const quoteReady = !!quote && !quoteStale && blockedItems.length === 0 && !pincodeUnserviceable;
   const pricingMessage =
     blockedItems.length > 0
       ? NOT_PURCHASABLE_MESSAGE
+      : pincodeUnserviceable
+        ? `We don't deliver to pincode ${quote?.delivery?.pincode || ''} yet. Please choose another delivery address.`
       : exchangeContext && !exchangeRef
         ? 'We could not find the original order for this exchange.'
         : quoteError || '';
@@ -1622,7 +1627,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery';
+  const carrierLabel = 'Standard Delivery';
 
   // Shipping details recorded with the Razorpay order (the backend prices the cart itself)
   const buildMallSnapshot = (): MallOrderSnapshot =>
@@ -1635,7 +1640,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       city: activeAddress?.city || '',
       state: (activeAddress as any)?.state || '',
       delivery_option: deliveryOption,
-      is_express: deliveryOption === 'express',
       carrier_name: carrierLabel,
     });
 
@@ -1924,6 +1928,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       resetSlider();
       return;
     }
+
 
     if (paymentMode === 'saved_card') {
       const card = selectedCard as CardItem;
@@ -2294,10 +2299,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setVerifyCardError(`Please enter a valid ${requiredCvvLen}-digit CVV.`);
       return;
     }
-    if (!verifyCardConsent) {
-      setVerifyCardError('Please confirm consent to use and save this card for Cikka Mall purchases.');
-      return;
-    }
     const activeCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
     if (activeCard?.id) {
       fullCardNumbersRef.current[activeCard.id] = formatCardNumberInput(full16Digits);
@@ -2487,7 +2488,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {
               order: cardOrderInfo,
               method: 'card',
-              saveCard: true,
+              // Token is saved (for Cikka Mall and Cikka Pay) only when the user ticked consent.
+              saveCard: verifyCardConsent,
               card: {
                 number: enteredCardDigits,
                 name: (panName || activeAddress?.name || 'Cikka Member').trim(),
@@ -3228,10 +3230,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           {quote ? (
             <View style={styles.breakdownRow}>
               <Text style={styles.breakdownLabel}>
-                Delivery {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
+                Delivery (Standard)
               </Text>
-              <Text style={[styles.breakdownVal, { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' }]}>
-                {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
+              <Text style={[styles.breakdownVal, { color: '#059669' }]}>
+                FREE
               </Text>
             </View>
           ) : null}
@@ -4010,7 +4012,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   {verifyCardConsent && <Text style={styles.checkmark}>✓</Text>}
                 </View>
                 <Text style={styles.consentText}>
-                  Securely save this card for Cikka Mall purchases as per RBI guidelines
+                  Save this card for future bill payments, reminders and 1-tap secure transactions
                 </Text>
               </TouchableOpacity>
 
@@ -4027,7 +4029,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 const expiryOk = Boolean(expMatch && expMonth >= 1 && expMonth <= 12);
                 const cvvNeed = selectedCard.cardNetwork === 'AMEX' ? 4 : 3;
                 const cvvOk = verifyCardCvv.replace(/\D/g, '').length === cvvNeed;
-                const isCardVerifyReady = cardOk && expiryOk && cvvOk && verifyCardConsent;
+                // Saving is optional: unticked = pay once, card not saved.
+                const isCardVerifyReady = cardOk && expiryOk && cvvOk;
                 return (
                   <TouchableOpacity
                     activeOpacity={0.85}
@@ -4221,7 +4224,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={!!checkoutOrder}
         order={checkoutOrder}
         productName=" "
-        description={`Order Payment${deliveryOption === 'express' ? ' (Express Delivery)' : ''}`}
+        description="Order Payment"
         userName={activeAddress?.name?.replace(/^.*·\s*/, '') || panName || ''}
         userEmail={userEmail}
         userPhone={activeAddress?.phone || welcomePhone || ''}
@@ -4459,16 +4462,6 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     backgroundColor: '#f8fafc',
   },
-  delOptionActiveExpress: {
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: '#faf5ff',
-  },
-  delOptionInactiveExpress: {
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
-    backgroundColor: 'rgba(250, 245, 255, 0.4)',
-  },
   delOptionTitle: {
     fontSize: 14,
     fontFamily: 'Inter_700Bold',
@@ -4484,40 +4477,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Inter_800ExtraBold',
     color: '#059669',
-  },
-  expressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flexWrap: 'wrap',
-  },
-  expressTitle: {
-    fontSize: 14.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#09090b',
-  },
-  expressBadge: {
-    backgroundColor: '#7c3aed',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  expressBadgeText: {
-    fontSize: 9.5,
-    fontFamily: 'Inter_900Black',
-    color: '#ffffff',
-    textTransform: 'uppercase',
-  },
-  expressSub: {
-    fontSize: 11.5,
-    fontFamily: 'Inter_600SemiBold',
-    color: '#475569',
-    marginTop: 3,
-  },
-  expressPrice: {
-    fontSize: 14.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#09090b',
   },
   cardsListGap: {
     gap: 10,

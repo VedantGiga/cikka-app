@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           } else {
             const parsed = JSON.parse(savedUser);
             // Purge any stale mock names from earlier testing
-            if (parsed?.name && (parsed.name.toLowerCase().includes('sujal') || parsed.name.includes('DEV BYPASS'))) {
+            if (parsed?.name && parsed.name.includes('DEV BYPASS')) {
               parsed.name = '';
               AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(parsed)).catch(() => { });
             }

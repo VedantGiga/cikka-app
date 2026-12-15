@@ -565,6 +565,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [confirmedAmount, setConfirmedAmount] = useState('');
   const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
 
+  const heldForTab = (activeTab === 'cashback' ? wallet.heldCashRupees : wallet.heldPoints) || 0;
+
   const getTabWithdrawalConfig = useCallback(
     (tab: TabType) => {
       const allowDecimals = tab === 'cashback';
@@ -908,7 +910,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             {/* 2. Main Balance Display: Subtitle + Hero Large Typography Value */}
             <View style={styles.balanceDisplayWrap}>
               <Text style={styles.balanceSubtitle}>
-                {activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
+                {heldForTab > 0
+                  ? activeTab === 'cashback' ? 'Total Cashback' : 'Total CI Points'
+                  : activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
               </Text>
               <Animated.Text
                 style={[
@@ -920,9 +924,20 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 ]}
               >
                 {activeTab === 'cashback'
-                  ? `₹${wallet.cashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                  : `${wallet.ciPoints.toLocaleString('en-IN')} pts`}
+                  ? `₹${(wallet.cashRupees + (wallet.heldCashRupees || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : `${(wallet.ciPoints + (wallet.heldPoints || 0)).toLocaleString('en-IN')} pts`}
               </Animated.Text>
+              {heldForTab > 0 ? (
+                <View style={styles.heldPill}>
+                  <View style={styles.heldDot} />
+                  <Text style={styles.heldPillText}>
+                    {activeTab === 'cashback'
+                      ? `₹${wallet.heldCashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : `${wallet.heldPoints.toLocaleString('en-IN')} pts`}{' '}
+                    on hold · confirming payment
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -1571,6 +1586,30 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 24,
     zIndex: 10,
+  },
+  heldPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  heldDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FBBF24',
+  },
+  heldPillText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.86)',
   },
   balanceSubtitle: {
     fontFamily: 'Inter_600SemiBold',

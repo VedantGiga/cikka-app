@@ -60,7 +60,7 @@ export default function SavedCardsDrawerModal({
   const [rendered, setRendered] = useState(visible);
 
   const defaultCardholder =
-    user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')
+    user?.name && !user.name.includes('DEV BYPASS')
       ? user.name.toUpperCase()
       : 'CIKKA MEMBER';
 

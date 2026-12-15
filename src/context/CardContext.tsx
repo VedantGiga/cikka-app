@@ -5,6 +5,7 @@ import { apiRequest } from '../api/client';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
 import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { parseIndianBankDate } from '../utils/dateParser';
 import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
@@ -30,7 +31,30 @@ export interface AppCardItem {
   limit?: string;
   used?: string;
   bankType?: 'hdfc' | 'icici' | 'axis' | 'sbi' | 'kotak' | 'federal' | 'other';
+  /** Real Razorpay card token (Save Card for 1-Tap Payments). Unset until the card is tokenised. */
+  razorpayTokenId?: string;
+  /** Network reported by Razorpay for the tokenised card (VISA / MASTERCARD / RUPAY / AMEX / DINERS). */
+  tokenNetwork?: string;
 }
+
+/** A real Razorpay token (not a local placeholder such as token_hq_*). */
+export const isRealRazorpayTokenId = (tokenId?: string | null): boolean =>
+  Boolean(tokenId && /^token_/.test(tokenId) && !/^token_(hq|hdfc|icici|axis)_/.test(tokenId));
+
+/** The card is saved with Razorpay for 1-tap payments (unlocks Card Art). */
+export const isCardTokenized = (card?: { razorpayTokenId?: string } | null): boolean =>
+  isRealRazorpayTokenId(card?.razorpayTokenId);
+
+/** Razorpay network names ("MasterCard", "RuPay", "American Express", "Diners Club") → our codes. */
+export const normalizeCardNetwork = (raw?: string | null): string => {
+  const n = String(raw || '').toLowerCase();
+  if (n.includes('master')) return 'MASTERCARD';
+  if (n.includes('rupay')) return 'RUPAY';
+  if (n.includes('amex') || n.includes('american')) return 'AMEX';
+  if (n.includes('diners')) return 'DINERS';
+  if (n.includes('visa')) return 'VISA';
+  return n ? n.toUpperCase() : '';
+};
 
 const DEFAULT_INITIAL_CARDS: AppCardItem[] = [];
 
@@ -88,10 +112,9 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   }
 
   if (!target) {
-    if (card.dueDate === '' || /no\s*due/i.test(card.dueText || '')) {
-      return { daysRemaining: 999, dueText: card.dueText || 'No dues' };
-    }
-    return { daysRemaining: 25, dueText: card.dueText || 'in 25 days' };
+    if (/no\s*due/i.test(card.dueText || '')) return { daysRemaining: 999, dueText: 'No dues' };
+    // Due date not known yet (bill not fetched / biller didn't send one): never invent one.
+    return { daysRemaining: 999, dueText: '' };
   }
 
   const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
@@ -99,6 +122,44 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   if (diffDays === 1) return { daysRemaining: 1, dueText: 'in 1 day' };
   if (diffDays > 1) return { daysRemaining: diffDays, dueText: `in ${diffDays} days` };
   return { daysRemaining: diffDays, dueText: `overdue by ${Math.abs(diffDays)}d` };
+}
+
+const parseRupees = (v?: string | null): number => {
+  const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+export interface CardDueStatus {
+  /** Something is owed on this card. */
+  hasDues: boolean;
+  amount: number;
+  /** Days until the due date (negative = overdue); null when the due date isn't known. */
+  daysRemaining: number | null;
+  /** "No dues", "Due today", "in 1 day", "in 12 days", "Overdue by 3d", or '' when unknown. */
+  label: string;
+}
+
+/** What Cikka Pay shows for a card's due: only real bill data, never an invented date. */
+export function getCardDueStatus(
+  card: { dueDay?: number; dueMonthIdx?: number; dueYear?: number; dueDate?: string; dueText?: string; dueAmount?: string; balance?: string }
+): CardDueStatus {
+  const amount = parseRupees(card.dueAmount || card.balance);
+  if (amount <= 0 || /no\s*due/i.test(card.dueText || '')) {
+    return { hasDues: false, amount: 0, daysRemaining: null, label: 'No dues' };
+  }
+  let target: Date | null = null;
+  if (typeof card.dueYear === 'number' && typeof card.dueMonthIdx === 'number' && typeof card.dueDay === 'number' && card.dueYear > 2000) {
+    target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+  } else if (card.dueDate) {
+    target = parseIndianBankDate(card.dueDate);
+  }
+  if (!target || Number.isNaN(target.getTime())) return { hasDues: true, amount, daysRemaining: null, label: '' };
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const t = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+  const days = Math.round((t.getTime() - today.getTime()) / 86400000);
+  const label = days === 0 ? 'Due today' : days === 1 ? 'in 1 day' : days > 1 ? `in ${days} days` : `Overdue by ${Math.abs(days)}d`;
+  return { hasDues: true, amount, daysRemaining: days, label };
 }
 
 export const isDuplicateCard = (
@@ -177,21 +238,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   }
                   : c;
 
-                if (updatedCard.dueDate && updatedCard.dueDate.toLowerCase().includes('28 oct')) {
-                  let remaining = 7;
-                  if (updatedCard.dueText) {
-                    const m = updatedCard.dueText.match(/(\d+)/);
-                    if (m) remaining = parseInt(m[1], 10);
-                  }
-                  const target = new Date(today.getTime() + remaining * 24 * 60 * 60 * 1000);
-                  updatedCard = {
-                    ...updatedCard,
-                    dueDate: `${target.getDate()} ${months[target.getMonth()]} ${target.getFullYear()}`,
-                    dueDay: target.getDate(),
-                    dueMonthIdx: target.getMonth(),
-                    dueYear: target.getFullYear(),
-                  };
-                }
                 const liveDue = computeCardDueInfo(updatedCard);
                 return {
                   ...updatedCard,
@@ -285,9 +331,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   (lc.bankName || '').toLowerCase().includes(lowerBank.split(' ')[0] || ''))
             );
 
+            const tokenFields = isRealRazorpayTokenId(bc.tokenId)
+              ? { razorpayTokenId: String(bc.tokenId), tokenNetwork: normalizeCardNetwork(bc.cardNetwork) }
+              : {};
+
             if (existingIdx >= 0) {
               merged[existingIdx] = {
                 ...merged[existingIdx],
+                ...tokenFields,
                 id: bc.id || merged[existingIdx].id,
                 cardholder:
                   bc.cardholderName && String(bc.cardholderName).toUpperCase() !== 'CIKKA MEMBER'
@@ -309,17 +360,18 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 last4: cleanLast4,
                 expiry: `${expMonth}/${expYear}`,
                 cardholder: (bc.cardholderName || user.name || 'CIKKA MEMBER').toUpperCase(),
-                dueText: 'in 25 days',
+                dueText: '',
                 balance: '₹0.00',
                 dueAmount: '₹0.00',
                 minDue: '₹0.00',
-                dueDate: defaultDueDateStr,
-                dueDay: defaultDueTarget.getDate(),
-                dueMonthIdx: defaultDueTarget.getMonth(),
-                dueYear: defaultDueTarget.getFullYear(),
+                dueDate: '',
+                dueDay: undefined,
+                dueMonthIdx: undefined,
+                dueYear: undefined,
                 gradient,
                 color: isFederal ? '#0d9488' : (bankMatch?.bgGradient[1] || '#093a74'),
                 network: ((bc.cardNetwork || bankMatch?.network || 'visa').toLowerCase()) as AppCardItem['network'],
+                ...tokenFields,
                 limit: '1,50,000',
                 used: '0',
                 bankType,
@@ -374,14 +426,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       last4: cleanLast4,
       expiry: newCard.expiry || '12/28',
       cardholder: (newCard.cardholder || 'CIKKA MEMBER').toUpperCase(),
-      dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : hasNoDueDate ? 'No dues' : 'in 25 days',
+      dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : '',
       balance: newCard.balance || '₹0.00',
       dueAmount: newCard.dueAmount || '₹0.00',
       minDue: newCard.minDue || '₹0.00',
-      dueDate: hasNoDueDate ? '' : newCard.dueDate || defaultDueDateStr,
-      dueDay: hasNoDueDate ? undefined : newCard.dueDay || defaultDueTarget.getDate(),
-      dueMonthIdx: hasNoDueDate ? undefined : newCard.dueMonthIdx ?? defaultDueTarget.getMonth(),
-      dueYear: hasNoDueDate ? undefined : newCard.dueYear || defaultDueTarget.getFullYear(),
+      dueDate: newCard.dueDate || '',
+      dueDay: newCard.dueDay,
+      dueMonthIdx: newCard.dueMonthIdx,
+      dueYear: newCard.dueYear,
       gradient: isFederal ? ['#0d9488', '#042f2e'] : (newCard.gradient || defaultGradient),
       color: isFederal ? '#0d9488' : (newCard.color || defaultColor),
       network: cleanNetwork,
@@ -450,10 +502,15 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[CardContext] Cannot remove the only card in the app');
       return;
     }
+    const removed = cards.find((c) => c.id === id);
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
     if (token && user?.id && id) {
-      apiRequest(`/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => { });
+      const last4 = String(removed?.last4 || '').replace(/\D/g, '').slice(-4);
+      // Backend revokes the card and deletes its Razorpay token.
+      apiRequest(`/cards/${encodeURIComponent(id)}${last4 ? `?last4=${last4}` : ''}`, { method: 'DELETE' }).catch((e) =>
+        console.warn('[CardContext] Remove card on server failed:', e?.message || e)
+      );
     }
   };
 

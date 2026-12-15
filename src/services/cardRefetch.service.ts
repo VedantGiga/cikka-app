@@ -83,7 +83,7 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
   }
 
   let parsedDueDate: Date | null = null;
-  let dueText = numAmt === 0 ? 'No dues pending' : 'in 25 days';
+  let dueText = numAmt === 0 ? 'No dues pending' : '';
 
   if (res.dueDate) {
     const d = parseIndianBankDate(res.dueDate);
@@ -100,10 +100,8 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
       else if (diffDays === 0) dueText = 'Due today';
       else dueText = `${Math.abs(diffDays)} days overdue`;
     }
-  } else if (numAmt > 0) {
-    parsedDueDate = new Date();
-    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
   }
+  // Amount but no due date from the biller: leave the date unknown (never invent one).
 
   return {
     ...(res.customerName ? { cardholder: res.customerName.toUpperCase() } : {}),

@@ -48,7 +48,11 @@ export const isLocalBackendEnabled = (): boolean =>
     (window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1') &&
     process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND !== 'false');
 
-const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '');
+const normalizeBaseUrl = (url: string): string => {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  // The backend serves every route under /api; a bare host like http://192.168.x.x:4000 would 404.
+  return /^https?:\/\/[^/]+$/i.test(trimmed) ? `${trimmed}/api` : trimmed;
+};
 
 /**
  * Computes the default dynamic base URL depending on runtime environment:

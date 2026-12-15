@@ -29,6 +29,7 @@ import {
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAddress } from '@/context/AddressContext';
 import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -49,7 +50,8 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const { wallet, refreshWallet } = useWallet();
 
   const [applyCashback, setApplyCashback] = useState(false);
-  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
+  // Only standard delivery is offered.
+  const deliveryOption = 'standard' as const;
 
   React.useEffect(() => {
     refreshWallet().catch(() => {});
@@ -141,6 +143,8 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     [cartItems]
   );
   const { items: quoteItems, blocked: blockedItems } = React.useMemo(() => buildQuoteItems(pricingLines), [pricingLines]);
+  const { addresses: savedAddresses } = useAddress();
+  const defaultPincode = (savedAddresses.find((a) => a.isDefault) || savedAddresses[0])?.pincode || null;
   const quoteRequest = React.useMemo<QuoteRequest | null>(
     () =>
       quoteItems.length > 0 && blockedItems.length === 0
@@ -149,9 +153,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
             deliveryOption,
             useCashback: applyCashback && hasCashback,
             availableCashback: realCashbackBalance,
+            pincode: defaultPincode,
           }
         : null,
-    [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, realCashbackBalance]
+    [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, realCashbackBalance, defaultPincode]
   );
   const { quote, loading: quoteLoading, stale: quoteStale, error: quoteError, errorCode, refresh } = useMallQuote(quoteRequest);
 
@@ -251,12 +256,12 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               {/* Standard Delivery */}
               <TouchableOpacity
                 style={styles.delOptionCleanCard}
-                onPress={() => setDeliveryOption('standard')}
+                disabled
                 activeOpacity={0.88}
               >
                 <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={styles.delOptionTitle}>Standard Delivery (FREE)</Text>
-                  <Text style={styles.delOptionSub}>Delivered in 4-5 business days</Text>
+                  <Text style={styles.delOptionSub}>Delivered in 4–5 days (up to 6 in rare cases)</Text>
                 </View>
                 <View style={styles.delOptionRightGroup}>
                   <Text style={styles.freeBadge}>FREE</Text>
@@ -268,25 +273,6 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
               </TouchableOpacity>
 
-              {/* Express Delivery (36 Hours) */}
-              <TouchableOpacity
-                style={styles.delOptionCleanCard}
-                onPress={() => setDeliveryOption('express')}
-                activeOpacity={0.88}
-              >
-                <View style={{ gap: 3, flex: 1, paddingRight: 10 }}>
-                  <Text style={styles.expressTitle}>Express Delivery (36 Hours)</Text>
-                  <Text style={styles.expressSub}>⚡ Guaranteed delivery within 36 hours</Text>
-                </View>
-                <View style={styles.delOptionRightGroup}>
-                  <Text style={styles.expressPrice}>+₹50</Text>
-                  {deliveryOption === 'express' && (
-                    <View style={styles.delRadioCircleActive}>
-                      <View style={styles.delRadioInnerDot} />
-                    </View>
-                  )}
-                </View>
-              </TouchableOpacity>
             </View>
 
             {/* Section Header: Shopping Items & Clear All */}
@@ -502,10 +488,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     <Text
                       style={[
                         styles.breakdownValue,
-                        { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' },
+                        { color: '#059669' },
                       ]}
                     >
-                      {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
+                      FREE
                     </Text>
                   </View>
 
@@ -718,14 +704,6 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  deliveryToggleBtnActiveExpress: {
-    backgroundColor: '#7C3AED',
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 2,
-  },
   deliveryToggleText: {
     fontSize: 10.5,
     fontWeight: '700',
@@ -733,10 +711,6 @@ const styles = StyleSheet.create({
   },
   deliveryToggleTextActiveStandard: {
     color: '#059669',
-    fontWeight: '800',
-  },
-  deliveryToggleTextActiveExpress: {
-    color: '#FFFFFF',
     fontWeight: '800',
   },
   deliveryCardsGap: {
@@ -820,16 +794,6 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     backgroundColor: '#f8fafc',
   },
-  delOptionActiveExpress: {
-    borderWidth: 2,
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
-  },
-  delOptionInactiveExpress: {
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
-    backgroundColor: 'rgba(250, 245, 255, 0.4)',
-  },
   delOptionTitle: {
     fontSize: 14,
     fontWeight: '700',
@@ -845,40 +809,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#059669',
-  },
-  expressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flexWrap: 'wrap',
-  },
-  expressTitle: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#09090b',
-  },
-  expressBadge: {
-    backgroundColor: '#7c3aed',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  expressBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: '#ffffff',
-    textTransform: 'uppercase',
-  },
-  expressSub: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#475569',
-    marginTop: 3,
-  },
-  expressPrice: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#09090b',
   },
   itemsListWrap: {
     gap: 10,

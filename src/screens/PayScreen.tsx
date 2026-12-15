@@ -64,37 +64,13 @@ const STATUS_STYLE: Record<string, { color: string; receiptText: string }> = {
   Refunded: { color: '#334155', receiptText: 'Payment Refunded' },
 };
 
-const USER_CARDS: CardItem[] = [
-  {
-    id: 'hdfc',
-    name: 'HDFC Regalia',
-    last4: '4821',
-    dueText: 'in 4 days',
-    balance: '₹28,450.00',
-    gradient: ['#1e1b4b', '#0f172a'],
-    network: 'mastercard',
-  },
-  {
-    id: 'icici',
-    name: 'ICICI Sapphiro',
-    last4: '9012',
-    dueText: 'in 12 days',
-    balance: '₹14,200.00',
-    gradient: ['#31103f', '#0c0814'],
-    network: 'visa',
-  },
-  {
-    id: 'axis',
-    name: 'Axis Magnus',
-    last4: '3341',
-    dueText: 'in 18 days',
-    balance: '₹8,900.00',
-    gradient: ['#1f1b2e', '#0d111a'],
-    network: 'mastercard',
-  },
-];
-
-import { useCards } from '@/context/CardContext';
+import { getCardDueStatus, isCardTokenized, normalizeCardNetwork, useCards } from '@/context/CardContext';
+import { apiRequest } from '@/api/client';
+import { RazorpayCustomBridge, RazorpayCustomBridgeHandle } from '@/components/RazorpayCustomModal';
+import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
+import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
+import { SaveCardOneTapSheet } from '@/components/pay/SaveCardOneTapSheet';
+import { CardVariantPickerSheet } from '@/components/pay/CardVariantPickerSheet';
 
 import { runTryAsync } from '@/utils/tryFlow';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -237,8 +213,7 @@ export default function PayScreen({
       handlePayBill();
       onClearAction?.();
     } else if (act === 'card-art' || act === 'card art') {
-      setAtelierOrigin(null);
-      setCardArtModalVisible(true);
+      handleCardArtRef.current?.();
       onClearAction?.();
     }
   }, [action]);
@@ -253,7 +228,7 @@ export default function PayScreen({
     : 1;
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const { cards: globalCards, removeCard: removeGlobalCard } = useCards();
+  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard } = useCards();
 
   const resolvedUserName =
     user?.name && user.name.trim() && user.name.trim().toUpperCase() !== 'DEV'
@@ -277,6 +252,9 @@ export default function PayScreen({
       dueAmount: c.dueAmount || c.balance || '₹0.00',
       minDue: c.minDue,
       dueDate: c.dueDate,
+      dueDay: c.dueDay,
+      dueMonthIdx: c.dueMonthIdx,
+      dueYear: c.dueYear,
       gradient: c.gradient,
       network: c.network,
     };
@@ -429,10 +407,145 @@ export default function PayScreen({
   });
 
   const currentCard = cards[currentCardIdx];
+  const currentGlobalCard = globalCards.find((g) => g.id === currentCard?.id);
+  const isCurrentCardSaved = isCardTokenized(currentGlobalCard);
 
-  const handlePayBill = async () => {
+  // ── Save Card for 1-Tap Payments (Razorpay tokenisation) & Card Art ──
+  const [saveSheetVisible, setSaveSheetVisible] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const tokenizeCardRef = useRef<{ id: string; last4: string } | null>(null);
+  const [variantSheetVisible, setVariantSheetVisible] = useState(false);
+  const cardFormBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
+  // The card form sits inside this screen, so hide the floating tab nav while it is open.
+  const { setForceHideNav } = useNavScrollHandlers();
+  useEffect(() => () => setForceHideNav(false), [setForceHideNav]);
+  const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
+  useEffect(() => {
+    if (rzpKeyId) return;
+    let alive = true;
+    apiRequest<{ key_id?: string; data?: { keyId?: string } }>('/payment/config')
+      .then((res) => {
+        const key = res?.key_id || res?.data?.keyId;
+        if (alive && key) setRzpKeyId(key);
+      })
+      .catch(() => { });
+    return () => {
+      alive = false;
+    };
+  }, [rzpKeyId]);
+
+  const openSaveCardSheet = () => {
+    setSaveError(null);
+    setSaveSheetVisible(true);
+  };
+
+  /** Card Art: locked until the card is saved with Razorpay (we need its network to match designs). */
+  const handleCardArt = () => {
     if (!currentCard) return;
-    const rawGlobal = globalCards[currentCardIdx];
+    if (isCurrentCardSaved) setVariantSheetVisible(true);
+    else openSaveCardSheet();
+  };
+  const handleCardArtRef = useRef(handleCardArt);
+  handleCardArtRef.current = handleCardArt;
+
+  const handleSaveCardContinue = () => {
+    if (!currentCard) return;
+    if (!cardFormBridgeRef.current || !rzpKeyId) {
+      setSaveError('Card form is still loading. Please try again in a moment.');
+      return;
+    }
+    const last4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+    tokenizeCardRef.current = { id: currentCard.id, last4 };
+    setSaveSheetVisible(false);
+    setForceHideNav(true);
+    cardFormBridgeRef.current.openCardForm({
+      amountRupees: 1,
+      submitLabel: 'Save card',
+      title: 'Add card details',
+      lockedBank: { name: currentGlobalCard?.bankName || currentCard.name || 'Card', last4 },
+      forceSaveCard: true,
+      email: (user as any)?.email || '',
+      contact: user?.phone || '',
+      defaultName: (currentCard.cardholder || user?.name || '').toUpperCase(),
+      verifyExtra: { last4 },
+      onRequestOrder: async (): Promise<RazorpayOrderInfo> => {
+        const res = await apiRequest<{
+          success: boolean;
+          order_id: string;
+          key_id: string;
+          amount: number;
+          currency?: string;
+          customer_id?: string | null;
+          error?: string;
+        }>('/cards/tokenize/order', { method: 'POST', body: JSON.stringify({ last4, consent: true }) });
+        if (!res?.success || !res.order_id) throw new Error(res?.error || 'Could not save the card. Please try again.');
+        return {
+          order_id: res.order_id,
+          key_id: res.key_id,
+          amount: res.amount,
+          currency: res.currency || 'INR',
+          customer_id: res.customer_id || null,
+        };
+      },
+    });
+  };
+
+  const handleTokenizeSuccess = async (result: { rawResponse?: any }) => {
+    const target = tokenizeCardRef.current;
+    setForceHideNav(false);
+    const card = result?.rawResponse?.card;
+    if (!target || !card?.tokenId) return;
+    const net = normalizeCardNetwork(card.cardNetwork);
+    const deckNetwork = (['VISA', 'MASTERCARD', 'RUPAY', 'AMEX'].includes(net) ? net.toLowerCase() : undefined) as
+      | 'visa' | 'mastercard' | 'rupay' | 'amex' | undefined;
+    await updateGlobalCard(target.id, {
+      razorpayTokenId: card.tokenId,
+      tokenNetwork: net,
+      ...(deckNetwork ? { network: deckNetwork } : {}),
+    });
+    // Card Art unlocks immediately: show the matching Bank + Network designs.
+    setVariantSheetVisible(true);
+  };
+
+  const handleTokenizeFailure = (message: string) => {
+    setForceHideNav(false);
+    setSaveError(message || 'Card could not be saved. Please try again.');
+    setSaveSheetVisible(true);
+  };
+
+  /** Picked an exact card variant: apply it to the 3D card (replaces any custom colours). */
+  const handleAddCardVariant = async (artId: string) => {
+    if (!currentCard) return;
+    await updateGlobalCard(currentCard.id, { artId });
+    setCardArtMap((prev) => {
+      if (!prev[currentCard.id]) return prev;
+      const next = { ...prev };
+      delete next[currentCard.id];
+      saveCardArtMap(next);
+      return next;
+    });
+    setVariantSheetVisible(false);
+  };
+
+  // Upcoming Quick-Pay: the card with dues that is due soonest (known due dates first, then the largest amount).
+  const quickPayCard = React.useMemo(() => {
+    const withDues = cards
+      .map((c) => ({ card: c, due: getCardDueStatus(c) }))
+      .filter((x) => x.due.hasDues);
+    withDues.sort((a, b) => {
+      const da = a.due.daysRemaining ?? Number.POSITIVE_INFINITY;
+      const db = b.due.daysRemaining ?? Number.POSITIVE_INFINITY;
+      if (da !== db) return da - db;
+      return b.due.amount - a.due.amount;
+    });
+    return withDues[0] || null;
+  }, [cards]);
+
+  const handlePayBill = async (target: CardItem | undefined = currentCard) => {
+    const payCard = target;
+    if (!payCard) return;
+    const rawGlobal = globalCards.find((g) => g.id === payCard.id);
 
     let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -447,17 +560,17 @@ export default function PayScreen({
       } catch { }
     }
 
-    const cleanLast4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
-    const bankMeta = getBillerForBank(String(rawGlobal?.bankType || currentCard.id || currentCard.name));
+    const cleanLast4 = String(payCard.last4 || '').replace(/\D/g, '').slice(-4);
+    const bankMeta = getBillerForBank(String(rawGlobal?.bankType || payCard.id || payCard.name));
 
     onNavigate?.('bill-pay', {
       category: 'Credit Card',
-      title: currentCard.name,
-      cardId: currentCard.id,
+      title: payCard.name,
+      cardId: payCard.id,
       billerId: bankMeta.billerId,
       mobileNumber: phoneToUse,
       last4: cleanLast4,
-      targetBankName: currentCard.name,
+      targetBankName: payCard.name,
       autoFetchToQR: 'true',
     });
   };
@@ -762,7 +875,7 @@ export default function PayScreen({
               ]}
             >
               <CikkaPayFlightControls
-                onPayBill={handlePayBill}
+                onPayBill={() => handlePayBill()}
                 onViewDetails={() => setIsCardFlipped((prev) => !prev)}
                 onStatement={() =>
                   onNavigate?.('card-statements', {
@@ -774,7 +887,7 @@ export default function PayScreen({
                     network: currentCard?.network || 'visa',
                   })
                 }
-                onCardArt={openCardAtelier}
+                onCardArt={handleCardArt}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
@@ -804,7 +917,8 @@ export default function PayScreen({
                 </Text>
               </View>
 
-              {/* High-Contrast Executive Quick-Pay Card Widget */}
+              {/* Upcoming Quick-Pay: the card due soonest (hidden when nothing is due) */}
+              {quickPayCard && (
               <Animated.View
                 style={[
                   styles.quickPayCard,
@@ -831,15 +945,15 @@ export default function PayScreen({
                     },
                   ]}
                   activeOpacity={0.88}
-                  onPress={handlePayBill}
+                  onPress={() => handlePayBill(quickPayCard.card)}
                 >
                   <View style={styles.quickPayLeft}>
                     <Text style={[styles.quickPayTag, isTablet && { fontSize: Math.round(10.5 * tScale) }]}>
-                      UPCOMING · {currentCard?.dueText ? currentCard.dueText.toUpperCase() : 'DUE IN 4D'}
+                      UPCOMING{quickPayCard.due.label ? ` · ${quickPayCard.due.label.toUpperCase()}` : ''}
                     </Text>
                     <View style={[styles.quickPayAmountRow, isTablet && { gap: Math.round(8 * tScale) }]}>
-                      <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{currentCard?.balance || '₹28,450'}</Text>
-                      <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{currentCard?.name || 'HDFC Bank'}</Text>
+                      <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{quickPayCard.card.dueAmount || quickPayCard.card.balance}</Text>
+                      <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{quickPayCard.card.name} •••• {quickPayCard.card.last4}</Text>
                     </View>
                   </View>
                   <View
@@ -870,6 +984,7 @@ export default function PayScreen({
                   </View>
                 </TouchableOpacity>
               </Animated.View>
+              )}
 
               {/* ── 1. SERVICES (Electricity, Loan Repayment, Insurance) ── */}
               <Animated.View
@@ -893,10 +1008,8 @@ export default function PayScreen({
                   <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>SERVICES</Text>
                 </View>
                 <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
-                  {(isTablet && !['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc'].some((id) => Boolean(selectedBillers[id]))
-                    ? ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc', 'mobile-recharge']
-                    : ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc']
-                  ).map((id) => {
+                  {['electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
+                  .map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
                     const selBiller = selectedBillers[id];
@@ -1163,6 +1276,41 @@ export default function PayScreen({
           }}
         />
       </Modal>
+
+      {/* ── Card Art prompt → card form ── */}
+      <SaveCardOneTapSheet
+        visible={saveSheetVisible}
+        bankName={currentCard?.name}
+        last4={currentCard?.last4}
+        busy={saveBusy}
+        error={saveError}
+        onContinue={handleSaveCardContinue}
+        onClose={() => setSaveSheetVisible(false)}
+      />
+      {rzpKeyId ? (
+        <RazorpayCustomBridge
+          ref={cardFormBridgeRef}
+          keyId={rzpKeyId}
+          verifyEndpoint="/cards/tokenize/complete"
+          onSuccess={handleTokenizeSuccess}
+          onFailure={handleTokenizeFailure}
+          onCancel={() => setForceHideNav(false)}
+        />
+      ) : null}
+      {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
+      <CardVariantPickerSheet
+        visible={variantSheetVisible}
+        bankName={currentGlobalCard?.bankName || currentCard?.name}
+        network={currentGlobalCard?.tokenNetwork}
+        last4={currentCard?.last4}
+        currentArtId={currentGlobalCard?.artId}
+        onAddCard={handleAddCardVariant}
+        onCustomize={() => {
+          setVariantSheetVisible(false);
+          openCardAtelier();
+        }}
+        onClose={() => setVariantSheetVisible(false)}
+      />
 
       {/* ── 2. CARD REMOVAL BLURRED WARNING POPUP ── */}
       <Modal

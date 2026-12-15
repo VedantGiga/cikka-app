@@ -57,6 +57,8 @@ export interface BackendProduct {
   status: string;
   createdAt?: string;
   isSpecialSeller?: boolean;
+  returnPolicy?: string | null;
+  sellerTier?: string | null;
   seller?: BackendSellerSummary | null;
   variants?: BackendProductVariant[];
 }
@@ -144,7 +146,7 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
   }
 
   const sellerBrand = raw.brandName || raw.seller?.businessName || 'Cikka Exclusive';
-  const isSpecial = Boolean(raw.seller?.isSpecialSeller || (raw as any).isSpecialSeller);
+  const isSpecial = Boolean(raw.seller?.isSpecialSeller || (raw as any).isSpecialSeller || raw.sellerTier === 'SPECIAL');
   const loyaltyPoints = raw.loyaltyPoints ?? 0;
   const multiplier = loyaltyPoints > 0 ? Math.max(1, Math.round(loyaltyPoints / 100)) : (isSpecial ? 15 : 5);
 
@@ -171,6 +173,8 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     sale: Boolean(mrp && mrp > price),
     isSpecialSeller: isSpecial,
     sellerBusinessCategory: raw.seller?.onboarding?.businessCategory || null,
+    returnPolicy: raw.returnPolicy || null,
+    stockQty: typeof raw.stockQty === 'number' ? raw.stockQty : undefined,
     variants: Array.isArray(raw.variants)
       ? raw.variants
           .filter((v) => v && v.id && v.value)
@@ -180,20 +184,24 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
 };
 
 /**
- * In-memory cache holding the latest merged catalog for instant synchronous lookups.
- * Pre-seeded with curated MALL_PRODUCTS so products are always visible for testing.
+ * Curated demo products. Only in a dev build with EXPO_PUBLIC_MALL_MOCKS=1 — the Mall otherwise
+ * shows admin-approved seller SKUs only (they can't be bought: checkout needs a real product).
  */
-let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
+export const DEV_MOCK_CATALOG: MallProduct[] =
+  __DEV__ && process.env.EXPO_PUBLIC_MALL_MOCKS === '1' ? MALL_PRODUCTS : [];
+
+/** In-memory cache holding the latest catalog for instant synchronous lookups. */
+let memoryCatalogCache: MallProduct[] = [...DEV_MOCK_CATALOG];
 
 export const getInMemoryCatalog = (): MallProduct[] => {
   if (memoryCatalogCache.length === 0) {
-    memoryCatalogCache = [...MALL_PRODUCTS];
+    memoryCatalogCache = [...DEV_MOCK_CATALOG];
   }
   return memoryCatalogCache;
 };
 
 export const setInMemoryCatalog = (products: MallProduct[]) => {
-  memoryCatalogCache = products && products.length > 0 ? products : [...MALL_PRODUCTS];
+  memoryCatalogCache = products && products.length > 0 ? products : [...DEV_MOCK_CATALOG];
 };
 
 /**
@@ -238,7 +246,7 @@ export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
 
   const liveTitles = new Set(liveClean.map((p) => (p.title || '').toLowerCase().trim()));
   const existingIds = new Set(liveClean.map((p) => String(p.id)));
-  const remainingMock = MALL_PRODUCTS.filter(
+  const remainingMock = DEV_MOCK_CATALOG.filter(
     (m) => !existingIds.has(String(m.id)) && !liveTitles.has((m.title || '').toLowerCase().trim())
   );
   const combined = [...liveClean, ...remainingMock];
@@ -350,7 +358,7 @@ export const fetchProductById = async (id: string): Promise<MallProduct | undefi
   const inMem = getInMemoryCatalog();
   const existing =
     inMem.find((p) => String(p.id) === String(id)) ||
-    MALL_PRODUCTS.find((p) => String(p.id) === String(id));
+    DEV_MOCK_CATALOG.find((p) => String(p.id) === String(id));
   if (existing) return existing;
 
   // 2. Query backend directly for UUID products

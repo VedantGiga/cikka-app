@@ -124,18 +124,8 @@ export function testCardBankName(input: string): string | undefined {
   return TEST_CARD_ART[digitsOnly(input)]?.bankName;
 }
 
-/**
- * Card art for a saved card. Uses the art stored on the card, else matches the HDFC test cards
- * by last 4 digits — no storage needed, so the art survives backend syncs and reinstalls.
- */
+/** Card art chosen for a saved card. */
 export function cardArtForSavedCard(card: { artId?: string; bankName?: string; name?: string; last4?: string }): string | undefined {
-  if (card.artId) return card.artId;
-  const bank = `${card.bankName || ''} ${card.name || ''}`.toLowerCase();
-  if (!bank.includes('hdfc')) return undefined;
-  const last4 = String(card.last4 || '').replace(/\D/g, '').slice(-4);
-  if (last4.length !== 4) return undefined;
-  for (const [number, entry] of Object.entries(TEST_CARD_ART)) {
-    if (number.slice(-4) === last4) return entry.art;
-  }
-  return undefined;
+  // Only the design the user picked (Card Art unlocks after Save Card for 1-Tap Payments).
+  return card.artId || undefined;
 }

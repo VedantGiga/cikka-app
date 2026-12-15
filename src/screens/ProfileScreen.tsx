@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
-import { apiRequest } from '@/api/client';
+import { apiRequest, isApiError } from '@/api/client';
+import { getProfileCompletion, ProfileCompletionStatus } from '@/api/profileCompletion';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import LegalTermsModal from '@/components/common/LegalTermsModal';
@@ -117,6 +118,8 @@ interface UserOrderItem {
   internalId?: string;
   totalAmount?: number;
   isLive?: boolean;
+  /** Raw backend Order.status (PENDING | PACKED | SHIPPED | ...). Cancellable only before dispatch. */
+  backendStatus?: string;
   type?: 'PRODUCT' | 'PAYMENT' | 'REWARD';
   title: string;
   brand: string;
@@ -383,6 +386,14 @@ function SmoothDrawerModal({
 }
 
 function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScreenProps) {
+  // Complete-profile banner status (refreshed whenever the Profile tab comes into view).
+  const [profileCompletion, setProfileCompletion] = useState<ProfileCompletionStatus | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isActive) return;
+      getProfileCompletion().then(setProfileCompletion).catch(() => {});
+    }, [isActive])
+  );
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, updateUserProfile, logout } = useAuth();
@@ -393,7 +404,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   activeUserIdRef.current = token && user?.id ? user.id : null;
 
   const toProperTitleCase = (name?: string): string => {
-    if (!name || name.toLowerCase().includes('sujal') || name.toUpperCase() === 'DEV BYPASS USER') {
+    if (!name || name.toUpperCase() === 'DEV BYPASS USER') {
       return 'Cikka Member';
     }
     return name
@@ -433,7 +444,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const cleanCourierDisplay = (courier?: string): string => {
-    if (!courier) return 'Express Delivery';
+    if (!courier) return 'Standard Delivery';
     let cleaned = courier
       .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
       .replace(/\s*\/\s*/g, ' ')
@@ -443,10 +454,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       .trim();
 
     if (!cleaned || cleaned === '3PL') {
-      return 'Express Delivery';
+      return 'Standard Delivery';
     }
     cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
-    return cleaned || 'Express Delivery';
+    return cleaned || 'Standard Delivery';
   };
 
   const userName = toProperTitleCase(user?.name);
@@ -701,6 +712,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [starRating, setStarRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
   const [cancelReason, setCancelReason] = useState('mistake');
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
+  const [cancelOrderError, setCancelOrderError] = useState<string | null>(null);
   const [exchangeCause, setExchangeCause] = useState('SIZE');
   const [returnReason, setReturnReason] = useState('QUALITY');
   const [customExchangeAddr, setCustomExchangeAddr] = useState('');
@@ -760,6 +773,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           internalId: o.internalId,
           totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
           isLive: true,
+          backendStatus: String(o.status || ''),
           type: 'PRODUCT',
           shippingAddress: o.shippingAddress
             ? [
@@ -828,6 +842,45 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     // Re-fetch when the signed-in account changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.id, user?.phone]);
+
+  /** Only live orders that have not been dispatched yet (PENDING / PACKED) can be cancelled in-app. */
+  const canCancelOrder = (order: UserOrderItem) =>
+    Boolean(order.isLive) && (order.backendStatus === 'PENDING' || order.backendStatus === 'PACKED');
+
+  const handleConfirmCancelOrder = useCallback(async () => {
+    const order = selectedOrder;
+    if (!order || isCancellingOrder) return;
+    const orderKey = order.internalId || order.id;
+    setIsCancellingOrder(true);
+    setCancelOrderError(null);
+    try {
+      const res = await apiRequest<{ success: boolean; refund?: { pointsRestored?: number } }>(
+        `/user/orders/${encodeURIComponent(orderKey)}/cancel`,
+        { method: 'POST', body: JSON.stringify({ reason: cancelReason }) }
+      );
+      if (!res?.success) throw new Error('Could not cancel this order. Please try again.');
+      // Reflect the cancellation immediately, then sync with the server.
+      setUserOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, status: 'CANCELLED', backendStatus: 'CANCELLED', statusText: 'Cancelled' }
+            : o
+        )
+      );
+      setActiveDrawer('orders');
+      fetchBackendOrders();
+    } catch (err: any) {
+      const code = isApiError(err) ? err.code || err.body?.code : undefined;
+      if (code === 'ORDER_ALREADY_DISPATCHED') fetchBackendOrders();
+      setCancelOrderError(
+        (isApiError(err) && (err.body?.error || err.message)) ||
+          err?.message ||
+          'Could not cancel this order. Please try again.'
+      );
+    } finally {
+      setIsCancellingOrder(false);
+    }
+  }, [selectedOrder, isCancellingOrder, cancelReason, fetchBackendOrders]);
 
   const lastAuthUserIdRef = useRef<string | null>(token && user?.id ? user.id : null);
   useEffect(() => {
@@ -1379,16 +1432,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const handleProfileItem = (itemKey: string) => {
-    if (itemKey === 'Upgrade') {
-      openDetail(
-        'Cikka Pro Membership',
-        'Unlock zero-forex markup on international transactions, unlimited complimentary domestic & international airport lounge visits, and 5X CI coin point accelerators on all bill settlements.',
-        'Activate Pro (Complimentary)',
-        () => {
-          showToast('✓ Pro Membership Active!');
-          setActiveDrawer('none');
-        }
-      );
+    if (itemKey === 'CompleteProfile') {
+      onNavigate?.('complete-profile');
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
@@ -1777,7 +1822,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.userPhone}>{userPhone}</Text>
           </View>
 
-          {/* ── Feature / Membership Card Banner: Upgrade to Pro (Exact match to Profile Menu.html) ── */}
+          {/* ── Complete-profile banner: only shown once our team has verified the user's PAN ── */}
+          {profileCompletion?.items.pan.state === 'done' ? (
           <View style={styles.proBanner}>
             <LinearGradient
               colors={['#09090b', '#1a062f', '#3b0764', '#130424', '#09090b']}
@@ -1787,24 +1833,29 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               style={StyleSheet.absoluteFill}
             />
             <View style={{ flex: 1, paddingRight: 14 }}>
-              <Text style={styles.proTitle}>Upgrade to Pro</Text>
+              <Text style={styles.proTitle}>
+                {profileCompletion?.profileComplete ? 'Profile complete' : 'Complete your profile'}
+              </Text>
               <Text style={styles.proSubtitle}>
-                Unlock zero-forex markup, airport lounge &amp; 5X rewards
+                {profileCompletion?.bonus.credited
+                  ? 'Your welcome bonus has been credited to your Rewards Wallet.'
+                  : profileCompletion?.profileComplete
+                    ? 'All done. Your rewards are being unlocked.'
+                    : `Complete your profile details, and get 50 CI points & ${profileCompletion?.boost.displayLabel || profileCompletion?.boost.label || 'Up to 2X'} rewards on next transaction`}
               </Text>
             </View>
             <TouchableOpacity
               style={styles.proBtn}
-              onPress={() => handleProfileItem('Upgrade')}
+              onPress={() => handleProfileItem('CompleteProfile')}
               activeOpacity={0.8}
             >
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Circle cx="12" cy="12" r="10" />
-                <Polyline points="12 8 8 12 12 16" />
-                <Line x1="16" y1="12" x2="8" y2="12" />
+              <Text style={styles.proBtnText}>{profileCompletion?.profileComplete ? 'View' : 'Complete'}</Text>
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
               </Svg>
-              <Text style={styles.proBtnText}>Upgrade</Text>
             </TouchableOpacity>
           </View>
+          ) : null}
 
           {/* ─── SECTION 1: PAYMENTS & CARDS ─── */}
           <View style={styles.sectionHeader}>
@@ -2910,6 +2961,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   <Text style={styles.orderLavenderBtnText}>Track Order</Text>
                                 </TouchableOpacity>
 
+                                {canCancelOrder(order) && (
                                 <TouchableOpacity
                                   style={styles.orderCancelLightBtn}
                                   activeOpacity={0.8}
@@ -2919,6 +2971,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                       setActiveDrawer('rewardLockInfo');
                                       return;
                                     }
+                                    setCancelOrderError(null);
                                     setActiveDrawer('cancelOrder');
                                   }}
                                 >
@@ -2929,6 +2982,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   </Svg>
                                   <Text style={styles.orderCancelLightBtnText}>Cancel Order</Text>
                                 </TouchableOpacity>
+                                )}
                               </View>
                             )}
 
@@ -3281,27 +3335,33 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
               {/* Refund Box */}
               <View style={styles.dialogCourierCard}>
-                <Text style={styles.dialogCourierHeaderText}>INSTANT CI POINTS REFUND</Text>
+                <Text style={styles.dialogCourierHeaderText}>INSTANT REFUND TO REWARDS WALLET</Text>
                 <Text style={styles.dialogCourierAddressText}>
-                  Full {selectedOrder.price} will be refunded immediately.
+                  All CI Points used for this order go back to your Rewards Wallet instantly.
                 </Text>
                 <Text style={styles.dialogCourierNoteText}>
-                  Redeemed points will be restored instantly to your CI Points balance.
+                  Any fee paid by UPI or card is refunded to the same account within 2 to 4 business days. You can cancel only until the order is dispatched.
                 </Text>
               </View>
+              {cancelOrderError && (
+                <Text style={{ color: '#e11d48', fontSize: 13, fontWeight: '600', marginTop: 10, lineHeight: 18 }}>
+                  {cancelOrderError}
+                </Text>
+              )}
             </ScrollView>
           )}
 
           <TouchableOpacity
-            style={styles.dialogDangerBtn}
+            style={[styles.dialogDangerBtn, isCancellingOrder && { opacity: 0.6 }]}
             activeOpacity={0.88}
-            onPress={() => {
-              // There is no buyer cancel endpoint yet: cancellations are handled by support.
-              setActiveDrawer('orders');
-              onNavigate?.('help-support', { orderId: selectedOrder?.id });
-            }}
+            disabled={isCancellingOrder}
+            onPress={handleConfirmCancelOrder}
           >
-            <Text style={styles.dialogDangerBtnText}>Contact support to cancel</Text>
+            {isCancellingOrder ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.dialogDangerBtnText}>Confirm Cancellation</Text>
+            )}
           </TouchableOpacity>
         </SmoothDrawerModal>
 

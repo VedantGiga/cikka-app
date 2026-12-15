@@ -141,7 +141,7 @@ export default function RewardOrderPlacedScreen({ onNavigate, onBack, data }: Re
               </View>
               <View style={styles.stepContentCol}>
                 <Text style={styles.stepTitleMuted}>Out for Delivery</Text>
-                <Text style={styles.stepSubtitle}>By Express Courier Partner</Text>
+                <Text style={styles.stepSubtitle}>By our Courier Partner</Text>
               </View>
             </View>
 

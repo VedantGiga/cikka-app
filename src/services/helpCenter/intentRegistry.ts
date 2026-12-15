@@ -1016,7 +1016,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     suggestedQuestions: [
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1050,7 +1050,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['checkout', 'cart', 'cikka mall', 'discount', 'save'],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'Do CI Points ever expire?',
     ],
     actionHook: {
@@ -1083,14 +1083,14 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
     normalKeywords: ['wallet', 'settlement', 'bill payment', 'delivery', 'return window', 'wait'],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
       'Where can I check my reward balance?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Open Cikka Wallet →',
+      label: 'Open Rewards Wallet →',
     },
   },
   {
@@ -1098,7 +1098,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     category: 'rewards',
     priority: 90,
     phrases: [
-      'what is cikka wallet cashback',
+      'what is rewards wallet cashback',
       'rupee cashback balance',
       'wallet balance use kaise kare',
       'difference between ci points and cashback',
@@ -1108,7 +1108,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     strongKeywords: ['wallet cashback', 'rupee cashback', 'cash balance', 'real money', 'ci points vs cashback'],
     normalKeywords: ['rupees', 'wallet', 'withdraw', 'upi', 'vpa'],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank via UPI?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
     ],
@@ -1150,7 +1150,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Withdraw to UPI →',
+      label: 'Shop on Cikka Mall →',
     },
   },
   {
@@ -1203,7 +1203,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['pin', 'code', 'expiry', 'redeem brand', 'terms'],
     suggestedQuestions: [
       'Can I cancel or refund a gift card?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -1233,7 +1233,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['instant code', 'pin', 'non-refundable', 'terms', 'merchant'],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -1257,7 +1257,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['wallet', 'points', 'summary', 'rewards'],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
@@ -1479,7 +1479,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     suggestedQuestions: [
       'Is my personal and financial data safe?',
       'What are my pending bills?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1527,7 +1527,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['data', 'privacy', 'permanent', 'unregister'],
     suggestedQuestions: [
       'How do I speak with a human support agent?',
-      'How to withdraw my remaining wallet balance?',
+      'What happens to my CI Points and cashback if I delete my account?',
       'What are my pending bills?',
     ],
     actionHook: {

@@ -28,6 +28,10 @@ export interface MallProduct {
   sale?: boolean;
   isSpecialSeller?: boolean;
   sellerBusinessCategory?: string | null;
+  /** Seller's Return / Exchange / Non-returnable policy for this SKU (see constants/returnPolicy). */
+  returnPolicy?: string | null;
+  /** Units in stock (live products only) — caps the quantity picker. */
+  stockQty?: number;
   /**
    * Backend ProductVariant rows (live products only). Used to send the real `variantId`
    * for the selected size/colour; prices always come from POST /mall/quote.
