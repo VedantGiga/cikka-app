@@ -1,4 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import { MallSkeleton, markMallPlaceholderShown } from '../../../components/mall/MallSkeleton';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import React, { useState } from 'react';
 import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
@@ -62,6 +64,17 @@ const PauseWhenHidden = React.memo<{ hidden: boolean; children: React.ReactNode 
   ({ children }) => <>{children}</>,
   (prev, next) => prev.hidden && next.hidden
 );
+
+/**
+ * PERF: instant stand-in for Cikka Mall while its real screen hasn't been built yet (e.g. tapping Mall
+ * right after launch, before background pre-warm reached it). Cheap to render, so the tab appears in the
+ * same frame as the nav pill; the real screen is then built as low-priority work and swapped in.
+ */
+const MallPlaceholder = React.memo(() => {
+  const insets = useSafeAreaInsets();
+  markMallPlaceholderShown();
+  return <MallSkeleton topInset={insets.top || 24} isActive />;
+});
 
 const LAYER_INDEX: Record<MainTabName, number> = { home: 0, pay: 1, mall: 2, rewards: 3, profile: 4 };
 
@@ -151,6 +164,24 @@ function TabsLayoutInner() {
       profile: initialTab === 'profile',
     };
   });
+
+  // Cikka Mall only: when first mounted it shows <MallPlaceholder>, then its heavy screen is built one
+  // frame later as an interruptible transition (keeps the Mall tap instant).
+  const [readyTabs, setReadyTabs] = useState<Record<string, boolean>>(() => ({ mall: Boolean(mountedTabs.mall) }));
+  React.useEffect(() => {
+    const pending = mountedTabs.mall && !readyTabs.mall ? ['mall'] : [];
+    if (!pending.length) return;
+    const id = requestAnimationFrame(() => {
+      React.startTransition(() => {
+        setReadyTabs((prev) => {
+          const next = { ...prev };
+          pending.forEach((t) => { next[t] = true; });
+          return next;
+        });
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [mountedTabs, readyTabs]);
 
   // Pre-warm remaining tab layers in the background so every tab switch is instant.
   // PERF: these screens are huge (Profile ~8k lines, Mall ~4.7k); mounting them all within
@@ -628,12 +659,16 @@ function TabsLayoutInner() {
             importantForAccessibility={activeTab === 'mall' ? 'auto' : 'no-hide-descendants'}
           >
             <PauseWhenHidden hidden={isLayerHidden('mall')}>
-              <MallRoute
-                onSelectTab={handleTabPress}
-                isActive={contentTab === 'mall'}
-                routeData={mallRouteData}
-                onClearRouteData={handleClearMallRouteData}
-              />
+              {readyTabs.mall ? (
+                <MallRoute
+                  onSelectTab={handleTabPress}
+                  isActive={contentTab === 'mall'}
+                  routeData={mallRouteData}
+                  onClearRouteData={handleClearMallRouteData}
+                />
+              ) : (
+                <MallPlaceholder />
+              )}
             </PauseWhenHidden>
           </StageLayer>
         )}

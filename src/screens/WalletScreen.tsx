@@ -643,12 +643,17 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // ONLY if products are in transit or 7-day return window, show caution modal first.
   // Otherwise, bypass caution completely and open withdrawal sheet immediately.
   const handleWithdrawButtonPress = useCallback(() => {
+    // Cashback can't be withdrawn as cash: it's used as a discount at checkout (Cart → "Use cashback").
+    if (activeTab === 'cashback') {
+      onNavigate?.('cart');
+      return;
+    }
     if (activeProtectedOrders.length > 0) {
       openCautionSheet();
     } else {
       openWithdrawSheet();
     }
-  }, [activeProtectedOrders.length, openCautionSheet, openWithdrawSheet]);
+  }, [activeTab, onNavigate, activeProtectedOrders.length, openCautionSheet, openWithdrawSheet]);
 
   // Tapping "Got It" in Caution Sheet:
   // Smoothly closes caution sheet and opens withdraw sheet.
@@ -934,7 +939,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             onPress={handleWithdrawButtonPress}
             activeOpacity={0.88}
           >
-            <Text style={styles.withdrawMainBtnText}>Withdraw!</Text>
+            <Text style={styles.withdrawMainBtnText}>
+              {activeTab === 'cashback' ? 'Use at Checkout' : 'Withdraw!'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -1406,7 +1413,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 />
               </Svg>
 
-              <Text style={styles.successStepTitle}>Withdrawal Successful!</Text>
+              <Text style={styles.successStepTitle}>{confirmedMode === 'cashback' ? 'Withdrawal Successful!' : 'Redeemed Successfully!'}</Text>
 
               <Text style={styles.successStepDesc}>
                 <Text style={styles.successStepDescBold}>
@@ -1420,11 +1427,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     })()
                     : `${confirmedAmount} CI Points`}
                 </Text>
-                {' successfully withdrawn into your Cikka Account!'}
+                {confirmedMode === 'cashback' ? ' successfully withdrawn from your wallet.' : ' redeemed from your wallet.'}
               </Text>
 
               <Text style={styles.successStepSubDesc}>
-                Funds credited to your Cikka Account balance.
+                Your updated balance is shown in your Rewards Wallet.
               </Text>
 
               <TouchableOpacity

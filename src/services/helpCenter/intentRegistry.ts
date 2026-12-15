@@ -1362,8 +1362,8 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'profile',
-      label: 'Update Phone in Profile →',
+      screen: 'help-support',
+      label: 'Raise a Support Ticket →',
     },
   },
   {

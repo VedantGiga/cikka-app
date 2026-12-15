@@ -333,6 +333,8 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type,
             amount,
             description: type === 'cashback' ? 'Cashback Withdrawal' : 'CI Points Redemption',
+            // Required by the backend: one unique key per withdrawal attempt so a retry can never debit twice.
+            idempotency_key: `wd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`,
           }),
         });
 

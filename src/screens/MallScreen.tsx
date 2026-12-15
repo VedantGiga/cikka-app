@@ -2,7 +2,7 @@ import { useRewardsConfig } from '@/services/rewardsConfig';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { MallSkeleton } from '@/components/mall/MallSkeleton';
+import { MallSkeleton, wasMallPlaceholderShown } from '@/components/mall/MallSkeleton';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -2002,7 +2002,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
   // True when this screen mounted while its tab was hidden (background pre-warm).
-  const mountedWhileHiddenRef = useRef(!isActive);
+  // Also true when the tabs layout already showed the skeleton while this screen was being built.
+  const mountedWhileHiddenRef = useRef(!isActive || wasMallPlaceholderShown());
 
   useEffect(() => {
     if (!isActive || !isInitialLoading) return;

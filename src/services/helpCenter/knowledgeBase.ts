@@ -1026,7 +1026,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Registered Mobile Number',
     shortTitle: 'Change Mobile Number',
     responses: [
-      'Because your mobile number is tied directly to your financial identity and BBPS card linking, updating it requires two-factor verification:\n\n1. Go to **Profile** > **Account Settings**.\n2. Tap **Change Phone Number**.\n3. Enter your new mobile number.\n4. Verify OTP on both your current registered number and your new number.\n\nOnce verified, all your linked cards, rewards, and order history transfer automatically to your new number.',
+      'Changing your registered mobile number is **not possible** once your account is created.\n\nBecause your mobile number is permanently tied to your financial identity, KYC/PAN verification, and BBPS card linking, it cannot be updated or transferred to a new number.\n\nIf you need to use a new mobile number, please create a new Cikka account with that number or raise a support ticket below for assistance.',
     ],
     suggestedQuestions: [
       'How to update email address?',
@@ -1035,8 +1035,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'profile',
-      label: 'Update Phone in Profile →',
+      screen: 'help-support',
+      label: 'Raise a Support Ticket →',
     },
     metadata: { verified: true, module: 'Account' },
   },
@@ -1137,7 +1137,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Selling on Cikka Mall & Merchant Onboarding',
     shortTitle: 'Seller Onboarding',
     responses: [
-      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Visit our partner portal at `cikka.club/seller` or contact our Merchant Onboarding team.\n• **Benefits**: Direct access to credit card power users, zero listing fees, automated BlueDart/Delhivery courier integration, and weekly merchant payouts.',
+      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Apply on our partner portal at `seller.cikka.club` or reach out to our team at `business@cikka.club`.\n• **Benefits**: Direct access to credit card power users, zero listing fees, automated BlueDart/Delhivery courier integration, and weekly merchant payouts.',
     ],
     suggestedQuestions: [
       'What are the product approval guidelines for sellers?',

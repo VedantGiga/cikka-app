@@ -6008,11 +6008,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
     backgroundColor: '#ffffff',
     gap: 6,
   },
   upiAppCardActive: {
-    backgroundColor: '#f3e8ff',
+    borderColor: '#6d28d9',
   },
   upiAppIconBox: {
     width: 34,

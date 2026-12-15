@@ -48,24 +48,6 @@ export interface NotificationPreferences {
   campaignOffers: boolean;
 }
 
-/**
- * Applies the user's Alert Preferences toggles (mirrors the backend gate in
- * cikka-backend/src/utils/userNotifications.ts):
- * - "Bill & BBPS Updates" (billReminders): every bills-category update — due reminders,
- *   payment receipts and BBPS settlement status.
- * - "Deals & Drops" (campaignOffers): Cikka Mall deals, offers & voucher drops (campaigns).
- */
-export function isNotificationAllowedByPreferences(
-  item: Pick<NotificationItem, 'category' | 'type' | 'metadata'>,
-  prefs: NotificationPreferences,
-): boolean {
-  if (item.category === 'bills' && !prefs.billReminders) return false;
-  const type = String(item.type || item.metadata?.type || '').toUpperCase();
-  const isDeal = Boolean(item.metadata?.isCampaign) || type === 'MALL_OFFER';
-  if (isDeal && !prefs.campaignOffers) return false;
-  return true;
-}
-
 export interface NotificationContextType {
   notifications: NotificationItem[];
   unreadCount: number;
@@ -425,14 +407,14 @@ const defaultContext: NotificationContextType = {
   hasUnread: true,
   hasUnreadNotifsBadge: true,
   preferences: INITIAL_PREFERENCES,
-  markAllRead: () => {},
-  markAsRead: () => {},
-  deleteNotification: () => {},
-  addNotification: () => {},
-  updatePreferences: () => {},
-  resetNotifications: () => {},
-  markNotificationsViewed: () => {},
-  refreshNotifications: async () => {},
+  markAllRead: () => { },
+  markAsRead: () => { },
+  deleteNotification: () => { },
+  addNotification: () => { },
+  updatePreferences: () => { },
+  resetNotifications: () => { },
+  markNotificationsViewed: () => { },
+  refreshNotifications: async () => { },
 };
 
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
@@ -491,10 +473,10 @@ function normalizeServerNotification(raw: any): NotificationItem {
     rawCat.includes('bill') || rawCat.includes('payment')
       ? 'bills'
       : rawCat.includes('order') || rawCat.includes('ship') || rawCat.includes('deliver')
-      ? 'orders'
-      : rawCat.includes('sec') || rawCat.includes('lock') || rawCat.includes('auth')
-      ? 'security'
-      : 'rewards';
+        ? 'orders'
+        : rawCat.includes('sec') || rawCat.includes('lock') || rawCat.includes('auth')
+          ? 'security'
+          : 'rewards';
 
   return sanitizeOrderNotification({
     id: String(raw?.id || `n_${Date.now()}`),
@@ -517,8 +499,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { cards } = useCards();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
-  const preferencesRef = useRef(preferences);
-  preferencesRef.current = preferences;
   const [isNotifsViewed, setIsNotifsViewed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -619,7 +599,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setIsNotifsViewed(false);
       const targetViewedKey = viewedKeyRef.current;
       if (targetViewedKey) {
-        AsyncStorage.setItem(targetViewedKey, 'false').catch(() => {});
+        AsyncStorage.setItem(targetViewedKey, 'false').catch(() => { });
       }
       setNotifications((prev) => {
         const withoutDup = prev.filter((item) => item.id !== normalized.id);
@@ -720,7 +700,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           fetchServerNotifications();
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -805,10 +785,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const nativePollInterval =
       Platform.OS !== 'web'
         ? setInterval(() => {
-            if (AppState.currentState === 'active') {
-              fetchServerNotifications();
-            }
-          }, 30000)
+          if (AppState.currentState === 'active') {
+            fetchServerNotifications();
+          }
+        }, 30000)
         : null;
 
     return () => {
@@ -827,7 +807,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsNotifsViewed(true);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'true').catch(() => { });
     }
   }, []);
 
@@ -835,7 +815,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsNotifsViewed(true);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'true').catch(() => { });
     }
     setNotifications((prev) => {
       const updated = prev.map((item) => ({ ...item, read: true }));
@@ -843,7 +823,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token) {
-      apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => {});
+      apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -855,7 +835,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token && !isMockNotificationId(id)) {
-      apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
+      apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -867,7 +847,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token && !isMockNotificationId(id)) {
-      apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => {});
+      apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -875,14 +855,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (isExcludedWalletNotification(item)) {
       return;
     }
-    // Respect the Alert Preferences toggles for app-generated updates (e.g. due reminders).
-    if (!isNotificationAllowedByPreferences(item, preferencesRef.current)) {
-      return;
-    }
     setIsNotifsViewed(false);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'false').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'false').catch(() => { });
     }
     const newItem: NotificationItem = sanitizeOrderNotification({
       ...item,
@@ -1004,7 +980,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       apiRequest('/user-notifications/preferences', {
         method: 'PATCH',
         body: JSON.stringify(updates),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [token, savePreferences]);
 
@@ -1016,23 +992,16 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     saveNotifications(validInitial);
   }, [saveNotifications]);
 
-  // What the user sees (list + badge) follows the toggles. The full list stays stored, so
-  // switching a toggle back on brings those updates back.
-  const visibleNotifications = useMemo(
-    () => notifications.filter((item) => isNotificationAllowedByPreferences(item, preferences)),
-    [notifications, preferences],
-  );
-
   const unreadCount = useMemo(() => {
-    return visibleNotifications.filter((item) => !item.read && !isNotificationExpired(item)).length;
-  }, [visibleNotifications]);
+    return notifications.filter((item) => !item.read && !isNotificationExpired(item)).length;
+  }, [notifications]);
 
   const hasUnread = unreadCount > 0;
   const hasUnreadNotifsBadge = hasUnread;
 
   const value = useMemo(
     () => ({
-      notifications: visibleNotifications,
+      notifications,
       unreadCount,
       hasUnread,
       hasUnreadNotifsBadge,
@@ -1047,7 +1016,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       refreshNotifications: fetchServerNotifications,
     }),
     [
-      visibleNotifications,
+      notifications,
       unreadCount,
       hasUnread,
       hasUnreadNotifsBadge,
