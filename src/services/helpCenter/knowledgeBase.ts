@@ -682,7 +682,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Delivery Address for Orders',
     shortTitle: 'Change Address',
     responses: [
-      'Can you change your delivery address for an active order?\n\n• **Before Dispatch**: Yes! Go to Orders, tap your order details, and tap **Edit Shipping Address**.\n• **After Dispatch**: Once an order is with the courier partner, the delivery address cannot be edited directly in-app due to logistics routing. However, you can tap below to connect with our support team, and we can instruct the courier hub before out-for-delivery.\n• Alternatively, you can decline delivery and re-order to your new address.',
+      'Can you change your delivery address for an active order?\n\n• **Before the seller packs it**: Yes! Go to **My Orders**, open the order and tap **Edit Shipping Address**, then pick a saved address or add a new one. The new address applies to every item from that checkout. You can change it up to **2 times** per order, and only to pincodes our courier partners deliver to.\n• **After the seller packs it**: The courier label is already printed, so the address can\'t be edited in the app. Tap below to contact our support team and we\'ll try to instruct the courier hub before out-for-delivery.\n• Alternatively, you can decline delivery and re-order to your new address.',
     ],
     suggestedQuestions: [
       'How do I cancel my order?',
@@ -701,10 +701,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_invoice_download',
     intentId: 'orders.invoice_download',
     category: 'orders',
-    title: 'Downloading GST Invoices for Orders',
-    shortTitle: 'Download Invoice',
+    title: 'Order Statements & Receipts (No GST Invoices)',
+    shortTitle: 'Order Statements',
     responses: [
-      'Official GST tax invoices are generated automatically for every purchase on Cikka Mall:\n\n1. Open the **Orders** tab.\n2. Select the completed/delivered order.\n3. Tap **Download Invoice (PDF)**.\n\nThe invoice includes full GSTIN details, HSN codes, and seller information, making it valid for business input tax credit (ITC) and manufacturer brand warranty claims.',
+      'Cikka does **not** provide GST tax invoices for orders. Instead, you can check and keep your order details on paper through your statements:\n\n1. **Monthly Statements**: Open **Statements** from the **Home** screen (or **Profile** > **Statements & Payment Receipts**) to view your month-wise summary and payment receipts.\n2. **Particular Card’s Statement**: Open the **Cikka Pay** tab, select your credit card, and tap **Statements** to view that specific card’s statement and order records.',
     ],
     suggestedQuestions: [
       'Where is my order?',
@@ -713,8 +713,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'orders',
-      label: 'View Invoices in Orders →',
+      screen: 'statements',
+      label: 'View Monthly Statements →',
     },
     metadata: { verified: true, module: 'Mall' },
   },
@@ -727,7 +727,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'How to Earn CI Points on Cikka',
     shortTitle: 'Earn CI Points',
     responses: [
-      'You earn guaranteed CI Points and cashback across Cikka Pay and Cikka Mall:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and cashback on every transaction.\n2. **Utility & BBPS Payments**: Pay your FASTag and electricity bills on Cikka Pay to earn CI Points and cashback.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant cashback on every completed order.',
+      'You earn guaranteed CI Points and cashback across Cikka Pay and Cikka Mall:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and cashback on every transaction.\n2. **Utility & BBPS Payments**: Pay your FASTag, electricity, and loan EMI bills on Cikka Pay to earn CI Points and cashback.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant cashback on every completed order.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
@@ -837,7 +837,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Instant Cashback & CI Points',
     shortTitle: 'Cashback & Points',
     responses: [
-      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards Wallet and redeemable for free-of-cost products on Cikka Mall or 521+ brand vouchers in the Rewards Store.\n• **Rewards Wallet Cashback**: Eligible payments unlock cashback directly in your Rewards Wallet, redeemable on Cikka Mall product purchases.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Rewards Wallet.',
+      'Every time you settle a credit card bill or utility bill (Electricity, FASTag, or Loan EMI) on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards Wallet and redeemable for free-of-cost products on Cikka Mall or 521+ brand vouchers in the Rewards Store.\n• **Rewards Wallet Cashback**: Eligible payments unlock cashback directly in your Rewards Wallet, redeemable on Cikka Mall product purchases.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Rewards Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -856,7 +856,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_gift_cards',
     intentId: 'rewards.gift_card_rules',
     category: 'rewards',
-    title: 'Brand Gift Cards & Hubble Vouchers',
+    title: 'Brand Gift Cards & Vouchers',
     shortTitle: 'Gift Card Rules',
     responses: [
       'The Cikka Reward Store offers instant digital vouchers for India’s top brands (Amazon, Flipkart, Swiggy, Zomato, Myntra, Uber, Nykaa, MakeMyTrip):\n\n• **Instant Delivery**: Your 16-digit voucher code and PIN are generated immediately upon redemption.\n• **Validity**: Brand vouchers typically carry a 12-month validity period from the date of issue.\n• **How to Redeem**: Copy the voucher code and paste it in the Gift Card section on the respective merchant’s app or website.',
@@ -903,7 +903,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Checking Points & Wallet Balance',
     shortTitle: 'Check Balance',
     responses: [
-      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and on your Profile dashboard.\n• **Wallet Cash**: Tap the **Wallet** tab at the bottom to see your total withdrawable rupee cash balance and lifetime earnings history.',
+      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and in your **Rewards Wallet**.\n• **Cashback**: Open the **Rewards Wallet** tab to view your available cashback balance and lifetime earnings history.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
@@ -1048,7 +1048,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Registered Email Address',
     shortTitle: 'Change Email',
     responses: [
-      'To update the email address where your order invoices and payment receipts are sent:\n\n1. Go to **Profile** > **Edit Profile**.\n2. Tap on the **Email Address** field.\n3. Enter your new email and tap **Send Verification**.\n4. Enter the 6-digit confirmation code sent to your new inbox.',
+      'To update the email address where your monthly statements and payment receipts are sent:\n\n1. Go to **Profile** > **Edit Profile**.\n2. Tap on the **Email Address** field.\n3. Enter your new email and tap **Send Verification**.\n4. Enter the 6-digit confirmation code sent to your new inbox.',
     ],
     suggestedQuestions: [
       'How to update registered phone number?',

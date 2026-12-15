@@ -1,9 +1,19 @@
 import { CachedImage as Image } from '../components/ui/CachedImage';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { getCIPointsForPrice, getRedemptionPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
+import { useWishlist } from '@/context/WishlistContext';
+import {
+  getCIPointsForPrice,
+  getRedemptionPointsForPrice,
+  isSpecialSellerBrand,
+  isSpecialSellerProduct,
+  type MallProduct,
+} from '@/data/mallCatalog';
+import { useMallProducts } from '@/hooks/useMallProducts';
 import { useMallQuote } from '@/hooks/useMallQuote';
+import { getSimilarProductsForCart } from '@/utils/similarProducts';
 import {
   buildQuoteItems,
   formatRupees,
@@ -47,12 +57,27 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const insets = useSafeAreaInsets();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
   const { wallet, refreshWallet } = useWallet();
+  const { isFavorite, toggleWishlist } = useWishlist();
+  const { products: catalogProducts } = useMallProducts({ autoFetch: true });
 
   const [applyCashback, setApplyCashback] = useState(false);
   const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
 
+  const similarProducts = React.useMemo(
+    () => getSimilarProductsForCart(cartItems, catalogProducts, Math.min(12, Math.max(8, cartItems.length * 4))),
+    [cartItems, catalogProducts]
+  );
+
+  const handleOpenSimilarProduct = (sim: MallProduct, simIsSpecial: boolean) => {
+    onNavigate?.('mall-product', {
+      id: sim.id,
+      product: JSON.stringify(sim),
+      bgColor: simIsSpecial ? '#DBEAFE' : '#ffffff',
+    });
+  };
+
   React.useEffect(() => {
-    refreshWallet().catch(() => {});
+    refreshWallet().catch(() => { });
   }, [refreshWallet]);
 
   const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
@@ -145,11 +170,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     () =>
       quoteItems.length > 0 && blockedItems.length === 0
         ? {
-            items: quoteItems,
-            deliveryOption,
-            useCashback: applyCashback && hasCashback,
-            availableCashback: realCashbackBalance,
-          }
+          items: quoteItems,
+          deliveryOption,
+          useCashback: applyCashback && hasCashback,
+          availableCashback: realCashbackBalance,
+        }
         : null,
     [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, realCashbackBalance]
   );
@@ -450,6 +475,80 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                   </View>
                 )}
               </TouchableOpacity>
+            ) : null}
+
+            {/* Similar Products Suggestion Rail (based on items currently in the cart) */}
+            {similarProducts.length > 0 ? (
+              <View style={styles.similarSection}>
+                <View style={styles.similarHeaderRow}>
+                  <Text style={styles.similarSectionTitle}>SIMILAR PRODUCTS</Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  style={styles.similarScroll}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.similarScrollContent}
+                >
+                  {similarProducts.map((sim) => {
+                    const simSpecial = Boolean(
+                      sim.isSpecialSeller || isSpecialSellerProduct(sim) || isSpecialSellerBrand(sim.brand)
+                    );
+                    const simPts = getCIPointsForPrice(Number(sim.price || 0), 1, simSpecial);
+                    const simCardBg = simSpecial ? '#DBEAFE' : '#EDF3F9';
+                    const isSimFav = isFavorite(sim.id);
+
+                    return (
+                      <View key={sim.id} style={styles.similarCardOuter}>
+                        <TouchableOpacity
+                          style={[styles.similarCard, { backgroundColor: simCardBg }]}
+                          activeOpacity={0.88}
+                          onPress={() => handleOpenSimilarProduct(sim, simSpecial)}
+                        >
+                          <View style={styles.similarImageWrap}>
+                            <Image source={{ uri: sim.image }} style={styles.similarImage} resizeMode="cover" />
+                          </View>
+
+                          <View style={[styles.similarInfoWrap, { backgroundColor: simCardBg }]}>
+                            <View style={styles.similarBrandRow}>
+                              <Text style={styles.similarBrand} numberOfLines={1}>
+                                {sim.brand?.toUpperCase() || 'OFFICIAL'}
+                              </Text>
+                              <View style={styles.similarRatingWrap}>
+                                <Text style={styles.similarStar}>★</Text>
+                                <Text style={styles.similarRatingScore}>
+                                  {sim.rating ? Number(sim.rating).toFixed(1) : '4.9'}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <Text style={styles.similarTitle} numberOfLines={1}>
+                              {sim.title}
+                            </Text>
+
+                            <View style={styles.similarPriceRow}>
+                              <Text style={styles.similarPrice}>
+                                ₹{Number(sim.price || 0).toLocaleString('en-IN')}
+                              </Text>
+                              <View style={styles.similarPointsBadge}>
+                                <Text style={styles.similarPointsBadgeText}>+{simPts}</Text>
+                              </View>
+                            </View>
+                          </View>
+                        </TouchableOpacity>
+
+                        <AnimatedHeartButton
+                          isFav={isSimFav}
+                          onPress={() => toggleWishlist(sim.id)}
+                          size={15}
+                          buttonSize={32}
+                          style={styles.similarHeartBtn}
+                        />
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </View>
             ) : null}
 
             {/* Bill Breakdown Summary Card (server quote) */}
@@ -1153,5 +1252,129 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: '#64748b',
+  },
+
+  /* ── SIMILAR PRODUCTS RAIL (Exact Cikka Mall Product Card Design) ── */
+  similarSection: {
+    marginHorizontal: -16,
+    backgroundColor: '#e8ecf2',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(203, 213, 225, 0.85)',
+    paddingVertical: 14,
+    gap: 10,
+  },
+  similarHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  similarSectionTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.8,
+  },
+  similarScroll: {
+    width: '100%',
+  },
+  similarScrollContent: {
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 2,
+  },
+  similarCardOuter: {
+    width: 158,
+    position: 'relative',
+  },
+  similarCard: {
+    width: '100%',
+    borderRadius: 21,
+    backgroundColor: '#EDF3F9',
+    overflow: 'hidden',
+    borderWidth: 0,
+    borderColor: 'transparent',
+  },
+  similarImageWrap: {
+    width: '100%',
+    height: 148,
+    backgroundColor: '#0F172A',
+    position: 'relative',
+    overflow: 'hidden',
+    borderTopLeftRadius: 21,
+    borderTopRightRadius: 21,
+  },
+  similarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  similarHeartBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 25,
+  },
+  similarInfoWrap: {
+    backgroundColor: '#EDF3F9',
+    paddingHorizontal: 11,
+    paddingTop: 9,
+    paddingBottom: 12,
+  },
+  similarBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  similarBrand: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  similarRatingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+  },
+  similarStar: {
+    color: '#F59E0B',
+    fontSize: 11,
+  },
+  similarRatingScore: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  similarTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+    lineHeight: 17,
+  },
+  similarPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  similarPrice: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  similarPointsBadge: {
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 9,
+  },
+  similarPointsBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#9333EA',
   },
 });
