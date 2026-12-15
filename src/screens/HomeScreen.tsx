@@ -5,7 +5,6 @@ import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/Ban
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
 import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
-import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
@@ -415,8 +414,7 @@ export default function HomeScreen({
     };
   }, [cards, nowTick]);
 
-  // Saved Cards Modal State
-  const [savedCardsDrawerVisible, setSavedCardsDrawerVisible] = useState(false);
+  // Saved Cards Modal State (removed — Cards button navigates to SavedCardsScreen)
 
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
@@ -1590,7 +1588,7 @@ export default function HomeScreen({
                     isCompactPhoneHeight && { height: 38, borderRadius: 12 },
                   ]}
                   activeOpacity={0.85}
-                  onPress={() => setSavedCardsDrawerVisible(true)}
+                  onPress={() => onNavigate?.('saved-cards', { from: 'home' })}
                 >
                   <Svg
                     width={isTablet ? Math.round(16 * tScale) : 16}
@@ -2448,15 +2446,6 @@ export default function HomeScreen({
         onGotIt={handleWalletGotIt}
       />
 
-      {/* Saved Cards Drawer Modal (Matches Profile > Cards with minimal blur backdrop) */}
-      <SavedCardsDrawerModal
-        visible={savedCardsDrawerVisible}
-        onClose={() => setSavedCardsDrawerVisible(false)}
-        onAddCard={() => {
-          setSavedCardsDrawerVisible(false);
-          openAddCard();
-        }}
-      />
       {/* Duplicate / Invalid Card Modal */}
       <CardDuplicateModal
         visible={duplicateModalVisible}

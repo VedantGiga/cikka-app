@@ -13,6 +13,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+/**
+ * Set when the tabs layout showed MallSkeleton as a stand-in while the real Mall screen was being
+ * built. MallScreen then reveals its content straight away instead of showing a second skeleton.
+ */
+let mallPlaceholderShown = false;
+export const markMallPlaceholderShown = () => { mallPlaceholderShown = true; };
+export const wasMallPlaceholderShown = () => mallPlaceholderShown;
+
 export interface MallSkeletonProps {
   topInset?: number;
   isActive?: boolean;

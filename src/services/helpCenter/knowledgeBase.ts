@@ -117,7 +117,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'About Cikka & AI Ambassador',
     shortTitle: 'About Cikka',
     responses: [
-      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated, verified lifestyle and electronics brands with guaranteed cashback.\n• **Rewards**: Earn CI Points and cashback that you can use as a discount on Cikka Mall purchases.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
+      'Cikka is India’s premier fintech and curated shopping platform designed to empower your financial journey:\n\n• **Cikka Pay**: Pay all your credit card and utility bills with 100% zero convenience fees and instant settlement via BBPS.\n• **Cikka Mall**: Shop curated lifestyle, cosmetic, bags, shoes, and fashion items with guaranteed rewards.\n• **Rewards**: Earn CI Points and Rewards Wallet cashback on every single transaction.\n\nI am your dedicated AI Ambassador, built right into the app to take care of your queries and ensure you never have to wait for human support!',
     ],
     suggestedQuestions: [
       'What can you do for me?',
@@ -486,50 +486,6 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     metadata: { verified: true, module: 'BBPS' },
   },
 
-  'bbps.mobile_recharge': {
-    id: 'kb_mobile_recharge',
-    intentId: 'bbps.mobile_recharge',
-    category: 'bbps',
-    title: 'Mobile Postpaid Bill Payment',
-    shortTitle: 'Mobile Postpaid',
-    responses: [
-      'Cikka supports instant **Mobile Postpaid** bill payments via BBPS with zero convenience fees:\n\n1. Open the **Pay** tab and tap **Mobile Postpaid**.\n2. Select your telecom operator (Jio, Airtel, Vodafone Idea / Vi, or BSNL).\n3. Enter your 10-digit postpaid mobile number to fetch your live due amount.\n4. Pay securely via UPI and earn guaranteed CI Points and scratch cards.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'How do I redeem my CI Points?',
-      'Where can I find my BBPS UTR receipt?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'mobile-recharge',
-      label: 'Pay Mobile Postpaid →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
-  'bbps.dth': {
-    id: 'kb_dth',
-    intentId: 'bbps.dth',
-    category: 'bbps',
-    title: 'DTH Recharge on Cikka',
-    shortTitle: 'DTH Recharge',
-    responses: [
-      'Recharge your DTH connection in seconds with zero convenience fees on Cikka:\n\n• Supported operators: Tata Play (Tata Sky), Airtel Digital TV, Dish TV, Sun Direct, and D2H.\n• Open **Pay → DTH**, select your operator, enter your Subscriber ID / Registered Mobile Number, pick an amount, and pay via UPI for instant activation.',
-    ],
-    suggestedQuestions: [
-      'How to recharge FASTag on Cikka?',
-      'When are cashback and CI Points credited?',
-      'What are my pending bills?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'dth',
-      label: 'Recharge DTH →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
   'bbps.fastag': {
     id: 'kb_fastag',
     intentId: 'bbps.fastag',
@@ -552,57 +508,14 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     metadata: { verified: true, module: 'BBPS' },
   },
 
-  'bbps.gas_water_broadband': {
-    id: 'kb_gas_water_broadband',
-    intentId: 'bbps.gas_water_broadband',
-    category: 'bbps',
-    title: 'Gas, Water, Broadband & Cable TV Bills',
-    shortTitle: 'Utility Bills',
-    responses: [
-      'You can settle all your household utilities under the **Pay** tab on Cikka:\n\n• **Piped Gas (PNG)**: IGL, MGL, Adani Total Gas, Gujarat Gas, etc.\n• **Water Boards**: Delhi Jal Board, Bangalore Water (BWSSB), MCGM Mumbai, Hyderabad Water, etc.\n• **Broadband & Landline**: JioFiber, Airtel Xstream, ACT Fibernet, Hathway, BSNL Broadband, and Landline Postpaid.\n• **Cable TV**: Hathway, DEN, Asianet, and more.\n\nAll payments are free of convenience charges and backed by official BBPS receipts.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'Are there any convenience fees on bill payments?',
-      'When are cashback and CI Points credited?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'pay-see-all',
-      label: 'Browse All Billers →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
-  'bbps.lpg_cylinder': {
-    id: 'kb_lpg_cylinder',
-    intentId: 'bbps.lpg_cylinder',
-    category: 'bbps',
-    title: 'LPG Gas Cylinder Booking via BBPS',
-    shortTitle: 'Book Cylinder',
-    responses: [
-      'You can book and pay for your LPG cooking gas cylinder directly on Cikka:\n\n1. Go to the **Pay** tab and select **Book Cylinder** (or **LPG Gas**).\n2. Choose your provider (Indane, HP Gas, or Bharat Gas).\n3. Enter your Registered Mobile Number or 17-digit LPG ID to fetch your booking details.\n4. Complete payment via UPI and receive an instant BBPS confirmation receipt.',
-    ],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'Where can I find my BBPS UTR receipt?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'book-cylinder',
-      label: 'Book Cylinder →',
-    },
-    metadata: { verified: true, module: 'BBPS' },
-  },
-
   'bbps.loan_insurance': {
     id: 'kb_loan_insurance',
     intentId: 'bbps.loan_insurance',
     category: 'bbps',
-    title: 'Loan EMI, Insurance & Civic Payments',
-    shortTitle: 'Finance & Civic Bills',
+    title: 'Loan EMI Payments via BBPS',
+    shortTitle: 'Loan EMI',
     responses: [
-      'Beyond utilities, Cikka’s BBPS Pay hub also supports finance, travel, and civic payments:\n\n• **Finance**: Loan Repayment (EMIs), Insurance premiums (LIC, Health & Life), Recurring Deposits, and Mutual Funds.\n• **Travel & Commute**: FASTag, Metro Card recharge, and EV Charging.\n• **Civic & Housing**: Municipal Taxes and Housing Society dues.\n\nAll transactions are processed via NPCI-backed Setu BBPS with instant receipts in Payment History.',
+      'You can pay your **Loan EMIs** quickly on Cikka via NPCI-backed Setu BBPS with zero convenience fees:\n\n1. Go to the **Pay** tab and select **Loan Repayment**.\n2. Choose your lender or NBFC.\n3. Enter your Loan Account Number to fetch your live EMI due.\n4. Complete payment securely via UPI and get instant BBPS receipts in Payment History.',
     ],
     suggestedQuestions: [
       'Where can I find my BBPS UTR receipt?',
@@ -611,7 +524,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     actionHook: {
       type: 'navigate',
       screen: 'pay-see-all',
-      label: 'Explore All Services →',
+      label: 'Pay Loan EMI →',
     },
     metadata: { verified: true, module: 'BBPS' },
   },
@@ -769,7 +682,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Delivery Address for Orders',
     shortTitle: 'Change Address',
     responses: [
-      'Can you change your delivery address for an active order?\n\n• **Before Dispatch**: Yes! Go to Orders, tap your order details, and tap **Edit Shipping Address**.\n• **After Dispatch**: Once an order is with the courier partner, the delivery address cannot be edited directly in-app due to logistics routing. However, you can tap below to connect with our support team, and we can instruct the courier hub before out-for-delivery.\n• Alternatively, you can decline delivery and re-order to your new address.',
+      'Can you change your delivery address for an active order?\n\n• **Before the seller packs it**: Yes! Go to **My Orders**, open the order and tap **Edit Shipping Address**, then pick a saved address or add a new one. The new address applies to every item from that checkout. You can change it up to **2 times** per order, and only to pincodes our courier partners deliver to.\n• **After the seller packs it**: The courier label is already printed, so the address can\'t be edited in the app. Tap below to contact our support team and we\'ll try to instruct the courier hub before out-for-delivery.\n• Alternatively, you can decline delivery and re-order to your new address.',
     ],
     suggestedQuestions: [
       'How do I cancel my order?',
@@ -788,10 +701,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_invoice_download',
     intentId: 'orders.invoice_download',
     category: 'orders',
-    title: 'Downloading GST Invoices for Orders',
-    shortTitle: 'Download Invoice',
+    title: 'Order Statements & Receipts (No GST Invoices)',
+    shortTitle: 'Order Statements',
     responses: [
-      'Official GST tax invoices are generated automatically for every purchase on Cikka Mall:\n\n1. Open the **Orders** tab.\n2. Select the completed/delivered order.\n3. Tap **Download Invoice (PDF)**.\n\nThe invoice includes full GSTIN details, HSN codes, and seller information, making it valid for business input tax credit (ITC) and manufacturer brand warranty claims.',
+      'Cikka does **not** provide GST tax invoices for orders. Instead, you can check and keep your order details on paper through your statements:\n\n1. **Monthly Statements**: Open **Statements** from the **Home** screen (or **Profile** > **Statements & Payment Receipts**) to view your month-wise summary and payment receipts.\n2. **Particular Card’s Statement**: Open the **Cikka Pay** tab, select your credit card, and tap **Statements** to view that specific card’s statement and order records.',
     ],
     suggestedQuestions: [
       'Where is my order?',
@@ -800,8 +713,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'orders',
-      label: 'View Invoices in Orders →',
+      screen: 'statements',
+      label: 'View Monthly Statements →',
     },
     metadata: { verified: true, module: 'Mall' },
   },
@@ -814,12 +727,12 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'How to Earn CI Points on Cikka',
     shortTitle: 'Earn CI Points',
     responses: [
-      'You earn guaranteed CI Points and cashback across Cikka Pay and Cikka Mall:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and cashback on every transaction.\n2. **Utility & BBPS Payments**: Pay your FASTag and electricity bills on Cikka Pay to earn CI Points and cashback.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant cashback on every completed order.',
+      'You earn guaranteed CI Points and cashback across Cikka Pay and Cikka Mall:\n\n1. **Credit Card Bill Payments**: Settle your monthly credit card statements on Cikka Pay to earn guaranteed CI Points and cashback on every transaction.\n2. **Utility & BBPS Payments**: Pay your FASTag, electricity, and loan EMI bills on Cikka Pay to earn CI Points and cashback.\n3. **Curated Shopping on Cikka Mall**: Earn bonus CI Points and instant cashback on every completed order.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
     ],
     actionHook: {
       type: 'navigate',
@@ -840,7 +753,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'Do CI Points ever expire?',
     ],
     actionHook: {
@@ -861,7 +774,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
       'Here are our guaranteed crediting timelines:\n\n• **Credit Card & Utility Bill Payments**: CI Points and cashback are credited **instantly** the moment your BBPS payment is confirmed.\n• **Cikka Mall Purchases**: Cashback is credited to your Rewards Wallet right away.\n• **Where it goes**: All CI Points and cashback are added to your **Rewards Wallet**, ready to use on your next Cikka Mall purchase.',
     ],
     suggestedQuestions: [
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
       'Where can I check my reward balance?',
     ],
@@ -877,20 +790,20 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_wallet_cashback',
     intentId: 'rewards.wallet_cashback',
     category: 'rewards',
-    title: 'Rewards Wallet Explained',
-    shortTitle: 'Wallet Cashback',
+    title: 'Rewards Wallet Cashback & CI Points Explained',
+    shortTitle: 'Rewards Wallet',
     responses: [
-      'Your **Rewards Wallet** holds your **CI Points** and your **cashback** earned from bill payments and shopping:\n\n• **Cashback**: Use it as a **discount on Cikka Mall purchases**. Turn on **Use cashback** in your bag and it is taken off your order total (up to 20% of your items, max ₹200 per order).\n• **CI Points**: Redeem them in the **Rewards Store** (6 CI Points = ₹1).\n• **Not withdrawable**: Cashback and CI Points can’t be transferred to a bank account or UPI, and can’t be used for bill payments. They are only for saving on Cikka Mall.',
+      'Whatever **Cashback** and **CI Points** Cikka offers on any transaction over **Cikka Pay** and **Cikka Mall** are credited directly into your **Rewards Wallet**:\n\n• **Cashback Usage**: Cashback is redeemable **only for Cikka Mall product purchases** (not on any bill payments and cannot be withdrawn to a bank account).\n• **CI Points Usage**: CI Points can be used to get **products free of cost on Cikka Mall** and to unlock **brand coupons & vouchers on the Rewards Store**.\n• **Claiming to Main Cikka Account**: Eligible rewards from your Rewards Wallet can be claimed into your **main Cikka account** based on order return and cancellation parameters.',
     ],
     suggestedQuestions: [
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'View Wallet Balance →',
+      label: 'View Rewards Wallet →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -899,10 +812,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_cashback_withdrawal',
     intentId: 'rewards.cashback_withdrawal',
     category: 'rewards',
-    title: 'Can I Withdraw My Cashback?',
-    shortTitle: 'Cashback Withdrawal',
+    title: 'Claiming Rewards to Your Main Cikka Account',
+    shortTitle: 'Claim Rewards',
     responses: [
-      'Cashback **can’t be withdrawn** to a bank account or UPI. It is a discount you can use on **Cikka Mall purchases**:\n\n1. Add products to your bag on **Cikka Mall**.\n2. Turn on **Use cashback** in your bag.\n3. Your cashback is taken off the order total (up to 20% of your items, max ₹200 per order).\n\nIf you cancel the order before it is dispatched, the cashback you used goes straight back to your Rewards Wallet.',
+      'All rewards (Cashback & CI Points) earned on Cikka Pay and Cikka Mall go directly into your **Rewards Wallet**. You can claim them into your **main Cikka account** (not to a bank account) subject to return and cancellation rules:\n\n1. Open the **Rewards Wallet** tab.\n2. Select eligible rewards once the order return/cancellation window clears.\n3. Tap **Claim to Cikka Account**.\n\n• **Cashback** can only be redeemed on **Cikka Mall** product purchases (not on bill payments).\n• **CI Points** can be redeemed for **free-of-cost products on Cikka Mall** and **brand coupons & vouchers on the Rewards Store**.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -911,8 +824,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'mall',
-      label: 'Shop on Cikka Mall →',
+      screen: 'wallet',
+      label: 'Open Rewards Wallet →',
     },
     metadata: { verified: true, module: 'Rewards' },
   },
@@ -924,7 +837,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Instant Cashback & CI Points',
     shortTitle: 'Cashback & Points',
     responses: [
-      'Every time you settle a credit card bill or utility recharge on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards balance and redeemable across 521+ brand vouchers or Cikka Mall.\n• **Cashback**: Eligible payments add cashback to your Rewards Wallet, which you can use as a discount on Cikka Mall.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Wallet.',
+      'Every time you settle a credit card bill or utility bill (Electricity, FASTag, or Loan EMI) on Cikka, you earn guaranteed rewards:\n\n• **CI Points**: Credited directly to your Rewards Wallet and redeemable for free-of-cost products on Cikka Mall or 521+ brand vouchers in the Rewards Store.\n• **Rewards Wallet Cashback**: Eligible payments unlock cashback directly in your Rewards Wallet, redeemable on Cikka Mall product purchases.\n• **Easy Tracking**: Check all earned rewards anytime from your Rewards tab and Rewards Wallet.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -943,14 +856,14 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_gift_cards',
     intentId: 'rewards.gift_card_rules',
     category: 'rewards',
-    title: 'Brand Gift Cards & Hubble Vouchers',
+    title: 'Brand Gift Cards & Vouchers',
     shortTitle: 'Gift Card Rules',
     responses: [
       'The Cikka Reward Store offers instant digital vouchers for India’s top brands (Amazon, Flipkart, Swiggy, Zomato, Myntra, Uber, Nykaa, MakeMyTrip):\n\n• **Instant Delivery**: Your 16-digit voucher code and PIN are generated immediately upon redemption.\n• **Validity**: Brand vouchers typically carry a 12-month validity period from the date of issue.\n• **How to Redeem**: Copy the voucher code and paste it in the Gift Card section on the respective merchant’s app or website.',
     ],
     suggestedQuestions: [
       'Can I cancel or refund a gift card?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -972,7 +885,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -990,11 +903,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Checking Points & Wallet Balance',
     shortTitle: 'Check Balance',
     responses: [
-      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and on your Profile dashboard.\n• **Cashback**: Open your **Rewards Wallet** to see your cashback balance and history. Use it as a discount on your next Cikka Mall order.',
+      'You can check your live reward balance anytime:\n\n• **CI Points**: Visible at the top of the **Rewards** tab and in your **Rewards Wallet**.\n• **Cashback**: Open the **Rewards Wallet** tab to view your available cashback balance and lifetime earnings history.',
     ],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
@@ -1113,7 +1026,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Registered Mobile Number',
     shortTitle: 'Change Mobile Number',
     responses: [
-      'Because your mobile number is tied directly to your financial identity and BBPS card linking, updating it requires two-factor verification:\n\n1. Go to **Profile** > **Account Settings**.\n2. Tap **Change Phone Number**.\n3. Enter your new mobile number.\n4. Verify OTP on both your current registered number and your new number.\n\nOnce verified, all your linked cards, rewards, and order history transfer automatically to your new number.',
+      'Changing your registered mobile number is **not possible** once your account is created.\n\nBecause your mobile number is permanently tied to your financial identity, KYC/PAN verification, and BBPS card linking, it cannot be updated or transferred to a new number.\n\nIf you need to use a new mobile number, please create a new Cikka account with that number or raise a support ticket below for assistance.',
     ],
     suggestedQuestions: [
       'How to update email address?',
@@ -1122,8 +1035,8 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'profile',
-      label: 'Update Phone in Profile →',
+      screen: 'help-support',
+      label: 'Raise a Support Ticket →',
     },
     metadata: { verified: true, module: 'Account' },
   },
@@ -1135,7 +1048,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Registered Email Address',
     shortTitle: 'Change Email',
     responses: [
-      'To update the email address where your order invoices and payment receipts are sent:\n\n1. Go to **Profile** > **Edit Profile**.\n2. Tap on the **Email Address** field.\n3. Enter your new email and tap **Send Verification**.\n4. Enter the 6-digit confirmation code sent to your new inbox.',
+      'To update the email address where your monthly statements and payment receipts are sent:\n\n1. Go to **Profile** > **Edit Profile**.\n2. Tap on the **Email Address** field.\n3. Enter your new email and tap **Send Verification**.\n4. Enter the 6-digit confirmation code sent to your new inbox.',
     ],
     suggestedQuestions: [
       'How to update registered phone number?',
@@ -1162,7 +1075,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     suggestedQuestions: [
       'Is my personal and financial data safe?',
       'What are my pending bills?',
-      'How do I use my cashback on Cikka Mall?',
+      'How do I claim rewards to my main Cikka account?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1224,7 +1137,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Selling on Cikka Mall & Merchant Onboarding',
     shortTitle: 'Seller Onboarding',
     responses: [
-      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Visit our partner portal at `cikka.club/seller` or contact our Merchant Onboarding team.\n• **Benefits**: Direct access to credit card power users, zero listing fees, integrated shipping, and weekly merchant payouts.',
+      'Join India’s fastest-growing curated lifestyle marketplace:\n\n• **Requirements**: A valid Indian GSTIN, active business bank account, and high-quality product catalog.\n• **Application**: Apply on our partner portal at `seller.cikka.club` or reach out to our team at `business@cikka.club`.\n• **Benefits**: Direct access to credit card power users, zero listing fees, automated BlueDart/Delhivery courier integration, and weekly merchant payouts.',
     ],
     suggestedQuestions: [
       'What are the product approval guidelines for sellers?',

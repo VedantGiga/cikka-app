@@ -396,7 +396,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   );
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, token, updateUserProfile, logout } = useAuth();
+  const { user, token, updateUserProfile, logout, refreshUser } = useAuth();
   const { refreshNotifications } = useNotifications();
   const { wallet, claimAppRatingReward, refreshWallet } = useWallet();
   const appRatingClaimed = wallet.appRatingClaimed;
@@ -462,17 +462,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   const userName = toProperTitleCase(user?.name);
   const userPhone = formatDisplayPhone(user?.phone);
-  const referralCode = useMemo(() => {
-    const explicitCode = String((user as any)?.referralCode || '').trim().toUpperCase();
-    if (explicitCode) return explicitCode;
-    if (userName && userName !== 'Cikka Member') {
-      return `CIKKA-${userName.split(' ')[0].toUpperCase()}`;
+  // Only ever show the user's REAL code from the server. The old made-up fallbacks
+  // (CIKKA-<NAME>, CIKKA-<id>) don't exist in the database, so friends using them got nothing.
+  const referralCode = useMemo(
+    () => String((user as any)?.referralCode || '').trim().toUpperCase(),
+    [user],
+  );
+  // Older sessions may not have the code cached yet — fetch it once from /user-auth/me.
+  useEffect(() => {
+    if (token && user?.id && !referralCode) {
+      refreshUser().catch(() => { });
     }
-    if (user?.id) {
-      return `CIKKA-${user.id.slice(-6).toUpperCase()}`;
-    }
-    return 'CIKKA6000';
-  }, [user, userName]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.id, referralCode]);
   const referralInviteUrl = buildReferralInviteUrl(referralCode);
   const referralInviteDisplay = referralInviteUrl.replace(/^https?:\/\//, '');
 
@@ -1672,11 +1674,21 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [sharingReferral, setSharingReferral] = useState(false);
 
   const handleCopyReferralCode = async () => {
+    if (!referralCode) {
+      showToast('Fetching your referral code… try again in a moment.');
+      refreshUser().catch(() => { });
+      return;
+    }
     await copyToClipboard(referralCode);
     showToast(`📋 Referral code ${referralCode} copied to clipboard!`);
   };
 
   const handleCopyReferralLink = async () => {
+    if (!referralCode) {
+      showToast('Fetching your referral code… try again in a moment.');
+      refreshUser().catch(() => { });
+      return;
+    }
     await copyToClipboard(referralInviteUrl);
     showToast(`🔗 Invite link copied to clipboard!`);
   };
@@ -1727,6 +1739,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const handleShareReferral = async () => {
+    if (!referralCode) {
+      showToast('Fetching your referral code… try again in a moment.');
+      refreshUser().catch(() => { });
+      return;
+    }
     setSharingReferral(true);
     try {
       const { message } = buildReferralShareMessage(referralCode);
@@ -2034,6 +2051,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </Svg>
               </View>
             </TouchableOpacity>
+
           </View>
 
           {/* ─── SECTION 3: PREFERENCES ─── */}
@@ -3798,7 +3816,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ══════════════════════════════════════════════════════════════════════ */}
         <ReferralInviteModal
           visible={activeDrawer === 'referrals'}
-          referralCode={referralCode}
+          referralCode={referralCode || '••••••'}
           onClose={() => setActiveDrawer('none')}
           onCopyInvite={handleCopyReferralLink}
           onShare={handleShareReferral}

@@ -770,7 +770,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                           </TouchableOpacity>
                           {isExpanded && (
                             <View style={styles.faqAnswerBody}>
-                              <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
+                              <Text style={styles.faqAnswerText} selectable>{renderFormattedCopy(answerText)}</Text>
                               <View style={styles.faqActionRow}>
                                 <TouchableOpacity
                                   style={styles.faqTicketLinkBtn}

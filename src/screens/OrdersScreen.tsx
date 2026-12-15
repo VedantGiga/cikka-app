@@ -19,6 +19,7 @@ import { apiRequest, isApiError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
+import { ChangeAddressSheet } from '@/components/orders/ChangeAddressSheet';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -57,6 +58,8 @@ export interface OrderItem {
   trackingHistory?: TrackingStep[];
   rating?: number;
   canCancel?: boolean;
+  /** True only while PENDING with no courier booked (seller hasn't packed yet). */
+  canEditAddress?: boolean;
   shippingAddress?: string | null;
   pincode?: string | null;
   items?: Array<{
@@ -304,6 +307,14 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
     } finally {
       setCancellingOrderId(null);
     }
+  };
+
+  // ── Delivery address change (only before the seller packs) ──
+  const [addressSheetOrder, setAddressSheetOrder] = useState<OrderItem | null>(null);
+  const openAddressSupport = (order: OrderItem) => {
+    setAddressSheetOrder(null);
+    setSelectedOrderForTracking(null);
+    onNavigate?.('help-support', { orderId: order.id, topic: 'address-change' });
   };
 
   const handleCancelOrder = (order: OrderItem) => {
@@ -601,6 +612,23 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               </View>
             ) : null}
 
+            {selectedOrderForTracking?.canEditAddress ? (
+              <TouchableOpacity
+                style={styles.editAddressBtn}
+                activeOpacity={0.8}
+                onPress={() => setAddressSheetOrder(selectedOrderForTracking)}
+              >
+                <Text style={styles.editAddressBtnText}>Edit Shipping Address</Text>
+              </TouchableOpacity>
+            ) : selectedOrderForTracking &&
+              (selectedOrderForTracking.status === 'PACKED' || selectedOrderForTracking.status === 'SHIPPED') ? (
+              <TouchableOpacity activeOpacity={0.8} onPress={() => openAddressSupport(selectedOrderForTracking)}>
+                <Text style={styles.addressSupportText}>
+                  Already packed by the seller, so the address can't be edited here. Change address? Contact support →
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
             {/* Stepper Timeline */}
             <View style={styles.timelineContainer}>
               <Text style={styles.timelineHeading}>Tracking Milestones</Text>
@@ -656,11 +684,49 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
           </ScrollView>
         </BottomSlideSheet>
       </Modal>
+
+      <ChangeAddressSheet
+        visible={!!addressSheetOrder}
+        orderId={addressSheetOrder?.internalId || addressSheetOrder?.id || ''}
+        currentAddress={addressSheetOrder?.shippingAddress}
+        onClose={() => setAddressSheetOrder(null)}
+        onAddNewAddress={() => {
+          setAddressSheetOrder(null);
+          setSelectedOrderForTracking(null);
+          onNavigate?.('add-address', { from: 'orders' });
+        }}
+        onContactSupport={() => addressSheetOrder && openAddressSupport(addressSheetOrder)}
+        onChanged={(r) => {
+          const changed = new Set(r.updatedOrders);
+          const apply = (o: OrderItem): OrderItem =>
+            changed.has(o.id) ? { ...o, shippingAddress: r.shippingAddress, pincode: r.pincode } : o;
+          setOrders((prev) => prev.map(apply));
+          setSelectedOrderForTracking((cur) => (cur ? apply(cur) : cur));
+          setAddressSheetOrder(null);
+          Alert.alert(
+            'Address updated',
+            r.updatedOrders.length > 1
+              ? `All ${r.updatedOrders.length} items from this checkout will be delivered to the new address.`
+              : 'Your order will be delivered to the new address.'
+          );
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  editAddressBtn: {
+    marginTop: 10,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    backgroundColor: '#faf5ff',
+    alignItems: 'center',
+  },
+  editAddressBtnText: { fontSize: 13.5, fontWeight: '700', color: '#7c3aed' },
+  addressSupportText: { marginTop: 10, fontSize: 12.5, lineHeight: 18, color: '#64748b' },
   container: {
     flex: 1,
     backgroundColor: '#ffffff',

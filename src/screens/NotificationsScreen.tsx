@@ -513,7 +513,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                               <Text style={styles.ccTagText}>BILL DUE</Text>
                             </View>
                           </View>
-                                                    <Text style={styles.ccTimeText}>
+                          <Text style={styles.ccTimeText}>
                             {cardItem.createdAt ? formatRelativeTimeFromIso(cardItem.createdAt) : cardItem.time}
                           </Text>
                         </View>
@@ -612,7 +612,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                                 {item.title}
                               </Text>
                             </View>
-                                                        <Text style={styles.rowTime}>
+                            <Text style={styles.rowTime}>
                               {item.createdAt ? formatRelativeTimeFromIso(item.createdAt) : item.time}
                             </Text>
                           </View>

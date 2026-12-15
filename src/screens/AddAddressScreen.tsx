@@ -2,6 +2,7 @@ import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   BackHandler,
   Easing,
@@ -24,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useAddress } from '@/context/AddressContext';
+import { lookupPincode } from '@/services/pincodeLookup';
 import { setPendingAddressReturn } from '@/utils/addressScreenEvents';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -182,6 +184,11 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
       : parseBool(data?.isDefault, addresses.length === 0)
   );
   const [saving, setSaving] = useState(false);
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const lastResolvedPincodeRef = useRef<string>(
+    existingAddress?.pincode ?? (isEditMode ? data?.pincode || '' : '')
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const hydratedEditRef = useRef<string | null>(existingAddress?.id || null);
 
@@ -250,6 +257,44 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
       Keyboard.dismiss();
     }
   }, []);
+
+  useEffect(() => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeLoading(false);
+      return;
+    }
+    if (clean === lastResolvedPincodeRef.current) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setPincodeLoading(true);
+    setPincodeError(null);
+
+    lookupPincode(clean, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          lastResolvedPincodeRef.current = clean;
+          if (res.city) setCity(res.city);
+          if (res.state) setStateVal(res.state);
+          setPincodeError(null);
+        } else {
+          setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPincodeLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pincode]);
 
   const scrollFieldIntoView = useCallback(
     (fieldKey: FocusFieldKey, kbHeight: number) => {
@@ -757,68 +802,79 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             placeholder="e.g. Bandra West, Near St. Andrews"
             placeholderTextColor="#9ca3af"
             returnKeyType="next"
-            onSubmitEditing={() => cityRef.current?.focus()}
+            onSubmitEditing={() => pincodeRef.current?.focus()}
           />
         </View>
 
-        {/* City & State (2 columns) */}
+        {/* Pincode (above City & State so entering 6 digits auto-fills them) */}
+        <View style={styles.fieldGroup} onLayout={handleFieldLayout('pincode')}>
+          <Text style={styles.inputLabel}>PINCODE (REQUIRED) *</Text>
+          <View style={styles.pincodeInputWrap}>
+            <TextInput
+              ref={pincodeRef}
+              style={[styles.textInput, pincodeLoading && { paddingRight: 42 }]}
+              value={pincode}
+              onChangeText={(t) => {
+                const clean = t.replace(/\D/g, '').slice(0, 6);
+                setPincode(clean);
+                if (clean.length < 6) {
+                  setPincodeError(null);
+                  lastResolvedPincodeRef.current = '';
+                  setCity('');
+                  setStateVal('');
+                }
+              }}
+              onFocus={handleFieldFocus('pincode')}
+              placeholder="400050"
+              placeholderTextColor="#9ca3af"
+              keyboardType="numeric"
+              maxLength={6}
+              returnKeyType="done"
+              onSubmitEditing={() => {
+                if (isFormComplete) {
+                  handleSave();
+                } else {
+                  Keyboard.dismiss();
+                }
+              }}
+            />
+            {pincodeLoading && (
+              <ActivityIndicator
+                size="small"
+                color="#7c3aed"
+                style={styles.pincodeSpinner}
+              />
+            )}
+          </View>
+          {pincodeError ? (
+            <Text style={styles.pincodeErrorText}>{pincodeError}</Text>
+          ) : null}
+        </View>
+
+        {/* City & State (2 columns, locked to pincode lookup) */}
         <View style={styles.twoColRow} onLayout={handleRowLayout}>
           <View style={styles.twoColItem}>
             <Text style={styles.inputLabel}>CITY *</Text>
-            <TextInput
-              ref={cityRef}
-              style={styles.textInput}
-              value={city}
-              onChangeText={setCity}
-              onFocus={handleFieldFocus('city')}
-              placeholder="Mumbai"
-              placeholderTextColor="#9ca3af"
-              autoCapitalize="words"
-              returnKeyType="next"
-              onSubmitEditing={() => stateRef.current?.focus()}
-            />
+            <View style={[styles.textInput, styles.textInputLocked, { justifyContent: 'center' }]}>
+              <Text
+                numberOfLines={1}
+                style={[styles.lockedValueText, !city && styles.lockedPlaceholderText]}
+              >
+                {city || 'Auto-filled from pincode'}
+              </Text>
+            </View>
           </View>
           <View style={styles.twoColItem}>
             <Text style={styles.inputLabel}>STATE *</Text>
-            <TextInput
-              ref={stateRef}
-              style={styles.textInput}
-              value={stateVal}
-              onChangeText={setStateVal}
-              onFocus={handleFieldFocus('stateVal')}
-              placeholder="Enter state"
-              placeholderTextColor="#9ca3af"
-              autoCapitalize="words"
-              returnKeyType="next"
-              onSubmitEditing={() => pincodeRef.current?.focus()}
-            />
+            <View style={[styles.textInput, styles.textInputLocked, { justifyContent: 'center' }]}>
+              <Text
+                numberOfLines={1}
+                style={[styles.lockedValueText, !stateVal && styles.lockedPlaceholderText]}
+              >
+                {stateVal || 'Auto-filled from pincode'}
+              </Text>
+            </View>
           </View>
-        </View>
-
-        {/* Pincode */}
-        <View style={styles.fieldGroup} onLayout={handleFieldLayout('pincode')}>
-          <Text style={styles.inputLabel}>PINCODE (REQUIRED) *</Text>
-          <TextInput
-            ref={pincodeRef}
-            style={styles.textInput}
-            value={pincode}
-            onChangeText={(t) => {
-              setPincode(t.replace(/\D/g, '').slice(0, 6));
-            }}
-            onFocus={handleFieldFocus('pincode')}
-            placeholder="400050"
-            placeholderTextColor="#9ca3af"
-            keyboardType="numeric"
-            maxLength={6}
-            returnKeyType="done"
-            onSubmitEditing={() => {
-              if (isFormComplete) {
-                handleSave();
-              } else {
-                Keyboard.dismiss();
-              }
-            }}
-          />
         </View>
 
         {/* Default Address Checkbox */}
@@ -1033,6 +1089,32 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web'
       ? ({ outlineStyle: 'none', outlineWidth: 0, outlineColor: 'transparent' } as any)
       : {}),
+  },
+  pincodeInputWrap: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  textInputLocked: {
+    backgroundColor: '#f1f5f9',
+    color: '#475569',
+  },
+  lockedValueText: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#475569',
+  },
+  lockedPlaceholderText: {
+    color: '#9ca3af',
+  },
+  pincodeSpinner: {
+    position: 'absolute',
+    right: 14,
+  },
+  pincodeErrorText: {
+    marginTop: 6,
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#dc2626',
   },
   twoColRow: {
     flexDirection: 'row',

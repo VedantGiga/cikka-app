@@ -396,21 +396,12 @@ export function matchUserIntent(
 
   // ── STAGE 2: HIGH-PRIORITY DOMAIN DISAMBIGUATION RULES ──
 
-  // 1. Utility Bills (BBPS)
+  // 1. Utility Bills (BBPS: Electricity, FASTag, Loans)
   if (cleaned.includes('electricity') || cleaned.includes('bijli') || cleaned.includes('light bill') || cleaned.includes('power bill')) {
     return { intentId: 'bbps.electricity', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['electricity_bill'] };
   }
-  if (cleaned.includes('mobile recharge') || cleaned.includes('phone recharge') || (cleaned.includes('recharge') && (cleaned.includes('jio') || cleaned.includes('airtel') || cleaned.includes('vi') || cleaned.includes('prepaid')))) {
-    return { intentId: 'bbps.mobile_recharge', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['mobile_recharge'] };
-  }
   if (cleaned.includes('fastag') || cleaned.includes('toll recharge')) {
     return { intentId: 'bbps.fastag', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['fastag_recharge'] };
-  }
-  if (cleaned.includes('dth') || cleaned.includes('tata play') || cleaned.includes('dish tv') || cleaned.includes('tv recharge')) {
-    return { intentId: 'bbps.dth', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['dth_recharge'] };
-  }
-  if (cleaned.includes('gas bill') || cleaned.includes('water bill') || cleaned.includes('broadband bill') || cleaned.includes('wifi bill') || cleaned.includes('piped gas')) {
-    return { intentId: 'bbps.gas_water_broadband', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['utility_bills'] };
   }
 
   // 2. Card Management

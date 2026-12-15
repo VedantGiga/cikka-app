@@ -407,14 +407,14 @@ const defaultContext: NotificationContextType = {
   hasUnread: true,
   hasUnreadNotifsBadge: true,
   preferences: INITIAL_PREFERENCES,
-  markAllRead: () => {},
-  markAsRead: () => {},
-  deleteNotification: () => {},
-  addNotification: () => {},
-  updatePreferences: () => {},
-  resetNotifications: () => {},
-  markNotificationsViewed: () => {},
-  refreshNotifications: async () => {},
+  markAllRead: () => { },
+  markAsRead: () => { },
+  deleteNotification: () => { },
+  addNotification: () => { },
+  updatePreferences: () => { },
+  resetNotifications: () => { },
+  markNotificationsViewed: () => { },
+  refreshNotifications: async () => { },
 };
 
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
@@ -473,10 +473,10 @@ function normalizeServerNotification(raw: any): NotificationItem {
     rawCat.includes('bill') || rawCat.includes('payment')
       ? 'bills'
       : rawCat.includes('order') || rawCat.includes('ship') || rawCat.includes('deliver')
-      ? 'orders'
-      : rawCat.includes('sec') || rawCat.includes('lock') || rawCat.includes('auth')
-      ? 'security'
-      : 'rewards';
+        ? 'orders'
+        : rawCat.includes('sec') || rawCat.includes('lock') || rawCat.includes('auth')
+          ? 'security'
+          : 'rewards';
 
   return sanitizeOrderNotification({
     id: String(raw?.id || `n_${Date.now()}`),
@@ -599,7 +599,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setIsNotifsViewed(false);
       const targetViewedKey = viewedKeyRef.current;
       if (targetViewedKey) {
-        AsyncStorage.setItem(targetViewedKey, 'false').catch(() => {});
+        AsyncStorage.setItem(targetViewedKey, 'false').catch(() => { });
       }
       setNotifications((prev) => {
         const withoutDup = prev.filter((item) => item.id !== normalized.id);
@@ -700,7 +700,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           fetchServerNotifications();
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -785,10 +785,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const nativePollInterval =
       Platform.OS !== 'web'
         ? setInterval(() => {
-            if (AppState.currentState === 'active') {
-              fetchServerNotifications();
-            }
-          }, 30000)
+          if (AppState.currentState === 'active') {
+            fetchServerNotifications();
+          }
+        }, 30000)
         : null;
 
     return () => {
@@ -807,7 +807,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsNotifsViewed(true);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'true').catch(() => { });
     }
   }, []);
 
@@ -815,7 +815,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsNotifsViewed(true);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'true').catch(() => { });
     }
     setNotifications((prev) => {
       const updated = prev.map((item) => ({ ...item, read: true }));
@@ -823,7 +823,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token) {
-      apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => {});
+      apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -835,7 +835,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token && !isMockNotificationId(id)) {
-      apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
+      apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -847,7 +847,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return updated;
     });
     if (token && !isMockNotificationId(id)) {
-      apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => {});
+      apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => { });
     }
   }, [token, saveNotifications]);
 
@@ -858,7 +858,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsNotifsViewed(false);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {
-      AsyncStorage.setItem(targetKey, 'false').catch(() => {});
+      AsyncStorage.setItem(targetKey, 'false').catch(() => { });
     }
     const newItem: NotificationItem = sanitizeOrderNotification({
       ...item,
@@ -980,7 +980,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       apiRequest('/user-notifications/preferences', {
         method: 'PATCH',
         body: JSON.stringify(updates),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [token, savePreferences]);
 

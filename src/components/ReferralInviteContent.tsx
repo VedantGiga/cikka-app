@@ -13,6 +13,9 @@ export function buildReferralInviteHtml(referralCode: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <style>
@@ -44,7 +47,8 @@ export function buildReferralInviteHtml(referralCode: string): string {
       width: 100%;
       height: 100%;
       background: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
       color: var(--foreground);
       overflow: hidden;
     }
@@ -193,8 +197,11 @@ export function buildReferralInviteHtml(referralCode: string): string {
       width: 50%;
       min-height: 54px;
       border-radius: 999px;
+      /* Buttons don't inherit the page font in browsers; match the app's Inter Bold CTAs. */
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 15px;
-      font-weight: 500;
+      font-weight: 700;
+      letter-spacing: -0.2px;
       border: 1px solid transparent;
       cursor: pointer;
       display: inline-flex;
@@ -346,7 +353,7 @@ export function buildReferralInviteHtml(referralCode: string): string {
       </div>
     </div>
     <p class="invite-description">
-      Share your referral code with friends. You earn 300 CI Points on their first bill pay/shop.
+      Share your referral code with friends. You earn 300 CI Points on their first bill pay/shop &amp; KYC verified.
     </p>
     <div class="invite-count-row">
       <span>Your Referral Code</span>

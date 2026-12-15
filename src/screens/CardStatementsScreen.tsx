@@ -1,6 +1,8 @@
 import { getBillpayHistory, BillpayHistoryItem } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
-import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { loadPresetArtMap } from '@/components/card/LifestyleCardArt';
+import { CardItem, CikkaPayCardFace } from '@/components/pay/CikkaPayDeck3D';
+import { CardArtMap, loadCardArtMap } from '@/constants/cardAtelier';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
@@ -17,6 +19,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -95,8 +98,29 @@ export default function CardStatementsScreen({
 }: CardStatementsScreenProps) {
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const { user, token } = useAuth();
   const { cards } = useCards();
+
+  const [cardArtMap, setCardArtMap] = useState<CardArtMap>({});
+  const [presetArtMap, setPresetArtMap] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    let alive = true;
+    loadCardArtMap()
+      .then((m) => {
+        if (alive) setCardArtMap(m);
+      })
+      .catch(() => {});
+    loadPresetArtMap()
+      .then((m) => {
+        if (alive) setPresetArtMap(m);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const paramCardId = String(data?.cardId || '');
   const paramLast4 = String(data?.last4 || '').replace(/\D/g, '').slice(-4);
@@ -122,6 +146,31 @@ export default function CardStatementsScreen({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<CardStatementEntry | null>(null);
+
+  const cardItemForFace = useMemo<CardItem>(() => {
+    const netRaw = String(matchedCard?.network || data?.network || 'visa').toLowerCase();
+    const network: CardItem['network'] =
+      netRaw === 'mastercard' || netRaw === 'rupay' || netRaw === 'amex' ? netRaw : 'visa';
+    return {
+      ...(matchedCard ? (matchedCard as any) : {}),
+      id: cardId || `card_${last4}`,
+      artId: matchedCard?.artId,
+      name: matchedCard?.name || bankName,
+      last4,
+      dueText,
+      balance: matchedCard?.balance || dueAmount,
+      dueAmount,
+      minDue: matchedCard?.minDue,
+      dueDate: matchedCard?.dueDate,
+      cardholder: matchedCard?.cardholder || user?.name || 'CIKKAMEMBER',
+      gradient: matchedCard?.gradient || ['#18181B', '#09090B'],
+      network,
+    };
+  }, [matchedCard, data?.network, cardId, bankName, last4, dueText, dueAmount, user?.name]);
+
+  const heroCardW = Math.min(windowWidth - 36, 360);
+  const heroCardH = Math.round(heroCardW * 0.585);
+  const holderDisplay = matchedCard?.cardholder || user?.name || 'CIKKAMEMBER';
 
   const loadCardStatements = useCallback(
     async (isRefresh = false) => {
@@ -255,8 +304,6 @@ export default function CardStatementsScreen({
     };
   }, [entries]);
 
-  const holderDisplay = matchedCard?.cardholder || user?.name || 'CIKKAMEMBER';
-
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
@@ -322,59 +369,60 @@ export default function CardStatementsScreen({
           />
         }
       >
-        {/* Card-Specific Statement Folio */}
-        <LinearGradient
-          colors={['#171526', '#09090F']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.folioCard}
-        >
-          <View style={styles.folioTopRow}>
-            <View style={styles.folioBrandRow}>
-              <CikkaLogo size={18} variant="solidWhite" />
-              <Text style={styles.folioEyebrow}>
-                {bankName.toUpperCase()} •••• {last4}
-              </Text>
-            </View>
-            <View style={styles.folioChip}>
-              <Text style={styles.folioChipText}>{dueText}</Text>
-            </View>
-          </View>
+        {/* Exact Card Design & Color with Statement Details */}
+        <View style={styles.cardHeroWrap}>
+          <CikkaPayCardFace
+            card={cardItemForFace}
+            artMap={cardArtMap}
+            presetArtMap={presetArtMap}
+            cardW={heroCardW}
+            cardH={heroCardH}
+            renderOverlay={({ ink, inkSoft }) => (
+              <View style={styles.folioOverlayInner}>
+                <View style={styles.folioTopRow}>
+                  <Text style={[styles.folioEyebrow, ink]} numberOfLines={1}>
+                    {(matchedCard?.name || bankName).toUpperCase()} •••• {last4}
+                  </Text>
+                  <Text style={[styles.folioDueText, inkSoft]}>{dueText}</Text>
+                </View>
 
-          <Text style={styles.folioVolumeLabel}>TOTAL SETTLED ON CARD</Text>
-          <Text style={styles.folioVolumeValue}>
-            ₹{totals.totalSum.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-          </Text>
+                <View>
+                  <Text style={[styles.folioVolumeLabel, inkSoft]}>TOTAL SETTLED ON CARD</Text>
+                  <Text style={[styles.folioVolumeValue, ink]}>
+                    ₹{totals.totalSum.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  </Text>
+                </View>
 
-          <View style={styles.folioDivider} />
-
-          <View style={styles.folioFooterRow}>
-            <View>
-              <Text style={styles.folioMetaLabel}>CARDHOLDER</Text>
-              <Text style={styles.folioMetaVal} numberOfLines={1}>
-                {holderDisplay.toUpperCase()}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'center' }}>
-              <Text style={styles.folioMetaLabel}>CURRENT DUE</Text>
-              <Text style={styles.folioMetaVal}>{dueAmount}</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.folioMetaLabel}>ENTRIES</Text>
-              <Text style={styles.folioMetaVal}>{entries.length}</Text>
-            </View>
-          </View>
-          <View style={[styles.folioFooterRow, { marginTop: 10 }]}>
-            <View>
-              <Text style={styles.folioMetaLabel}>MINIMUM DUE</Text>
-              <Text style={styles.folioMetaVal}>{minDue}</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.folioMetaLabel}>DUE DATE</Text>
-              <Text style={styles.folioMetaVal}>{dueDateLabel}</Text>
-            </View>
-          </View>
-        </LinearGradient>
+                <View style={styles.folioFooterRow}>
+                  <View>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>CARDHOLDER</Text>
+                    <Text style={[styles.folioMetaVal, ink]} numberOfLines={1}>
+                      {holderDisplay.toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'center' }}>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>CURRENT DUE</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{dueAmount}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>ENTRIES</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{entries.length}</Text>
+                  </View>
+                </View>
+                <View style={[styles.folioFooterRow, { marginTop: 10 }]}>
+                  <View>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>MINIMUM DUE</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{minDue}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>DUE DATE</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{dueDateLabel}</Text>
+                  </View>
+                </View>
+              </View>
+            )}
+          />
+        </View>
 
         {/* Summary Bento Row */}
         <View style={styles.bentoRow}>
@@ -596,83 +644,75 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  folioCard: {
-    borderRadius: 22,
-    padding: 20,
+  cardHeroWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    marginBottom: 4,
     shadowColor: '#09090B',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
+    shadowOpacity: 0.2,
     shadowRadius: 18,
-    elevation: 6,
+    elevation: 8,
+  },
+  folioOverlayInner: {
+    flex: 1,
+    justifyContent: 'space-between',
   },
   folioTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  folioBrandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   folioEyebrow: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 11.5,
-    fontWeight: '600',
-    letterSpacing: 0.7,
-    color: '#E4E4E7',
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    color: 'rgba(255,255,255,0.95)',
+    flexShrink: 1,
+    marginRight: 8,
   },
-  folioChip: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  folioChipText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#C4B5FD',
+  folioDueText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#C084FC',
+    letterSpacing: 0.3,
   },
   folioVolumeLabel: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
     letterSpacing: 0.8,
-    color: '#A1A1AA',
+    color: 'rgba(255,255,255,0.65)',
   },
   folioVolumeValue: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 32,
-    fontWeight: '700',
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 28,
+    fontWeight: '800',
     color: '#FFFFFF',
-    marginTop: 4,
-    letterSpacing: -0.6,
-  },
-  folioDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    marginVertical: 16,
+    marginTop: 2,
+    letterSpacing: -0.5,
   },
   folioFooterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
   },
   folioMetaLabel: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#A1A1AA',
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.65)',
     letterSpacing: 0.5,
   },
   folioMetaVal: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#FFFFFF',
-    marginTop: 2,
+    marginTop: 1,
   },
   bentoRow: {
     flexDirection: 'row',

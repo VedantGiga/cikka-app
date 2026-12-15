@@ -61,6 +61,10 @@ export const navigateToMainTab = (
   setGlobalLastActiveTab(normalizedTab, data);
 
   try {
+    if (isTabsLayoutMounted() && router.canGoBack() && typeof (router as any).dismissAll === 'function') {
+      (router as any).dismissAll();
+      return;
+    }
     router.replace(buildTabUrl(normalizedTab, data));
   } catch {
     try {

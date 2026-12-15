@@ -1,4 +1,6 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { apiRequest, isApiError } from '@/api/client';
+import { GPayLogo, PhonePeLogo, PaytmLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
@@ -14,6 +16,7 @@ import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import { requestCardRefetch } from '@/services/cardRefetch.service';
+import { lookupPincode } from '@/services/pincodeLookup';
 import {
   buildQuoteItems,
   describeQuoteError,
@@ -33,7 +36,6 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import type { RazorpayMethodsResponse, UpiAppId } from '@/services/razorpayCustomCheckout';
-import { useRewardsConfig } from '@/services/rewardsConfig';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -65,7 +67,6 @@ import Svg, {
   Polyline,
   Rect
 } from 'react-native-svg';
-import { GPayLogo, PaytmLogo, PhonePeLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
@@ -625,7 +626,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
-  // Dynamic authenticated user profile (PAN name & Welcome screen phone)
+  // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
@@ -697,7 +698,47 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [landmark, setLandmark] = useState('');
   const [pincode, setPincode] = useState('');
   const [city, setCity] = useState('');
+  const [addrState, setAddrState] = useState('');
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const lastResolvedPincodeRef = useRef('');
   const [saveToProfile, setSaveToProfile] = useState(true);
+
+  useEffect(() => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeLoading(false);
+      return;
+    }
+    if (clean === lastResolvedPincodeRef.current) return;
+
+    const controller = new AbortController();
+    let active = true;
+    setPincodeLoading(true);
+    setPincodeError(null);
+
+    lookupPincode(clean, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          lastResolvedPincodeRef.current = clean;
+          if (res.city) setCity(res.city);
+          if (res.state) setAddrState(res.state);
+          setPincodeError(null);
+        } else {
+          setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
+        }
+      })
+      .catch(() => { })
+      .finally(() => {
+        if (active) setPincodeLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pincode]);
 
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
@@ -779,6 +820,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const addrLandmarkRef = useRef<TextInput>(null);
   const addrPincodeRef = useRef<TextInput>(null);
   const addrCityRef = useRef<TextInput>(null);
+  const addrStateRef = useRef<TextInput>(null);
 
   // Cart lines with the backend product id (and variant id) the server prices.
   // Prices on these lines are only used for thumbnails/labels; amounts come from the quote.
@@ -1383,12 +1425,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
     const cleanPincode = pincode.trim();
     const cleanCity = city.trim();
+    const cleanState = addrState.trim();
 
     const fullAddr = [
       flatNo,
       street,
       landmark ? `Near ${landmark}` : '',
       cleanCity,
+      cleanState,
       cleanPincode ? `– ${cleanPincode}` : '',
     ].filter(Boolean).join(', ');
 
@@ -1419,6 +1463,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         landmark,
         pincode: cleanPincode,
         city: cleanCity,
+        state: cleanState,
         phone: resolvedPhone,
         tag: 'HOME',
         isDefault: true,
@@ -2675,8 +2720,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const payingRef = useRef(paying);
   payingRef.current = paying;
   const canSlideRef = useRef(false);
-  const hasSelectedPayment =
-    paymentMode !== 'saved_card' || safeCardIdx >= 0;
+  const hasSelectedPayment = paymentMode !== 'saved_card' || safeCardIdx >= 0;
   canSlideRef.current = !paying && hasSelectedPayment;
 
   const panResponder = useMemo(
@@ -2750,11 +2794,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         ctaLabel="Ok thanks"
         statusLabel="Purchase successful"
         onBack={handleContinueToOrder}
-        onContinue={() => {
-          // "Ok thanks" → straight to the Reward Store. Don't clear the reveal first, or the
-          // screen underneath flashes before navigation.
-          onNavigate?.('rewards');
-        }}
+        onContinue={handleContinueToOrder}
         onOpenRewardStore={() => {
           onNavigate?.('rewards');
         }}
@@ -3070,6 +3110,33 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               })}
             </View>
           )}
+
+          {paymentMode === 'wallet' && (
+            <View style={styles.rzpChipGrid}>
+              {(rzpMethods?.wallet && typeof rzpMethods.wallet === 'object'
+                ? Object.entries(rzpMethods.wallet)
+                  .filter(([, enabled]) => Boolean(enabled))
+                  .map(([k]) => [k, k.toUpperCase()])
+                : [
+                  ['payzapp', 'PayZapp'],
+                  ['amazonpay', 'Amazon Pay'],
+                  ['phonepe', 'PhonePe'],
+                  ['mobikwik', 'MobiKwik'],
+                ]
+              ).map(([code, label]) => {
+                const active = customWalletCode === code;
+                return (
+                  <TouchableOpacity
+                    key={code}
+                    style={[styles.rzpChip, active && styles.rzpChipActive]}
+                    onPress={() => setCustomWalletCode(code)}
+                  >
+                    <Text style={[styles.rzpChipText, active && styles.rzpChipTextActive]}>{String(label)}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Rewards Wallet Loyalty Accrual Banner */}
@@ -3259,9 +3326,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         style={[
           styles.bottomBar,
           {
-            paddingBottom: Platform.OS === 'android'
-              ? Math.max(insets.bottom, 48) + 16
-              : Math.max(insets.bottom, 16) + 12,
+            paddingBottom: Math.max(insets.bottom + 8, 14),
           },
         ]}
       >
@@ -3572,35 +3637,73 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         returnKeyType="next"
                         onSubmitEditing={() => addrPincodeRef.current?.focus()}
                       />
-                      <View style={styles.inputRow}>
+                      <View style={{ position: 'relative', justifyContent: 'center' }}>
                         <TextInput
                           ref={addrPincodeRef}
-                          style={[styles.sheetInput, styles.halfRowInput]}
+                          style={[styles.sheetInput, pincodeLoading && { paddingRight: 40 }]}
                           placeholder="PIN Code"
                           placeholderTextColor="#94a3b8"
                           keyboardType="numeric"
                           maxLength={6}
                           value={pincode}
-                          onChangeText={(t) => setPincode(t.replace(/\D/g, '').slice(0, 6))}
+                          onChangeText={(t) => {
+                            const clean = t.replace(/\D/g, '').slice(0, 6);
+                            setPincode(clean);
+                            if (clean.length < 6) {
+                              setPincodeError(null);
+                              lastResolvedPincodeRef.current = '';
+                              setCity('');
+                              setAddrState('');
+                            }
+                          }}
                           autoCorrect={false}
                           spellCheck={false}
-                          returnKeyType="next"
-                          onSubmitEditing={() => addrCityRef.current?.focus()}
-                        />
-                        <TextInput
-                          ref={addrCityRef}
-                          style={[styles.sheetInput, styles.halfRowInput]}
-                          placeholder="City"
-                          placeholderTextColor="#94a3b8"
-                          value={city}
-                          onChangeText={setCity}
-                          autoCorrect={false}
-                          spellCheck={false}
-                          autoCapitalize="words"
                           returnKeyType="done"
                           blurOnSubmit={true}
                           onSubmitEditing={() => Keyboard.dismiss()}
                         />
+                        {pincodeLoading && (
+                          <ActivityIndicator
+                            size="small"
+                            color="#7c3aed"
+                            style={{ position: 'absolute', right: 14 }}
+                          />
+                        )}
+                      </View>
+                      {pincodeError ? (
+                        <Text style={{ fontSize: 12, color: '#dc2626', marginTop: -4, marginBottom: 4 }}>
+                          {pincodeError}
+                        </Text>
+                      ) : null}
+                      <View style={styles.inputRow}>
+                        <View
+                          style={[
+                            styles.sheetInput,
+                            styles.halfRowInput,
+                            { backgroundColor: '#f1f5f9', justifyContent: 'center' },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{ fontSize: 14, color: city ? '#475569' : '#94a3b8' }}
+                          >
+                            {city || 'City'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.sheetInput,
+                            styles.halfRowInput,
+                            { backgroundColor: '#f1f5f9', justifyContent: 'center' },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{ fontSize: 14, color: addrState ? '#475569' : '#94a3b8' }}
+                          >
+                            {addrState || 'State'}
+                          </Text>
+                        </View>
                       </View>
                     </View>
 
@@ -4238,7 +4341,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         onSuccess={handleCheckoutSuccess}
         onFailure={handleCheckoutFailure}
       />
-    </View >
+    </View>
   );
 }
 
@@ -4675,7 +4778,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
     paddingHorizontal: 18,
@@ -5783,24 +5886,24 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   rzpTabPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#E2E8F0',
   },
   rzpTabPillActive: {
-    backgroundColor: '#f5f3ff',
-    borderColor: '#7c3aed',
+    backgroundColor: '#09090B',
+    borderColor: '#09090B',
   },
   rzpTabText: {
-    fontSize: 12,
+    fontSize: 13,
     fontFamily: 'Inter_600SemiBold',
-    color: '#4b5563',
+    color: '#475569',
   },
   rzpTabTextActive: {
-    color: '#6d28d9',
+    color: '#FFFFFF',
   },
   rzpFormWrap: {
     gap: 10,
@@ -5864,11 +5967,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
     backgroundColor: '#ffffff',
     gap: 6,
   },
   upiAppCardActive: {
-    backgroundColor: '#f3e8ff',
+    borderColor: '#6d28d9',
   },
   upiAppIconBox: {
     width: 34,

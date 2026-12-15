@@ -12,7 +12,7 @@ import {
   formatCardNumber,
   isCompleteCardNumber,
 } from '@/utils/cardBin';
-import React, { forwardRef } from 'react';
+import React, { forwardRef, startTransition, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
 import Svg, { Circle, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -76,7 +76,41 @@ export const CardNumberField = forwardRef<TextInput, Props>(function CardNumberF
   { value, onChangeValue, focused, label = 'CARD NUMBER', light, style, ...rest },
   ref,
 ) {
-  const info = getCardNumberInfo(value);
+  // Format locally so the "4000 0000 0000 0000" grouping is applied on every keystroke, even
+  // when typing fast. Previously the formatted text round-tripped through the (heavy) parent
+  // screen's re-render; fast keystrokes overtook it and the raw, unspaced digits stuck.
+  const [text, setText] = useState(() => formatCardNumber(value));
+  const [, forceSync] = useState(0);
+
+  // Follow external changes only (e.g. the parent clearing the field) — never our own
+  // in-flight updates, which can briefly lag because they're sent at low priority.
+  const latestSentRef = React.useRef(value);
+  const sentRef = React.useRef<Set<string>>(new Set([value]));
+  useEffect(() => {
+    if (sentRef.current.has(value)) {
+      // One of our own updates landing (possibly an older one) — ignore; drop history once caught up.
+      if (value === latestSentRef.current) sentRef.current = new Set([value]);
+      return;
+    }
+    latestSentRef.current = value;
+    sentRef.current = new Set([value]);
+    setText(formatCardNumber(value));
+  }, [value]);
+
+  const handleChangeText = (t: string) => {
+    const digits = digitsOnly(t).slice(0, cardLengthFor(detectNetwork(t)));
+    const formatted = formatCardNumber(digits);
+    setText(formatted);
+    // Native text lacks the spaces but our state already equals `formatted`: re-render anyway so
+    // TextInput pushes the spaced value back to the native field.
+    if (t !== formatted) forceSync((n) => n + 1);
+    // Parent re-render is heavy; keep it off the typing path.
+    latestSentRef.current = digits;
+    sentRef.current.add(digits);
+    startTransition(() => onChangeValue(digits));
+  };
+
+  const info = getCardNumberInfo(digitsOnly(text));
   return (
     <View style={styles.group}>
       <Text style={[styles.label, light && styles.labelLight]}>{label}</Text>
@@ -85,8 +119,8 @@ export const CardNumberField = forwardRef<TextInput, Props>(function CardNumberF
           ref={ref}
           {...rest}
           style={[styles.input, light && styles.inputLight, style]}
-          value={formatCardNumber(value)}
-          onChangeText={(t) => onChangeValue(digitsOnly(t).slice(0, cardLengthFor(detectNetwork(t))))}
+          value={text}
+          onChangeText={handleChangeText}
           keyboardType="number-pad"
           maxLength={19}
           placeholder="0000 0000 0000 0000"

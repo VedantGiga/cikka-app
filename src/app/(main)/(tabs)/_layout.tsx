@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import { MallSkeleton, markMallPlaceholderShown } from '../../../components/mall/MallSkeleton';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import React, { useState } from 'react';
-import Animated, { SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
@@ -63,43 +65,42 @@ const PauseWhenHidden = React.memo<{ hidden: boolean; children: React.ReactNode 
   (prev, next) => prev.hidden && next.hidden
 );
 
-/** Tab order for the UI-thread visibility value (profile overlays home, so home stays visible under it). */
-/** Nav pill slide is 220ms (FloatingBottomNav.moveToTab); heavy screen work starts just after. */
-const PILL_SETTLE_MS = 240;
+/**
+ * PERF: instant stand-in for Cikka Mall while its real screen hasn't been built yet (e.g. tapping Mall
+ * right after launch, before background pre-warm reached it). Cheap to render, so the tab appears in the
+ * same frame as the nav pill; the real screen is then built as low-priority work and swapped in.
+ */
+const MallPlaceholder = React.memo(() => {
+  const insets = useSafeAreaInsets();
+  markMallPlaceholderShown();
+  return <MallSkeleton topInset={insets.top || 24} isActive />;
+});
 
 const LAYER_INDEX: Record<MainTabName, number> = { home: 0, pay: 1, mall: 2, rewards: 3, profile: 4 };
 
 /**
- * PERF: a tab layer whose visibility is driven by a shared value on the UI thread. The tap handler
- * writes `visibleSV` in the same tick it starts the nav pill slide, so the page swaps in the same
- * frame as the pill — without waiting for a React render + commit of the whole tabs layout.
- * React state (pointerEvents, zIndex, accessibility) catches up right after.
+ * PERF: tab layer whose visibility is driven on the UI thread (NavAnimDriver.visibleTab), so a
+ * bottom-nav tap shows the page in the same frame as the pill instead of after a JS re-render.
+ * Home stays visible under Profile (same as before).
  */
-const TabLayer = React.memo<{
-  layer: number;
-  visibleSV: SharedValue<number>;
-  style: any;
-  pointerEvents: 'auto' | 'none';
-  hidden: boolean;
-  children: React.ReactNode;
-}>(({ layer, visibleSV, style, pointerEvents, hidden, children }) => {
+const StageLayer: React.FC<React.ComponentProps<typeof View> & { layerIndex: number; hidden?: boolean }> = ({ layerIndex, style, hidden = false, ...rest }) => {
+  const driver = useNavAnimDriver();
+  const fallback = useSharedValue(-1);
+  const visibleTab = driver ? driver.visibleTab : fallback;
   const animatedStyle = useAnimatedStyle(() => {
-    const v = visibleSV.value;
-    // Home (0) stays painted underneath Profile (4).
-    const visible = v === layer || (layer === 0 && v === 4);
+    const v = visibleTab.value;
+    const visible = v === layerIndex || (layerIndex === 0 && v === 4);
     return { opacity: visible ? 1 : 0 };
   });
   return (
-    <Animated.View
+    <Reanimated.View
       style={[style, animatedStyle]}
-      pointerEvents={pointerEvents}
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-    >
-      {children}
-    </Animated.View>
+      {...rest}
+    />
   );
-});
+};
 
 const ManagedFloatingBottomNav = React.memo<{
   isAddCardOpen: boolean;
@@ -154,11 +155,6 @@ function TabsLayoutInner() {
     return currentUrlTab || getGlobalLastActiveTab() || 'home';
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
-  // UI-thread copy of the visible tab (see TabLayer). Written directly on tap; synced from state otherwise.
-  const visibleLayerSV = useSharedValue(LAYER_INDEX[activeTab]);
-  React.useEffect(() => {
-    visibleLayerSV.value = LAYER_INDEX[activeTab];
-  }, [activeTab, visibleLayerSV]);
 
   // Lazy mounting: mount initial tab immediately, then warm up remaining tabs in background
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
@@ -175,6 +171,24 @@ function TabsLayoutInner() {
       profile: initialTab === 'profile',
     };
   });
+
+  // Cikka Mall only: when first mounted it shows <MallPlaceholder>, then its heavy screen is built one
+  // frame later as an interruptible transition (keeps the Mall tap instant).
+  const [readyTabs, setReadyTabs] = useState<Record<string, boolean>>(() => ({ mall: Boolean(mountedTabs.mall) }));
+  React.useEffect(() => {
+    const pending = mountedTabs.mall && !readyTabs.mall ? ['mall'] : [];
+    if (!pending.length) return;
+    const id = requestAnimationFrame(() => {
+      React.startTransition(() => {
+        setReadyTabs((prev) => {
+          const next = { ...prev };
+          pending.forEach((t) => { next[t] = true; });
+          return next;
+        });
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [mountedTabs, readyTabs]);
 
   // Pre-warm remaining tab layers in the background so every tab switch is instant.
   // PERF: these screens are huge (Profile ~8k lines, Mall ~4.7k); mounting them all within
@@ -423,11 +437,9 @@ function TabsLayoutInner() {
     }
 
     activeTabRef.current = normalizedTab;
-    // Swap the visible page on the UI thread right now (same frame as the pill), then let React follow.
-    visibleLayerSV.value = LAYER_INDEX[normalizedTab];
     setGlobalLastActiveTab(normalizedTab);
     setActiveTab(normalizedTab);
-  }, [resetNavScroll, visibleLayerSV]);
+  }, [resetNavScroll]);
 
   const handleClearPayAction = React.useCallback(() => {
     setPayInitialAction(null);
@@ -531,19 +543,22 @@ function TabsLayoutInner() {
   // instead of blocking the tap and the nav pill slide.
   // PERF: deferred, so the tap commits only the cheap layer swap (instant), then the heavy
   // screen re-render runs as interruptible low-priority work right after the frame paints.
-  // PERF: the heavy screen update (isActive flips on two big screens) is held until the nav pill's
-  // 220ms slide has finished. Its native commit runs on the UI thread on the New Architecture, so
-  // landing it mid-slide dropped pill frames. The page is already visible (TabLayer), so nothing
-  // waits on this visually; rapid taps just restart the timer.
-  const [contentTab, setContentTab] = useState<MainTabName>(activeTab);
-  React.useEffect(() => {
-    if (contentTab === activeTab) return;
-    const t = setTimeout(() => {
-      React.startTransition(() => setContentTab(activeTab));
-    }, PILL_SETTLE_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  const contentTab = React.useDeferredValue(activeTab);
+
+  // Keep the UI-thread layer switch in sync with React for non-tap switches (deep links, back,
+  // profile, programmatic). Runs before paint, so there's never a frame with the wrong layer.
+  const layerDriver = useNavAnimDriver();
+  React.useLayoutEffect(() => {
+    if (layerDriver) layerDriver.visibleTab.value = LAYER_INDEX[activeTab] ?? 0;
+  }, [layerDriver, activeTab]);
+  React.useLayoutEffect(() => {
+    if (!layerDriver) return;
+    let mask = 0;
+    (Object.keys(LAYER_INDEX) as MainTabName[]).forEach((t) => {
+      if (mountedTabs[t]) mask |= 1 << LAYER_INDEX[t];
+    });
+    layerDriver.mountedMask.value = mask;
+  }, [layerDriver, mountedTabs]);
   // A layer stays unfrozen until BOTH the visual tab and the deferred tab have left it, so the
   // outgoing screen still receives isActive=false (stopping its timers/animations) before freezing.
   const isLayerHidden = (tab: MainTabName) => activeTab !== tab && contentTab !== tab;
@@ -558,6 +573,7 @@ function TabsLayoutInner() {
     StatusBar.setBarStyle(tabStatusBarStyle, false);
   }, [isTabsFocused, tabStatusBarStyle]);
 
+  // Opacity is driven on the UI thread by <StageLayer>; this only sets stacking (+ web visibility).
   const getLayerVisibilityStyle = (isVisible: boolean, zIndex: number): any => ({
     zIndex,
     ...(Platform.OS === 'web' ? { visibility: isVisible ? 'visible' : 'hidden' } : null),
@@ -588,9 +604,8 @@ function TabsLayoutInner() {
       <View style={[styles.screenContainer, isLightTab && { backgroundColor: '#FFFFFF' }]}>
         {/* Layer 0: Home Screen */}
         {mountedTabs.home && (
-          <TabLayer
-            layer={LAYER_INDEX.home}
-            visibleSV={visibleLayerSV}
+          <StageLayer
+            layerIndex={LAYER_INDEX.home}
             style={[
               styles.stageLayer,
               getLayerVisibilityStyle(isHomeVisible, activeTab === 'home' ? 10 : activeTab === 'profile' ? 1 : 0),
@@ -607,15 +622,17 @@ function TabsLayoutInner() {
                 fromWelcome={isFromWelcome}
               />
             </PauseWhenHidden>
-          </TabLayer>
+          </StageLayer>
         )}
 
         {/* Layer 1: Pay Screen */}
         {mountedTabs.pay && (
-          <TabLayer
-            layer={LAYER_INDEX.pay}
-            visibleSV={visibleLayerSV}
-            style={[styles.stageLayer, getLayerVisibilityStyle(activeTab === 'pay', activeTab === 'pay' ? 10 : 0)]}
+          <StageLayer
+            layerIndex={LAYER_INDEX.pay}
+            style={[
+              styles.stageLayer,
+              getLayerVisibilityStyle(activeTab === 'pay', activeTab === 'pay' ? 10 : 0),
+            ]}
             pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
             hidden={activeTab !== 'pay'}
           >
@@ -628,35 +645,43 @@ function TabsLayoutInner() {
                 onToggleAddCard={handleToggleAddCard}
               />
             </PauseWhenHidden>
-          </TabLayer>
+          </StageLayer>
         )}
 
         {/* Layer 2: Mall Subpage */}
         {mountedTabs.mall && (
-          <TabLayer
-            layer={LAYER_INDEX.mall}
-            visibleSV={visibleLayerSV}
-            style={[styles.stageLayer, getLayerVisibilityStyle(activeTab === 'mall', activeTab === 'mall' ? 10 : 0)]}
+          <StageLayer
+            layerIndex={LAYER_INDEX.mall}
+            style={[
+              styles.stageLayer,
+              getLayerVisibilityStyle(activeTab === 'mall', activeTab === 'mall' ? 10 : 0),
+            ]}
             pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
             hidden={activeTab !== 'mall'}
           >
             <PauseWhenHidden hidden={isLayerHidden('mall')}>
-              <MallRoute
-                onSelectTab={handleTabPress}
-                isActive={contentTab === 'mall'}
-                routeData={mallRouteData}
-                onClearRouteData={handleClearMallRouteData}
-              />
+              {readyTabs.mall ? (
+                <MallRoute
+                  onSelectTab={handleTabPress}
+                  isActive={contentTab === 'mall'}
+                  routeData={mallRouteData}
+                  onClearRouteData={handleClearMallRouteData}
+                />
+              ) : (
+                <MallPlaceholder />
+              )}
             </PauseWhenHidden>
-          </TabLayer>
+          </StageLayer>
         )}
 
         {/* Layer 3: Rewards Subpage */}
         {mountedTabs.rewards && (
-          <TabLayer
-            layer={LAYER_INDEX.rewards}
-            visibleSV={visibleLayerSV}
-            style={[styles.stageLayer, getLayerVisibilityStyle(activeTab === 'rewards', activeTab === 'rewards' ? 10 : 0)]}
+          <StageLayer
+            layerIndex={LAYER_INDEX.rewards}
+            style={[
+              styles.stageLayer,
+              getLayerVisibilityStyle(activeTab === 'rewards', activeTab === 'rewards' ? 10 : 0),
+            ]}
             pointerEvents={activeTab === 'rewards' ? 'auto' : 'none'}
             hidden={activeTab !== 'rewards'}
           >
@@ -670,15 +695,17 @@ function TabsLayoutInner() {
                 onClearRouteData={handleClearRewardsRouteData}
               />
             </PauseWhenHidden>
-          </TabLayer>
+          </StageLayer>
         )}
 
         {/* Layer 4: Profile Subpage */}
         {mountedTabs.profile && (
-          <TabLayer
-            layer={LAYER_INDEX.profile}
-            visibleSV={visibleLayerSV}
-            style={[styles.stageLayer, getLayerVisibilityStyle(activeTab === 'profile', activeTab === 'profile' ? 10 : 0)]}
+          <StageLayer
+            layerIndex={LAYER_INDEX.profile}
+            style={[
+              styles.stageLayer,
+              getLayerVisibilityStyle(activeTab === 'profile', activeTab === 'profile' ? 10 : 0),
+            ]}
             pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}
             hidden={activeTab !== 'profile'}
           >
@@ -690,7 +717,7 @@ function TabsLayoutInner() {
                 onBack={handleProfileBack}
               />
             </PauseWhenHidden>
-          </TabLayer>
+          </StageLayer>
         )}
       </View>
 

@@ -879,16 +879,20 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: '100%' }}
               >
                 {productImages.map((imgUri, index) => (
-                  <Reanimated.View
+                  <View
                     key={`hero-img-${index}`}
-                    style={[{ width: screenWidth, height: '100%', overflow: 'hidden' }, animatedHeroImageZoomStyle]}
+                    style={{ width: screenWidth, height: '100%', overflow: 'hidden' }}
                   >
-                    <Image
-                      source={{ uri: imgUri }}
-                      style={{ width: screenWidth, height: '100%' }}
-                      resizeMode="cover"
-                    />
-                  </Reanimated.View>
+                    <Reanimated.View
+                      style={[{ width: '100%', height: '100%' }, animatedHeroImageZoomStyle]}
+                    >
+                      <Image
+                        source={{ uri: imgUri }}
+                        style={{ width: '100%', height: '100%' }}
+                        resizeMode="cover"
+                      />
+                    </Reanimated.View>
+                  </View>
                 ))}
               </ScrollView>
 

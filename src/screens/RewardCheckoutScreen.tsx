@@ -33,6 +33,7 @@ import { useWallet } from '@/context/WalletContext';
 import { useAddress } from '@/context/AddressContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
+import { lookupPincode } from '@/services/pincodeLookup';
 import { useNotifications } from '@/context/NotificationContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -398,7 +399,47 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [landmark, setLandmark] = useState('');
   const [pincode, setPincode] = useState('');
   const [city, setCity] = useState('');
+  const [addrState, setAddrState] = useState('');
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const lastResolvedPincodeRef = useRef('');
   const [saveToProfile, setSaveToProfile] = useState(true);
+
+  useEffect(() => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeLoading(false);
+      return;
+    }
+    if (clean === lastResolvedPincodeRef.current) return;
+
+    const controller = new AbortController();
+    let active = true;
+    setPincodeLoading(true);
+    setPincodeError(null);
+
+    lookupPincode(clean, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          lastResolvedPincodeRef.current = clean;
+          if (res.city) setCity(res.city);
+          if (res.state) setAddrState(res.state);
+          setPincodeError(null);
+        } else {
+          setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPincodeLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pincode]);
 
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
@@ -624,12 +665,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
     const cleanPincode = pincode.trim();
     const cleanCity = city.trim();
+    const cleanState = addrState.trim();
 
     const fullAddr = [
       flatNo,
       street,
       landmark ? `Near ${landmark}` : '',
       cleanCity,
+      cleanState,
       cleanPincode ? `– ${cleanPincode}` : '',
     ].filter(Boolean).join(', ');
 
@@ -658,6 +701,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         landmark,
         pincode: cleanPincode,
         city: cleanCity,
+        state: cleanState,
         phone: resolvedPhone,
         tag: 'HOME',
         isDefault: true,
@@ -2055,22 +2099,71 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   value={landmark}
                   onChangeText={setLandmark}
                 />
-                <View style={styles.inputRow}>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    style={[styles.sheetInput, pincodeLoading && { paddingRight: 40 }]}
                     placeholder="PIN Code"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     keyboardType="numeric"
+                    maxLength={6}
                     value={pincode}
-                    onChangeText={setPincode}
+                    onChangeText={(t) => {
+                      const clean = t.replace(/\D/g, '').slice(0, 6);
+                      setPincode(clean);
+                      if (clean.length < 6) {
+                        setPincodeError(null);
+                        lastResolvedPincodeRef.current = '';
+                        setCity('');
+                        setAddrState('');
+                      }
+                    }}
                   />
-                  <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
-                    placeholder="City"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={city}
-                    onChangeText={setCity}
-                  />
+                  {pincodeLoading && (
+                    <ActivityIndicator
+                      size="small"
+                      color="#C4B5FD"
+                      style={{ position: 'absolute', right: 14, top: 14 }}
+                    />
+                  )}
+                </View>
+                {pincodeError ? (
+                  <Text style={{ fontSize: 12, color: '#FCA5A5', marginTop: -6, marginBottom: 8 }}>
+                    {pincodeError}
+                  </Text>
+                ) : null}
+                <View style={styles.inputRow}>
+                  <View
+                    style={[
+                      styles.sheetInput,
+                      { flex: 1, minWidth: 0, opacity: 0.78, justifyContent: 'center' },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        color: city ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
+                      }}
+                    >
+                      {city || 'City'}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.sheetInput,
+                      { flex: 1, minWidth: 0, opacity: 0.78, justifyContent: 'center' },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        color: addrState ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
+                      }}
+                    >
+                      {addrState || 'State'}
+                    </Text>
+                  </View>
                 </View>
 
                 {/* Save to Profile Toggle */}
