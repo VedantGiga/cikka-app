@@ -18,6 +18,8 @@ interface AtelierCardVisualProps {
   art: CardArtStyle;
   width: number;
   title?: string;
+  /** Force the face text to white and hide the emblem (official bank artwork). */
+  whiteText?: boolean;
   last4?: string;
   elevation?: AtelierElevation;
   sheenKey?: number;
@@ -58,6 +60,7 @@ export function AtelierCardVisual({
   art,
   width,
   title,
+  whiteText,
   last4,
   elevation = 'hero',
   sheenKey,
@@ -66,6 +69,7 @@ export function AtelierCardVisual({
   lightShift,
 }: AtelierCardVisualProps) {
   const palette = getPalette(art.paletteId);
+  const ink = whiteText ? '#FFFFFF' : palette.ink;
   // Metal: letters read as debossed into the plate (light lip below, shade inside).
   const deboss =
     art.finish === 'metallic'
@@ -100,18 +104,18 @@ export function AtelierCardVisual({
             {title ? (
               <Text
                 numberOfLines={1}
-                style={[styles.title, { color: palette.ink, fontSize: Math.max(13, width * 0.05) }, deboss]}
+                style={[styles.title, { color: ink, fontSize: Math.max(13, width * 0.05) }, deboss]}
               >
                 {title}
               </Text>
             ) : (
               <View />
             )}
-            <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(1, width / 340)} />
+            {whiteText ? <View /> : <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(1, width / 340)} />}
           </View>
           <View style={styles.row}>
             {last4 ? (
-              <Text style={[styles.number, { color: palette.ink, fontSize: Math.max(12, width * 0.042) }, deboss]}>
+              <Text style={[styles.number, { color: ink, fontSize: Math.max(12, width * 0.042) }, deboss]}>
                 ••••  {last4}
               </Text>
             ) : (

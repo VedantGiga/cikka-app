@@ -255,9 +255,9 @@ const styles = StyleSheet.create({
     gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
+    // No Android elevation: its shadow ignores the parent's fade and pops in before the panel.
     shadowOpacity: 0.18,
     shadowRadius: 6,
-    elevation: 3,
   },
   payBillBtnText: {
     fontSize: 13.5,
@@ -345,6 +345,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
-    elevation: 4,
   },
 });
