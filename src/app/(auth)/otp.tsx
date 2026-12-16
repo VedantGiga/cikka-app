@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
+import { Alert } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useSecurity } from '../../context/SecurityContext';
 import AuthOtpScreen from '../../screens/AuthOtpScreen';
@@ -20,18 +21,30 @@ export default function OtpRoute() {
       setLoading(true);
       const res = await verifyOtp(phone, otp);
 
-      // Single source of truth:
-      // An existing user has already completed PAN verification and has a valid user name.
-      const isExistingVerifiedUser = Boolean(
-        res?.user?.panVerified === true &&
-        res?.user?.name &&
-        res.user.name.trim().length > 0 &&
-        res.user.name !== 'DEV BYPASS USER' &&
-        !res.user.name.toLowerCase().includes('bypass') &&
-        !res.user.name.toLowerCase().includes('sujal')
-      );
+      // Referral feedback (existing users are routed to the "offer not applicable" screen separately).
+      if (res?.referralStatus === 'APPLIED') {
+        Alert.alert(
+          'Referral applied 🎉',
+          'Make your first bill payment or Cikka Mall order to get 100 CI Points as a welcome bonus.',
+        );
+      } else if (res?.referralStatus === 'INVALID') {
+        Alert.alert(
+          'Referral code not found',
+          "We couldn't find that referral code, so you'll continue without it.",
+        );
+      }
 
-      if (isExistingVerifiedUser) {
+      // Single source of truth: the server's onboarding step (PAN → mandatory card → done).
+      // Works the same whether the user tapped "Sign in" or "Continue" (no warnings either way).
+      const step = (res as any)?.onboardingStep || res?.user?.onboardingStep;
+
+      if (step === 'CARD_REQUIRED') {
+        // PAN saved earlier, card still missing: resume Mandatory Card Add.
+        router.replace({ pathname: '/(auth)/first-card', params: { phone } } as any);
+        return;
+      }
+
+      if (step === 'DONE') {
         // Returning user with complete account: go directly to app
         if (!hasSecurityConfigured) {
           router.replace('/(auth)/security-choice' as any);

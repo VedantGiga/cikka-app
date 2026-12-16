@@ -196,6 +196,13 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen
+        name="complete-profile"
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#f8fafc', flex: 1 },
+        }}
+      />
+      <Stack.Screen
         name="security-settings"
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',

@@ -337,9 +337,9 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     const clean = fullName.trim();
     const parts = clean.split(/\s+/).filter(Boolean);
     const first = parts[0] || '';
-    if (!first || first.toLowerCase() === 'sujal' || first.toUpperCase() === 'DEV' || first.toLowerCase() === 'cikka') {
+    if (!first || first.toUpperCase() === 'DEV' || first.toLowerCase() === 'cikka') {
       for (const p of parts) {
-        if (!['sujal', 'dev', 'cikka', 'member', 'user', 'bypass'].includes(p.toLowerCase())) {
+        if (!['dev', 'cikka', 'member', 'user', 'bypass'].includes(p.toLowerCase())) {
           return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
         }
       }
@@ -770,7 +770,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                           </TouchableOpacity>
                           {isExpanded && (
                             <View style={styles.faqAnswerBody}>
-                              <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
+                              <Text style={styles.faqAnswerText} selectable>{renderFormattedCopy(answerText)}</Text>
                               <View style={styles.faqActionRow}>
                                 <TouchableOpacity
                                   style={styles.faqTicketLinkBtn}

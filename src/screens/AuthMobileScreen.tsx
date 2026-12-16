@@ -26,6 +26,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import {
+  captureInstallReferrerInviteCode,
+  clearPendingInviteCode,
+  getPendingInviteCode,
+  sanitizeInviteCode,
+  savePendingInviteCode,
+} from '@/utils/deepLinks';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -59,6 +66,24 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
+  // Optional referral code: pre-filled from an invite link or the Play Store install referrer,
+  // or typed by the user (codes shared over WhatsApp/SMS).
+  const [referralInput, setReferralInput] = useState('');
+  const [showReferralInput, setShowReferralInput] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const fromInstall = await captureInstallReferrerInviteCode();
+      const pending = (await getPendingInviteCode()) || fromInstall;
+      if (alive && pending) {
+        setReferralInput(sanitizeInviteCode(pending));
+        setShowReferralInput(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [isFocused, setIsFocused] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -371,6 +396,14 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     if (!isSubmitEnabled) {
       return;
     }
+    const code = sanitizeInviteCode(referralInput);
+    if (code) {
+      // Sent with OTP verification; the backend applies it only for brand-new users.
+      savePendingInviteCode(code).catch(() => { });
+    } else if (showReferralInput) {
+      // User removed the pre-filled code — don't send it.
+      clearPendingInviteCode().catch(() => { });
+    }
     onNavigate?.('auth-otp', { phone: cleanDigits });
   };
 
@@ -488,6 +521,33 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                 )}
               </View>
             </View>
+
+            {/* Optional referral code (new users only) */}
+            {showReferralInput ? (
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>REFERRAL CODE (OPTIONAL)</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={[styles.textInput, styles.referralTextInput]}
+                    value={referralInput}
+                    onChangeText={(t) => setReferralInput(sanitizeInviteCode(t))}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={32}
+                    placeholder="e.g. CI624401"
+                    placeholderTextColor="#9ca3af"
+                  />
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={() => setShowReferralInput(true)}
+                activeOpacity={0.7}
+                style={styles.referralLinkBtn}
+              >
+                <Text style={styles.referralLinkText}>Have a referral code?</Text>
+              </TouchableOpacity>
+            )}
 
             {/* RBI Credit Consent Checkbox */}
             <TouchableOpacity
@@ -1292,6 +1352,21 @@ const styles = StyleSheet.create({
   },
   clearBtn: {
     paddingRight: 14,
+  },
+  referralTextInput: {
+    paddingLeft: 14,
+    letterSpacing: 1,
+  },
+  referralLinkBtn: {
+    alignSelf: 'flex-start',
+    marginTop: -4,
+    marginBottom: 12,
+    paddingVertical: 2,
+  },
+  referralLinkText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12.5,
+    color: '#7C3AED',
   },
   consentRow: {
     flexDirection: 'row',

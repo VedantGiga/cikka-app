@@ -24,14 +24,7 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
     const words = rawName.trim().split(/\s+/).filter((w) => !/^(mr|mrs|ms|miss|dr|shri|smt)\.?$/i.test(w));
     const clean = words[0] || '';
     if (/^cikka$/i.test(clean) && /member/i.test(rawName)) return 'Member';
-    if (
-      !clean ||
-      clean.toLowerCase() === 'sujal' ||
-      clean.toUpperCase() === 'DEV' ||
-      clean.toLowerCase().includes('bypass')
-    ) {
-      return 'Member';
-    }
+    if (!clean) return 'Member';
     return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
   };
 

@@ -1,4 +1,6 @@
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import { apiRequest, isApiError } from '@/api/client';
+import { GPayLogo, PhonePeLogo, PaytmLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
@@ -14,6 +16,7 @@ import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import { requestCardRefetch } from '@/services/cardRefetch.service';
+import { lookupPincode } from '@/services/pincodeLookup';
 import {
   buildQuoteItems,
   describeQuoteError,
@@ -33,7 +36,6 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import type { RazorpayMethodsResponse, UpiAppId } from '@/services/razorpayCustomCheckout';
-import { useRewardsConfig } from '@/services/rewardsConfig';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -65,10 +67,10 @@ import Svg, {
   Polyline,
   Rect
 } from 'react-native-svg';
-import { GPayLogo, PaytmLogo, PhonePeLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
+
 const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 
 export interface MallCheckoutScreenProps {
@@ -619,14 +621,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     amount: number;
   } | null>(null);
 
-  // Selected delivery speed: 'standard' (FREE) vs 'express' (+₹50)
-  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>(
-    data?.deliveryOption === 'express' || data?.deliveryMode === 'express' ? 'express' : 'standard'
-  );
+  // Only standard delivery is offered.
+  const deliveryOption = 'standard' as const;
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
-  // Dynamic authenticated user profile (PAN name & Welcome screen phone)
+  // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
@@ -698,7 +698,47 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [landmark, setLandmark] = useState('');
   const [pincode, setPincode] = useState('');
   const [city, setCity] = useState('');
+  const [addrState, setAddrState] = useState('');
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const lastResolvedPincodeRef = useRef('');
   const [saveToProfile, setSaveToProfile] = useState(true);
+
+  useEffect(() => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeLoading(false);
+      return;
+    }
+    if (clean === lastResolvedPincodeRef.current) return;
+
+    const controller = new AbortController();
+    let active = true;
+    setPincodeLoading(true);
+    setPincodeError(null);
+
+    lookupPincode(clean, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          lastResolvedPincodeRef.current = clean;
+          if (res.city) setCity(res.city);
+          if (res.state) setAddrState(res.state);
+          setPincodeError(null);
+        } else {
+          setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
+        }
+      })
+      .catch(() => { })
+      .finally(() => {
+        if (active) setPincodeLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pincode]);
 
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
@@ -780,6 +820,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const addrLandmarkRef = useRef<TextInput>(null);
   const addrPincodeRef = useRef<TextInput>(null);
   const addrCityRef = useRef<TextInput>(null);
+  const addrStateRef = useRef<TextInput>(null);
 
   // Cart lines with the backend product id (and variant id) the server prices.
   // Prices on these lines are only used for thumbnails/labels; amounts come from the quote.
@@ -915,14 +956,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const quoteRequest = React.useMemo<QuoteRequest | null>(() => {
     if (blockedItems.length > 0 || quoteItems.length === 0) return null;
     if (exchangeContext && !exchangeRef) return null;
+    const quotePincode = (addressesList[selectedAddressIdx] || addressesList[0])?.pincode || null;
     return {
       items: quoteItems,
       deliveryOption,
       useCashback,
       availableCashback: realCashbackBalance,
+      pincode: quotePincode,
       ...(exchangeRef ? { exchange: exchangeRef } : {}),
     };
-  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef]);
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef, addressesList, selectedAddressIdx]);
 
   const initialQuote = React.useMemo<MallQuote | null>(() => {
     try {
@@ -998,10 +1041,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // What the buyer pays: exactly the server's total (never computed here)
   const finalTotal = quote ? quote.total : 0;
   const refundDue = exchangeContext ? (eligibility?.refund_due ?? quote?.exchange?.refund_due ?? 0) : 0;
-  const quoteReady = !!quote && !quoteStale && blockedItems.length === 0;
+  // Shipway says we can't deliver to the selected pincode → no payment until the address changes.
+  const pincodeUnserviceable = quote?.delivery?.serviceable === false;
+  const quoteReady = !!quote && !quoteStale && blockedItems.length === 0 && !pincodeUnserviceable;
   const pricingMessage =
     blockedItems.length > 0
       ? NOT_PURCHASABLE_MESSAGE
+      : pincodeUnserviceable
+        ? `We don't deliver to pincode ${quote?.delivery?.pincode || ''} yet. Please choose another delivery address.`
       : exchangeContext && !exchangeRef
         ? 'We could not find the original order for this exchange.'
         : quoteError || '';
@@ -1378,12 +1425,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
     const cleanPincode = pincode.trim();
     const cleanCity = city.trim();
+    const cleanState = addrState.trim();
 
     const fullAddr = [
       flatNo,
       street,
       landmark ? `Near ${landmark}` : '',
       cleanCity,
+      cleanState,
       cleanPincode ? `– ${cleanPincode}` : '',
     ].filter(Boolean).join(', ');
 
@@ -1414,6 +1463,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         landmark,
         pincode: cleanPincode,
         city: cleanCity,
+        state: cleanState,
         phone: resolvedPhone,
         tag: 'HOME',
         isDefault: true,
@@ -1622,7 +1672,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery';
+  const carrierLabel = 'Standard Delivery';
 
   // Shipping details recorded with the Razorpay order (the backend prices the cart itself)
   const buildMallSnapshot = (): MallOrderSnapshot =>
@@ -1635,7 +1685,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       city: activeAddress?.city || '',
       state: (activeAddress as any)?.state || '',
       delivery_option: deliveryOption,
-      is_express: deliveryOption === 'express',
       carrier_name: carrierLabel,
     });
 
@@ -1924,6 +1973,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       resetSlider();
       return;
     }
+
 
     if (paymentMode === 'saved_card') {
       const card = selectedCard as CardItem;
@@ -2294,10 +2344,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setVerifyCardError(`Please enter a valid ${requiredCvvLen}-digit CVV.`);
       return;
     }
-    if (!verifyCardConsent) {
-      setVerifyCardError('Please confirm consent to use and save this card for Cikka Mall purchases.');
-      return;
-    }
     const activeCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
     if (activeCard?.id) {
       fullCardNumbersRef.current[activeCard.id] = formatCardNumberInput(full16Digits);
@@ -2487,7 +2533,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {
               order: cardOrderInfo,
               method: 'card',
-              saveCard: true,
+              // Token is saved (for Cikka Mall and Cikka Pay) only when the user ticked consent.
+              saveCard: verifyCardConsent,
               card: {
                 number: enteredCardDigits,
                 name: (panName || activeAddress?.name || 'Cikka Member').trim(),
@@ -2673,8 +2720,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const payingRef = useRef(paying);
   payingRef.current = paying;
   const canSlideRef = useRef(false);
-  const hasSelectedPayment =
-    paymentMode !== 'saved_card' || safeCardIdx >= 0;
+  const hasSelectedPayment = paymentMode !== 'saved_card' || safeCardIdx >= 0;
   canSlideRef.current = !paying && hasSelectedPayment;
 
   const panResponder = useMemo(
@@ -2748,11 +2794,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         ctaLabel="Ok thanks"
         statusLabel="Purchase successful"
         onBack={handleContinueToOrder}
-        onContinue={() => {
-          // "Ok thanks" → straight to the Reward Store. Don't clear the reveal first, or the
-          // screen underneath flashes before navigation.
-          onNavigate?.('rewards');
-        }}
+        onContinue={handleContinueToOrder}
         onOpenRewardStore={() => {
           onNavigate?.('rewards');
         }}
@@ -3068,6 +3110,33 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               })}
             </View>
           )}
+
+          {paymentMode === 'wallet' && (
+            <View style={styles.rzpChipGrid}>
+              {(rzpMethods?.wallet && typeof rzpMethods.wallet === 'object'
+                ? Object.entries(rzpMethods.wallet)
+                  .filter(([, enabled]) => Boolean(enabled))
+                  .map(([k]) => [k, k.toUpperCase()])
+                : [
+                  ['payzapp', 'PayZapp'],
+                  ['amazonpay', 'Amazon Pay'],
+                  ['phonepe', 'PhonePe'],
+                  ['mobikwik', 'MobiKwik'],
+                ]
+              ).map(([code, label]) => {
+                const active = customWalletCode === code;
+                return (
+                  <TouchableOpacity
+                    key={code}
+                    style={[styles.rzpChip, active && styles.rzpChipActive]}
+                    onPress={() => setCustomWalletCode(code)}
+                  >
+                    <Text style={[styles.rzpChipText, active && styles.rzpChipTextActive]}>{String(label)}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Rewards Wallet Loyalty Accrual Banner */}
@@ -3228,10 +3297,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           {quote ? (
             <View style={styles.breakdownRow}>
               <Text style={styles.breakdownLabel}>
-                Delivery {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
+                Delivery (Standard)
               </Text>
-              <Text style={[styles.breakdownVal, { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' }]}>
-                {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
+              <Text style={[styles.breakdownVal, { color: '#059669' }]}>
+                FREE
               </Text>
             </View>
           ) : null}
@@ -3568,35 +3637,73 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         returnKeyType="next"
                         onSubmitEditing={() => addrPincodeRef.current?.focus()}
                       />
-                      <View style={styles.inputRow}>
+                      <View style={{ position: 'relative', justifyContent: 'center' }}>
                         <TextInput
                           ref={addrPincodeRef}
-                          style={[styles.sheetInput, styles.halfRowInput]}
+                          style={[styles.sheetInput, pincodeLoading && { paddingRight: 40 }]}
                           placeholder="PIN Code"
                           placeholderTextColor="#94a3b8"
                           keyboardType="numeric"
                           maxLength={6}
                           value={pincode}
-                          onChangeText={(t) => setPincode(t.replace(/\D/g, '').slice(0, 6))}
+                          onChangeText={(t) => {
+                            const clean = t.replace(/\D/g, '').slice(0, 6);
+                            setPincode(clean);
+                            if (clean.length < 6) {
+                              setPincodeError(null);
+                              lastResolvedPincodeRef.current = '';
+                              setCity('');
+                              setAddrState('');
+                            }
+                          }}
                           autoCorrect={false}
                           spellCheck={false}
-                          returnKeyType="next"
-                          onSubmitEditing={() => addrCityRef.current?.focus()}
-                        />
-                        <TextInput
-                          ref={addrCityRef}
-                          style={[styles.sheetInput, styles.halfRowInput]}
-                          placeholder="City"
-                          placeholderTextColor="#94a3b8"
-                          value={city}
-                          onChangeText={setCity}
-                          autoCorrect={false}
-                          spellCheck={false}
-                          autoCapitalize="words"
                           returnKeyType="done"
                           blurOnSubmit={true}
                           onSubmitEditing={() => Keyboard.dismiss()}
                         />
+                        {pincodeLoading && (
+                          <ActivityIndicator
+                            size="small"
+                            color="#7c3aed"
+                            style={{ position: 'absolute', right: 14 }}
+                          />
+                        )}
+                      </View>
+                      {pincodeError ? (
+                        <Text style={{ fontSize: 12, color: '#dc2626', marginTop: -4, marginBottom: 4 }}>
+                          {pincodeError}
+                        </Text>
+                      ) : null}
+                      <View style={styles.inputRow}>
+                        <View
+                          style={[
+                            styles.sheetInput,
+                            styles.halfRowInput,
+                            { backgroundColor: '#f1f5f9', justifyContent: 'center' },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{ fontSize: 14, color: city ? '#475569' : '#94a3b8' }}
+                          >
+                            {city || 'City'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.sheetInput,
+                            styles.halfRowInput,
+                            { backgroundColor: '#f1f5f9', justifyContent: 'center' },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{ fontSize: 14, color: addrState ? '#475569' : '#94a3b8' }}
+                          >
+                            {addrState || 'State'}
+                          </Text>
+                        </View>
                       </View>
                     </View>
 
@@ -4008,7 +4115,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   {verifyCardConsent && <Text style={styles.checkmark}>✓</Text>}
                 </View>
                 <Text style={styles.consentText}>
-                  Securely save this card for Cikka Mall purchases as per RBI guidelines
+                  Save this card for future bill payments, reminders and 1-tap secure transactions
                 </Text>
               </TouchableOpacity>
 
@@ -4025,7 +4132,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 const expiryOk = Boolean(expMatch && expMonth >= 1 && expMonth <= 12);
                 const cvvNeed = selectedCard.cardNetwork === 'AMEX' ? 4 : 3;
                 const cvvOk = verifyCardCvv.replace(/\D/g, '').length === cvvNeed;
-                const isCardVerifyReady = cardOk && expiryOk && cvvOk && verifyCardConsent;
+                // Saving is optional: unticked = pay once, card not saved.
+                const isCardVerifyReady = cardOk && expiryOk && cvvOk;
                 return (
                   <TouchableOpacity
                     activeOpacity={0.85}
@@ -4219,7 +4327,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={!!checkoutOrder}
         order={checkoutOrder}
         productName=" "
-        description={`Order Payment${deliveryOption === 'express' ? ' (Express Delivery)' : ''}`}
+        description="Order Payment"
         userName={activeAddress?.name?.replace(/^.*·\s*/, '') || panName || ''}
         userEmail={userEmail}
         userPhone={activeAddress?.phone || welcomePhone || ''}
@@ -4233,7 +4341,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         onSuccess={handleCheckoutSuccess}
         onFailure={handleCheckoutFailure}
       />
-    </View >
+    </View>
   );
 }
 
@@ -4457,16 +4565,6 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     backgroundColor: '#f8fafc',
   },
-  delOptionActiveExpress: {
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: '#faf5ff',
-  },
-  delOptionInactiveExpress: {
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
-    backgroundColor: 'rgba(250, 245, 255, 0.4)',
-  },
   delOptionTitle: {
     fontSize: 14,
     fontFamily: 'Inter_700Bold',
@@ -4482,40 +4580,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Inter_800ExtraBold',
     color: '#059669',
-  },
-  expressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flexWrap: 'wrap',
-  },
-  expressTitle: {
-    fontSize: 14.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#09090b',
-  },
-  expressBadge: {
-    backgroundColor: '#7c3aed',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  expressBadgeText: {
-    fontSize: 9.5,
-    fontFamily: 'Inter_900Black',
-    color: '#ffffff',
-    textTransform: 'uppercase',
-  },
-  expressSub: {
-    fontSize: 11.5,
-    fontFamily: 'Inter_600SemiBold',
-    color: '#475569',
-    marginTop: 3,
-  },
-  expressPrice: {
-    fontSize: 14.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#09090b',
   },
   cardsListGap: {
     gap: 10,
@@ -5903,11 +5967,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
     backgroundColor: '#ffffff',
     gap: 6,
   },
   upiAppCardActive: {
-    backgroundColor: '#f3e8ff',
+    borderColor: '#6d28d9',
   },
   upiAppIconBox: {
     width: 34,

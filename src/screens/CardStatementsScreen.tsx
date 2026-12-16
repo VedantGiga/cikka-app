@@ -137,6 +137,8 @@ export default function CardStatementsScreen({
   const last4 = String(matchedCard?.last4 || paramLast4 || '••••').replace(/\D/g, '').slice(-4) || '••••';
   const dueAmount = matchedCard?.dueAmount || String(data?.dueAmount || '₹0.00');
   const dueText = matchedCard?.dueText || String(data?.dueText || 'No dues');
+  const minDue = matchedCard?.minDue && matchedCard.minDue !== '₹0.00' ? matchedCard.minDue : '—';
+  const dueDateLabel = matchedCard?.dueDate || '—';
   const cardId = matchedCard?.id || paramCardId;
 
   const [filter, setFilter] = useState<FilterMode>('all');
@@ -405,6 +407,16 @@ export default function CardStatementsScreen({
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={[styles.folioMetaLabel, inkSoft]}>ENTRIES</Text>
                     <Text style={[styles.folioMetaVal, ink]}>{entries.length}</Text>
+                  </View>
+                </View>
+                <View style={[styles.folioFooterRow, { marginTop: 10 }]}>
+                  <View>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>MINIMUM DUE</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{minDue}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[styles.folioMetaLabel, inkSoft]}>DUE DATE</Text>
+                    <Text style={[styles.folioMetaVal, ink]}>{dueDateLabel}</Text>
                   </View>
                 </View>
               </View>

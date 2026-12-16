@@ -254,7 +254,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
       : getCIPointsForPrice(orderAmount, 1, isSpecial).replace(/,/g, '');
 
   // Shipway Experience Live Tracking State
-  const passedCarrier = effectiveData?.selectedCarrier?.courier_name || effectiveData?.carrier || 'Standard Express Delivery';
+  const passedCarrier = effectiveData?.selectedCarrier?.courier_name || effectiveData?.carrier || 'Standard Delivery';
   const displayOrderId = effectiveData?.orderId || '1004';
   const [shipmentDetails, setShipmentDetails] = useState<any>({
     carrier: passedCarrier,
@@ -486,7 +486,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           if (res && res.response) {
             setShipmentDetails({
               ...res.response,
-              carrier: passedCarrier || res.response.carrier || 'Standard Express Delivery',
+              carrier: passedCarrier || res.response.carrier || 'Standard Delivery',
             });
           }
         })

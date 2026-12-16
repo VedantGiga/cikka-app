@@ -94,8 +94,8 @@ export function handleDynamicFallback(
   if (isOrderConcept) {
     const text =
       `Regarding your inquiry about Cikka Mall and order fulfillment, ${name}:\n\n` +
-      `• **Live Courier Tracking**: All orders are shipped via BlueDart, Delhivery, or Shadowfax with real-time GPS tracking.\n` +
-      `• **Delivery Timelines**: 2 to 3 business days across metro cities, and 4 to 6 business days nationwide.\n` +
+      `• **Live Tracking**: Follow every order live from the Orders section once it is dispatched.\n` +
+      `• **Delivery Timelines**: Every order is delivered within 5 days, anywhere in India.\n` +
       `• **7-Day Return Policy**: Free doorstep return or replacement for defective, damaged, or wrong-sized items.\n\n` +
       `You can inspect your active shipments directly in the Orders tab!`;
 
@@ -128,9 +128,8 @@ export function handleDynamicFallback(
     const text =
       `Here is how your rewards and wallet work on Cikka, ${name}:\n\n` +
       `• **CI Points**: Earned on every credit card bill payment, utility recharge, and mall purchase. Apply your points at checkout on Cikka Mall for instant discounts!\n` +
-      `• **Wallet Cashback**: Real rupee balance that you can transfer directly to your bank account via UPI with **zero withdrawal fees**.\n` +
-      `• **Instant Cashback**: Earn direct wallet cashback after every eligible bill settlement.\n\n` +
-      `Would you like to check your balance or withdraw your wallet cashback?`;
+      `• **Cashback**: Earned on eligible bill payments and purchases, and used as a **discount on Cikka Mall** (it can’t be withdrawn to a bank account or UPI).\n\n` +
+      `Would you like to check your Rewards Wallet balance or see how to use your cashback?`;
 
     return {
       text,
@@ -139,13 +138,13 @@ export function handleDynamicFallback(
       confidence: 0.75,
       suggestedQuestions: [
         'How do I redeem my CI Points?',
-        'How to withdraw wallet cashback to my bank via UPI?',
+        'How do I use my cashback on Cikka Mall?',
         'When are cashback and CI Points credited?',
       ],
       actionHook: {
         type: 'navigate',
         screen: 'wallet',
-        label: 'Open Cikka Wallet →',
+        label: 'Open Rewards Wallet →',
       },
       updatedContext: context,
     };
@@ -189,7 +188,7 @@ export function handleDynamicFallback(
     `Hello ${name}! As your dedicated Cikka AI Ambassador, I am here to assist you with every part of your Cikka journey:\n\n` +
     `• **Cikka Pay**: Pay credit card & utility bills with zero convenience fees and instant BBPS confirmation.\n` +
     `• **Cikka Mall**: Shop curated lifestyle brands, track parcels live, and manage returns.\n` +
-    `• **Rewards**: Redeem CI Points at checkout or withdraw wallet cashback directly to your bank account.\n` +
+    `• **Rewards**: Use your CI Points and cashback to save on Cikka Mall purchases.\n` +
     `• **Problem Resolution**: Settle transaction inquiries, report duplicate debits, or speak with our 24/7 concierge.\n\n` +
     `Could you tell me a little more about what you would like to do, or tap one of the suggested topics below?`;
 

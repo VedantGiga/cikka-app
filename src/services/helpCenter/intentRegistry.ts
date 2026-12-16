@@ -651,56 +651,6 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     },
   },
   {
-    id: 'bbps.mobile_recharge',
-    category: 'payments',
-    priority: 88,
-    phrases: [
-      'mobile recharge on cikka',
-      'how to recharge prepaid mobile',
-      'jio airtel vi bsnl recharge',
-      'postpaid mobile bill payment',
-      'phone recharge kaise kare',
-      'recharge plans and offers',
-    ],
-    strongKeywords: ['mobile recharge', 'phone recharge', 'prepaid recharge', 'postpaid bill', 'jio recharge', 'airtel recharge'],
-    normalKeywords: ['sim', 'telecom', 'plans', 'validity', 'data'],
-    suggestedQuestions: [
-      'How can I earn CI Points on mobile recharges?',
-      'How to pay electricity bills on Cikka?',
-      'How do I redeem my CI Points?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'utility-bills',
-      label: 'Recharge Mobile Now →',
-    },
-  },
-  {
-    id: 'bbps.dth',
-    category: 'payments',
-    priority: 86,
-    phrases: [
-      'dth recharge on cikka',
-      'tata play recharge',
-      'airtel digital tv recharge',
-      'dish tv recharge',
-      'dth recharge kaise kare',
-      'tv recharge plans',
-    ],
-    strongKeywords: ['dth recharge', 'tata play', 'airtel dth', 'dish tv', 'tv recharge'],
-    normalKeywords: ['subscriber id', 'setup box', 'pack', 'channels'],
-    suggestedQuestions: [
-      'How to recharge FASTag on Cikka?',
-      'When are cashback and CI Points credited?',
-      'What are my pending bills?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'utility-bills',
-      label: 'Recharge DTH →',
-    },
-  },
-  {
     id: 'bbps.fastag',
     category: 'payments',
     priority: 86,
@@ -723,31 +673,6 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
       type: 'navigate',
       screen: 'utility-bills',
       label: 'Recharge FASTag →',
-    },
-  },
-  {
-    id: 'bbps.gas_water_broadband',
-    category: 'payments',
-    priority: 85,
-    phrases: [
-      'piped gas bill payment',
-      'water bill payment',
-      'broadband bill payment',
-      'wifi bill jiofiber airtel xstream',
-      'gas cylinder booking',
-      'pani ka bill payment',
-    ],
-    strongKeywords: ['gas bill', 'water bill', 'broadband bill', 'wifi bill', 'jiofiber', 'airtel xstream', 'piped gas'],
-    normalKeywords: ['meter', 'utility', 'bbps', 'connection', 'internet'],
-    suggestedQuestions: [
-      'How to pay electricity bills on Cikka?',
-      'Are there any convenience fees on bill payments?',
-      'When are cashback and CI Points credited?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'utility-bills',
-      label: 'Pay Utility Bills →',
     },
   },
 
@@ -979,12 +904,23 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     phrases: [
       'how to download invoice for order',
       'gst tax invoice cikka mall',
+      'do you provide gst invoice',
+      'order statement monthly card statement',
       'order bill download',
       'invoice kaise download kare',
       'warranty invoice receipt',
     ],
-    strongKeywords: ['download invoice', 'gst invoice', 'tax invoice', 'order bill', 'warranty invoice', 'invoice download'],
-    normalKeywords: ['pdf', 'receipt', 'warranty', 'seller', 'gstin'],
+    strongKeywords: [
+      'download invoice',
+      'gst invoice',
+      'tax invoice',
+      'order bill',
+      'order statement',
+      'monthly statement',
+      'card statement',
+      'invoice download',
+    ],
+    normalKeywords: ['pdf', 'receipt', 'statement', 'statements', 'gstin', 'paper'],
     suggestedQuestions: [
       'Where is my order?',
       'What is Cikka Mall’s return policy?',
@@ -992,8 +928,8 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'orders',
-      label: 'View Invoices in Orders →',
+      screen: 'statements',
+      label: 'View Monthly Statements →',
     },
   },
 
@@ -1016,7 +952,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     suggestedQuestions: [
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1050,7 +986,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['checkout', 'cart', 'cikka mall', 'discount', 'save'],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'Do CI Points ever expire?',
     ],
     actionHook: {
@@ -1083,14 +1019,14 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
     normalKeywords: ['wallet', 'settlement', 'bill payment', 'delivery', 'return window', 'wait'],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
       'Where can I check my reward balance?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Open Cikka Wallet →',
+      label: 'Open Rewards Wallet →',
     },
   },
   {
@@ -1098,24 +1034,24 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     category: 'rewards',
     priority: 90,
     phrases: [
-      'what is cikka wallet cashback',
-      'rupee cashback balance',
-      'wallet balance use kaise kare',
+      'what is rewards wallet cashback',
+      'rewards wallet cashback balance',
+      'cashback balance use kaise kare',
       'difference between ci points and cashback',
-      'is cashback real money',
+      'how does cashback work',
       'cashback kaise use hota hai',
     ],
-    strongKeywords: ['wallet cashback', 'rupee cashback', 'cash balance', 'real money', 'ci points vs cashback'],
-    normalKeywords: ['rupees', 'wallet', 'withdraw', 'upi', 'vpa'],
+    strongKeywords: ['rewards wallet cashback', 'wallet cashback', 'cashback balance', 'ci points vs cashback'],
+    normalKeywords: ['cashback', 'rewards wallet', 'cikka mall', 'claim'],
     suggestedQuestions: [
-      'How to withdraw wallet cashback to my bank via UPI?',
+      'How do I claim rewards to my main Cikka account?',
       'How do I redeem my CI Points?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'View Wallet Balance →',
+      label: 'View Rewards Wallet →',
     },
   },
   {
@@ -1123,25 +1059,21 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     category: 'rewards',
     priority: 93,
     phrases: [
-      'how to withdraw wallet cashback',
-      'transfer cashback to bank account',
-      'withdraw to upi',
-      'cashback withdrawal process',
-      'paise bank me kaise transfer kare',
-      'wallet to bank transfer zero fee',
-      'upi withdrawal limit',
-      'cashback withdraw kaise kare',
+      'how to claim rewards wallet cashback',
+      'claim cashback to cikka account',
+      'claim rewards wallet balance',
+      'cashback claim process',
+      'cashback kaise claim kare',
+      'use cashback on cikka mall',
     ],
     strongKeywords: [
-      'withdraw',
-      'withdrawal',
-      'transfer to bank',
-      'withdraw to upi',
-      'cashback withdraw',
-      'bank me transfer',
-      'wallet to bank',
+      'claim cashback',
+      'claim rewards',
+      'rewards wallet',
+      'cashback claim',
+      'main cikka account',
     ],
-    normalKeywords: ['upi id', 'vpa', 'gpay', 'phonepe', 'instant', 'free'],
+    normalKeywords: ['cashback', 'cikka mall', 'return', 'cancel'],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
       'What are my pending bills?',
@@ -1150,7 +1082,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     actionHook: {
       type: 'navigate',
       screen: 'wallet',
-      label: 'Withdraw to UPI →',
+      label: 'Open Rewards Wallet →',
     },
   },
   {
@@ -1158,15 +1090,13 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     category: 'rewards',
     priority: 88,
     phrases: [
-      'how do scratch cards work',
-      'mystery reward box on bill pay',
-      'scratch card kaise unlock kare',
-      'where are my scratch cards',
-      'scratch card validity',
-      'claim scratch card reward',
+      'how do bill pay rewards work',
+      'instant cashback and ci points',
+      'rewards on credit card and utility bill',
+      'bill payment rewards',
     ],
-    strongKeywords: ['scratch card', 'scratch cards', 'mystery box', 'mystery reward', 'unlock reward'],
-    normalKeywords: ['luck', 'cashback', 'points', 'claim', 'validity'],
+    strongKeywords: ['instant cashback', 'bill pay rewards', 'guaranteed rewards', 'ci points'],
+    normalKeywords: ['cashback', 'points', 'rewards wallet'],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
       'How do I redeem my CI Points?',
@@ -1185,7 +1115,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     phrases: [
       'gift card terms and validity',
       'amazon flipkart swiggy zomato voucher',
-      'hubble gift card rules',
+      'rewards store gift card rules',
       'voucher code and pin not working',
       'gift card validity period',
       'how to use brand voucher',
@@ -1193,7 +1123,6 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     strongKeywords: [
       'gift card',
       'voucher',
-      'hubble',
       'brand voucher',
       'amazon voucher',
       'swiggy voucher',
@@ -1203,7 +1132,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['pin', 'code', 'expiry', 'redeem brand', 'terms'],
     suggestedQuestions: [
       'Can I cancel or refund a gift card?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -1233,7 +1162,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['instant code', 'pin', 'non-refundable', 'terms', 'merchant'],
     suggestedQuestions: [
       'How to use brand gift cards and vouchers?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'How do I redeem my CI Points?',
     ],
     actionHook: {
@@ -1257,7 +1186,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['wallet', 'points', 'summary', 'rewards'],
     suggestedQuestions: [
       'How do I redeem my CI Points?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
       'When are cashback and CI Points credited?',
     ],
     actionHook: {
@@ -1433,8 +1362,8 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'profile',
-      label: 'Update Phone in Profile →',
+      screen: 'help-support',
+      label: 'Raise a Support Ticket →',
     },
   },
   {
@@ -1479,7 +1408,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     suggestedQuestions: [
       'Is my personal and financial data safe?',
       'What are my pending bills?',
-      'How to withdraw wallet cashback to my bank?',
+      'How do I use my cashback on Cikka Mall?',
     ],
     actionHook: {
       type: 'navigate',
@@ -1527,7 +1456,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['data', 'privacy', 'permanent', 'unregister'],
     suggestedQuestions: [
       'How do I speak with a human support agent?',
-      'How to withdraw my remaining wallet balance?',
+      'What happens to my CI Points and cashback if I delete my account?',
       'What are my pending bills?',
     ],
     actionHook: {

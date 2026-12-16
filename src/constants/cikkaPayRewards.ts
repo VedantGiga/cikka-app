@@ -78,13 +78,37 @@ export const CIKKA_PAY_SLABS = CREDIT_CARD_SLABS;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LIVE LOGIC — managed from the Founder Note dashboard (services/rewardsConfig.ts).
-// Same formula as the backend credit path: cashback by slab, CI Points = bill × rate.
+// Same formula as the backend credit path (fixed: slab cashback + bill × rate; scale: both scale inside the slab).
 // The legacy slab tables above are kept for reference only and are no longer used.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function payChannel(category: CikkaPaymentCategory) {
   const cfg = getRewardsConfig();
   return { cfg, ch: category === 'utility' ? cfg.pay.utility : cfg.pay.creditCard };
+}
+
+/** Same as backend rewardCalc.scaleInSlab: lo at slab start → hi at slab end (open slab: up to 2× start). */
+function scaleInSlab(s: { min: number; max: number | null }, amount: number, lo: number, hi: number): number {
+  if (hi <= lo) return Math.round(lo);
+  const end = s.max ?? s.min * 2;
+  const span = end - s.min;
+  const frac = span > 0 ? Math.min(1, Math.max(0, (amount - s.min) / span)) : 0;
+  return Math.round(lo + frac * (hi - lo));
+}
+
+/** Cashback + CI Points for a slab, exactly as the backend credits them. */
+function slabRewards(
+  ch: ReturnType<typeof payChannel>['ch'],
+  s: ReturnType<typeof payChannel>['ch']['slabs'][number],
+  total: number
+): { cashback: number; ciPoints: number } {
+  if (ch.slabMode === 'scale' && s.ciPointsMin !== undefined && s.ciPointsMax !== undefined) {
+    return {
+      cashback: scaleInSlab(s, total, s.cashbackMin, s.cashbackMax),
+      ciPoints: scaleInSlab(s, total, s.ciPointsMin, s.ciPointsMax),
+    };
+  }
+  return { cashback: s.cashbackDefault, ciPoints: Math.round(total * ch.ciPointsPerRupeePaid) };
 }
 
 function payTier(total: number): CikkaPaySlab['tier'] {
@@ -104,7 +128,7 @@ export function findCikkaPaySlab(
   let idx = 0;
   ch.slabs.forEach((s, i) => { if (total >= s.min) idx = i; });
   const s = ch.slabs[idx];
-  const pts = Math.round(total * ch.ciPointsPerRupeePaid);
+  const { cashback, ciPoints: pts } = slabRewards(ch, s, total);
   return {
     id: `${category === 'utility' ? 'U' : 'S'}${idx + 1}`,
     minAmount: s.min,
@@ -113,7 +137,7 @@ export function findCikkaPaySlab(
     cashbackMax: s.cashbackMax,
     ciPointsMin: pts,
     ciPointsMax: pts,
-    hasCashback: s.cashbackDefault > 0,
+    hasCashback: (ch.slabMode === 'scale' ? cashback : s.cashbackDefault) > 0,
     tier: payTier(total),
   };
 }
@@ -171,7 +195,6 @@ export function calculateClientCikkaPayRewards(
   const { ch } = payChannel(category);
   let s = ch.slabs[0];
   for (const x of ch.slabs) if (total >= x.min) s = x;
-  const cashback = s.cashbackDefault;
-  const ciPoints = Math.round(total * ch.ciPointsPerRupeePaid);
+  const { cashback, ciPoints } = slabRewards(ch, s, total);
   return { cashback, ciPoints, slabId: slab.id, hasCashback: cashback > 0 };
 }

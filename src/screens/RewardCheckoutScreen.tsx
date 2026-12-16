@@ -33,6 +33,7 @@ import { useWallet } from '@/context/WalletContext';
 import { useAddress } from '@/context/AddressContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
+import { lookupPincode } from '@/services/pincodeLookup';
 import { useNotifications } from '@/context/NotificationContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -111,8 +112,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   // The reward is gone (404 UNKNOWN_PRODUCT / PRODUCT_UNAVAILABLE)
   const [productUnavailable, setProductUnavailable] = useState(false);
 
-  // ── DELIVERY SPEED (Standard FREE vs Express 2-Day ₹50) ──
-  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
   const [isContactExpanded, setIsContactExpanded] = useState<boolean>(false);
 
   // ── SAVED TOKENIZED CREDIT CARDS & 3DS FLOW (Synced with Cikka Pay CardContext) ──
@@ -400,7 +399,47 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [landmark, setLandmark] = useState('');
   const [pincode, setPincode] = useState('');
   const [city, setCity] = useState('');
+  const [addrState, setAddrState] = useState('');
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const lastResolvedPincodeRef = useRef('');
   const [saveToProfile, setSaveToProfile] = useState(true);
+
+  useEffect(() => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeLoading(false);
+      return;
+    }
+    if (clean === lastResolvedPincodeRef.current) return;
+
+    const controller = new AbortController();
+    let active = true;
+    setPincodeLoading(true);
+    setPincodeError(null);
+
+    lookupPincode(clean, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          lastResolvedPincodeRef.current = clean;
+          if (res.city) setCity(res.city);
+          if (res.state) setAddrState(res.state);
+          setPincodeError(null);
+        } else {
+          setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPincodeLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pincode]);
 
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
@@ -626,12 +665,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
     const cleanPincode = pincode.trim();
     const cleanCity = city.trim();
+    const cleanState = addrState.trim();
 
     const fullAddr = [
       flatNo,
       street,
       landmark ? `Near ${landmark}` : '',
       cleanCity,
+      cleanState,
       cleanPincode ? `– ${cleanPincode}` : '',
     ].filter(Boolean).join(', ');
 
@@ -660,6 +701,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         landmark,
         pincode: cleanPincode,
         city: cleanCity,
+        state: cleanState,
         phone: resolvedPhone,
         tag: 'HOME',
         isDefault: true,
@@ -789,11 +831,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const hasSufficientPoints =
     effectiveCiPoints !== null && effectiveCiPoints >= ptsRequired;
 
-  // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);
+  // Fee shown before the order exists (server constants: ₹9.99 + 18% GST);
   // the amount charged is the Razorpay order the backend creates.
   const platformFeeTotal = 11.79;
-  const expressDeliveryFee = deliveryOption === 'express' ? 50.00 : 0.00;
-  const grandTotalPayable = Number((platformFeeTotal + expressDeliveryFee).toFixed(2));
+  const grandTotalPayable = platformFeeTotal;
 
   const openCardSheet = () => {
     Keyboard.dismiss();
@@ -875,12 +916,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
       ...((item as any)?.selectedSize ? { selected_size: (item as any).selectedSize } : {}),
       ...((item as any)?.selectedColor ? { selected_color: (item as any).selectedColor } : {}),
-      ...(isMultiItemCheckout ? { items: serializedRedemptionItems } : {}),
+      // Always the whole C-Cart (with quantities); the server prices every line.
+      items: serializedRedemptionItems,
       ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
       // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
       pointsRequired: ptsRequired,
-      is_express: deliveryOption === 'express',
-      delivery_option: deliveryOption,
+      delivery_option: 'standard',
       customer_name: combinedName || activeAddress?.name || panName || 'Customer',
       customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
       customer_email: inputEmail.trim() || userEmail,
@@ -1086,9 +1127,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           pincode: inputPincode.trim() || currentPincode || '',
           city: inputCity.trim() || activeAddress?.city || '',
           pickup_pincode: '122008',
-          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
-          is_express: deliveryOption === 'express',
-          delivery_option: deliveryOption,
+          carrier_name: 'Standard Delivery',
+          delivery_option: 'standard',
         },
         { onProcessing: () => setInfoMsg(PAYMENT_CONFIRMING_MESSAGE) }
       );
@@ -1141,9 +1181,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           shipwayOrderId: (res as any).shipway_order_id || res.order_id || transactionSession.order_id,
           shipwayShipmentId: (res as any).shipway_shipment_id || null,
           labelUrl: (res as any).label_url || null,
-          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Standard Express Delivery'),
+          carrier: res.courier || 'Standard Delivery',
           address: activeAddress?.fullAddr,
-          total: `₹${grandTotalPayable.toFixed(2)} (${deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
+          total: `₹${grandTotalPayable.toFixed(2)} (Platform Fee) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
           paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
           item: typeof item === 'object' ? JSON.stringify(item) : item,
         });
@@ -1216,9 +1256,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       shipwayOrderId: rwData.shipway_order_id || finalOrderId,
       shipwayShipmentId: rwData.shipway_shipment_id || null,
       labelUrl: rwData.label_url || null,
-      carrier: rwData.courier || 'Standard Express Delivery',
+      carrier: rwData.courier || 'Standard Delivery',
       address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : ''),
-      total: `₹${feePaid.toFixed(2)} (${feePaid > platformFeeTotal ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ₹${productValue} Product FREE via CI Points`,
+      total: `₹${feePaid.toFixed(2)} (Platform Fee) · ₹${productValue} Product FREE via CI Points`,
       paymentMethod: checkoutCardLabel ? `${checkoutCardLabel} · Razorpay` : 'Razorpay Checkout',
       item: typeof item === 'object' ? JSON.stringify(item) : item,
     });
@@ -1600,13 +1640,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   <Text style={styles.ticketItemAmount}>₹{platformFeeTotal.toFixed(2)}</Text>
                 </View>
 
-                {/* Line 5: Express Fee (if selected) */}
-                {deliveryOption === 'express' && (
-                  <View style={styles.ticketItemRow}>
-                    <Text style={styles.ticketLineLabel}>Express 2-Day Delivery</Text>
-                    <Text style={styles.ticketItemAmount}>₹{expressDeliveryFee.toFixed(2)}</Text>
-                  </View>
-                )}
               </View>
 
               {/* Notched Dashed Tear Divider */}
@@ -1627,40 +1660,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               </View>
             </View>
           </View>
-
-          {/* ─── CAPSULE TOGGLE ROW: EXPRESS 2-DAY DELIVERY (Mirrors Image 1 'Use Points' Switch Pill) ─── */}
-          <TouchableOpacity
-            style={styles.capsuleRow}
-            activeOpacity={0.85}
-            onPress={() =>
-              setDeliveryOption((prev) => (prev === 'standard' ? 'express' : 'standard'))
-            }
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.capsuleTitle}>Express 2-Day Delivery</Text>
-              <Text style={styles.capsuleSub}>
-                {deliveryOption === 'express'
-                  ? 'Guaranteed 2-day air dispatch active'
-                  : 'Standard 3–5 day delivery is FREE'}
-              </Text>
-            </View>
-            <Text style={styles.capsuleRightHint}>
-              {deliveryOption === 'express' ? '+₹50' : 'FREE'}
-            </Text>
-            <View
-              style={[
-                styles.greenSwitchTrack,
-                deliveryOption === 'express' && styles.greenSwitchTrackActive,
-              ]}
-            >
-              <View
-                style={[
-                  styles.greenSwitchThumb,
-                  deliveryOption === 'express' && styles.greenSwitchThumbActive,
-                ]}
-              />
-            </View>
-          </TouchableOpacity>
 
           {/* ─── DELIVERY & CONTACT CAPSULE (Expandable + Saved Addresses Trigger) ─── */}
           <View style={styles.capsuleSectionCard}>
@@ -2100,22 +2099,71 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   value={landmark}
                   onChangeText={setLandmark}
                 />
-                <View style={styles.inputRow}>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    style={[styles.sheetInput, pincodeLoading && { paddingRight: 40 }]}
                     placeholder="PIN Code"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     keyboardType="numeric"
+                    maxLength={6}
                     value={pincode}
-                    onChangeText={setPincode}
+                    onChangeText={(t) => {
+                      const clean = t.replace(/\D/g, '').slice(0, 6);
+                      setPincode(clean);
+                      if (clean.length < 6) {
+                        setPincodeError(null);
+                        lastResolvedPincodeRef.current = '';
+                        setCity('');
+                        setAddrState('');
+                      }
+                    }}
                   />
-                  <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
-                    placeholder="City"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={city}
-                    onChangeText={setCity}
-                  />
+                  {pincodeLoading && (
+                    <ActivityIndicator
+                      size="small"
+                      color="#C4B5FD"
+                      style={{ position: 'absolute', right: 14, top: 14 }}
+                    />
+                  )}
+                </View>
+                {pincodeError ? (
+                  <Text style={{ fontSize: 12, color: '#FCA5A5', marginTop: -6, marginBottom: 8 }}>
+                    {pincodeError}
+                  </Text>
+                ) : null}
+                <View style={styles.inputRow}>
+                  <View
+                    style={[
+                      styles.sheetInput,
+                      { flex: 1, minWidth: 0, opacity: 0.78, justifyContent: 'center' },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        color: city ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
+                      }}
+                    >
+                      {city || 'City'}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.sheetInput,
+                      { flex: 1, minWidth: 0, opacity: 0.78, justifyContent: 'center' },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        color: addrState ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
+                      }}
+                    >
+                      {addrState || 'State'}
+                    </Text>
+                  </View>
                 </View>
 
                 {/* Save to Profile Toggle */}
@@ -2412,7 +2460,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         visible={!!checkoutOrder}
         order={checkoutOrder}
         productName={`Rewards Platform Fee · ${item.title}`}
-        description={`Rewards Order ${deliveryOption === 'express' ? '(with 2-Day Express)' : ''} Processing Fee (18% GST Incl.)`}
+        description="Rewards Order Processing Fee (18% GST Incl.)"
         userName={panName}
         userEmail={userEmail}
         userPhone={activeAddress?.phone || welcomePhone || ''}
@@ -2432,9 +2480,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
           pincode: inputPincode.trim() || currentPincode || '',
           city: inputCity.trim() || activeAddress?.city || '',
-          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
-          is_express: deliveryOption === 'express',
-          delivery_option: deliveryOption,
+          carrier_name: 'Standard Delivery',
+          delivery_option: 'standard',
         }}
         onClose={() => {
           setCheckoutOrder(null);

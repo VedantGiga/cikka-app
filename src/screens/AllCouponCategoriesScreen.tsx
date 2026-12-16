@@ -1058,15 +1058,7 @@ export default function AllCouponCategoriesScreen() {
             </View>
           );
         case 'footer':
-          return (
-            <View style={[styles.footerWrap, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
-              <View style={styles.poweredPill}>
-                <Text style={styles.poweredPrefix}>Powered by </Text>
-                <CikkaIcon name="Zap" size={12} color="#0F172A" />
-                <Text style={styles.poweredBrand}> hubble</Text>
-              </View>
-            </View>
-          );
+          return <View style={{ height: Math.max(insets.bottom, 20) + 24 }} />;
         default:
           return null;
       }

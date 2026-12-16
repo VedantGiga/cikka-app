@@ -29,6 +29,9 @@ export interface WalletState {
   lifetimeEarnedRupees: number;
   lifetimeRedeemedRupees: number;
   appRatingClaimed: boolean;
+  /** Rewards from payments Setu hasn't confirmed yet. Shown in the total, not withdrawable. */
+  heldPoints: number;
+  heldCashRupees: number;
 }
 
 interface WalletContextType {
@@ -77,6 +80,8 @@ const DEFAULT_WALLET: WalletState = {
   lifetimeEarnedRupees: 0,
   lifetimeRedeemedRupees: 0,
   appRatingClaimed: false,
+  heldPoints: 0,
+  heldCashRupees: 0,
 };
 
 const BYPASS_DEFAULT_WALLET: WalletState = {
@@ -88,6 +93,8 @@ const BYPASS_DEFAULT_WALLET: WalletState = {
   lifetimeEarnedRupees: 10000,
   lifetimeRedeemedRupees: 0,
   appRatingClaimed: false,
+  heldPoints: 0,
+  heldCashRupees: 0,
 };
 
 const BYPASS_DEFAULT_LEDGER: LedgerItem[] = [
@@ -189,6 +196,8 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : (b.lifetime_earned_rupees ?? 0),
           lifetimeRedeemedRupees: b.lifetime_redeemed_rupees ?? 0,
           appRatingClaimed: Boolean(b.app_rating_claimed ?? (balRes as any)?.app_rating_claimed),
+          heldPoints: Math.max(0, Number(b.held_points ?? 0) || 0),
+          heldCashRupees: Math.max(0, Number(b.held_cash_rupees ?? (b.held_cash_paise ? b.held_cash_paise / 100 : 0)) || 0),
         };
         setWallet((prev) => {
           if (walletViewedKey && (newWallet.ciPoints > prev.ciPoints || newWallet.cashRupees > prev.cashRupees)) {
@@ -333,6 +342,8 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type,
             amount,
             description: type === 'cashback' ? 'Cashback Withdrawal' : 'CI Points Redemption',
+            // Required by the backend: one unique key per withdrawal attempt so a retry can never debit twice.
+            idempotency_key: `wd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`,
           }),
         });
 

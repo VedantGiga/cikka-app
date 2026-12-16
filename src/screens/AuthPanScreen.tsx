@@ -34,8 +34,6 @@ export interface AuthPanScreenProps {
 
 type FieldKey = 'dob' | 'pan';
 
-const TEST_BYPASS_PAN = 'AAAAA1111A';
-
 /** Auto-inserts slashes: "15081998" -> "15/08/1998". */
 function formatDobInput(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 8);
@@ -59,7 +57,7 @@ function liveFieldErrors(values: Record<FieldKey, string>, touched: Record<Field
   }
 
   const pan = values.pan;
-  if (pan.length === 10 && pan !== TEST_BYPASS_PAN) {
+  if (pan.length === 10) {
     const r = checkPanForm({ dob: '01/01/1990', pan });
     if (!r.ok && r.field === 'pan') errors.pan = r.message;
   } else if (touched.pan && pan.length > 0) {
@@ -101,7 +99,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
   const fieldErrors = liveFieldErrors(values, touched);
   const fullCheck = checkPanForm(values);
   const bothEntered = values.pan.length === 10 && values.dob.length === 10;
-  const isComplete = bothEntered && (fullCheck.ok || values.pan === TEST_BYPASS_PAN);
+  const isComplete = bothEntered && fullCheck.ok;
 
   const errorFor = (field: FieldKey): string | undefined =>
     serverError && serverError.field === field ? serverError.message : fieldErrors[field];
@@ -109,13 +107,6 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
   const handleVerify = async () => {
     Keyboard.dismiss();
     setTouched({ dob: true, pan: true });
-
-    // Testing bypass: PAN AAAAA1111A skips every check and the network call.
-    if (values.pan === TEST_BYPASS_PAN) {
-      updateUserProfile({ panNumber: values.pan, panVerified: true });
-      onNavigate?.('auth-verify', { ...data, pan: values.pan, category: 'INDIVIDUAL' });
-      return;
-    }
 
     const checked = checkPanForm(values);
     if (!checked.ok) {

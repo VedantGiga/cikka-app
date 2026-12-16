@@ -3,14 +3,13 @@ import {
   BillpaySessionError,
   BillpaySessionErrorCode,
   createBillpaySession,
-  getBillpayStatusBySession,
+  createBillpayRewardHold, getBillpayStatusBySession,
   saveBillpayReceipt,
 } from '@/api/billpay';
 import SetuPaymentFailureView, { type SetuPaymentFailureData } from '@/components/pay/SetuPaymentFailureView';
 import { SetuPaymentSuccessView, type SetuPaymentSuccessData } from '@/components/pay/SetuPaymentSuccessView';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import { getCardBillParams } from '@/constants/bankBillerMap';
-import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useWallet } from '@/context/WalletContext';
@@ -2506,17 +2505,50 @@ export function BillpayWebviewScreen({
     const catStr = String(p.category || setuCategory || 'Bill Payment');
     const catLower = catStr.toLowerCase();
     const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
-    const fallbackReward =
-      paidNum > 0
-        ? calculateClientCikkaPayRewards(paidNum, isCreditCardPayment ? 'credit_card' : 'utility')
-        : { cashback: 0, ciPoints: 0 };
+    // Rewards come only from the backend's decision (anti-splitting rules: 1st full, 2nd/3rd Tier-1,
+    // 4th+ nothing, ≤ ₹50 limit). No decision or nothing earned → receipt only, no rewards popup.
+    const rewardSessionId = sessionIdRef.current;
+    const rewardBillerName = p.billerName || targetBankName || title;
+    if (rewardSessionId && paidNum > 0) {
+      (async () => {
+        let popupShown = false;
+        const showRewardPopup = (cashback: number, ciPoints: number) => {
+          if (popupShown) return;
+          popupShown = true;
+          setPendingBillReward({ cashbackAmount: cashback, ciPoints, billerName: rewardBillerName, amountPaid: paidNum });
+        };
 
-    setPendingBillReward({
-      cashbackAmount: fallbackReward.cashback,
-      ciPoints: fallbackReward.ciPoints,
-      billerName: p.billerName || targetBankName || title,
-      amountPaid: paidNum,
-    });
+        // Instant: rewards appear in the wallet total straight away, held until Setu confirms.
+        try {
+          const hold = await createBillpayRewardHold({
+            sessionId: rewardSessionId,
+            amount: paidNum,
+            billerName: rewardBillerName,
+            category: catStr,
+            billerId: billerId || undefined,
+            mobileNumber: mobileNumber || undefined,
+          });
+          if (hold && hold.status !== 'NONE' && hold.showPopup) showRewardPopup(hold.cashback, hold.ciPoints);
+          refreshWallet().catch(() => { });
+          if (hold?.status === 'CONFIRMED') return;
+        } catch { }
+
+        // Setu's webhook decides: success unlocks the hold, failure/refund removes it.
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < 15000) {
+          try {
+            const pay = await getBillpayStatusBySession(rewardSessionId);
+            if (pay && pay.status !== 'PENDING') {
+              if (pay.reward?.showPopup) showRewardPopup(pay.reward.cashback, pay.reward.ciPoints);
+              refreshWallet().catch(() => { });
+              return;
+            }
+          } catch { }
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        refreshWallet().catch(() => { });
+      })();
+    }
     if (paidNum > 0 && isCreditCardPayment) {
       deductCardBalance(
         {
@@ -2541,21 +2573,7 @@ export function BillpayWebviewScreen({
         paidVia: p.paidVia || 'UPI',
         mobileNumber: mobileNumber || user?.phone || undefined,
       })
-        .then((saved) => {
-          if (
-            saved?.rewards &&
-            (saved.rewards.ciPointsEarned > 0 || saved.rewards.cashbackEarned > 0)
-          ) {
-            setPendingBillReward((prev) =>
-              prev
-                ? {
-                  ...prev,
-                  cashbackAmount: saved.rewards!.cashbackEarned,
-                  ciPoints: saved.rewards!.ciPointsEarned,
-                }
-                : prev
-            );
-          }
+        .then(() => {
           refreshWallet().catch(() => { });
           notifyBillpayClosed();
         })

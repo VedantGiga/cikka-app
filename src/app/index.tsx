@@ -1,4 +1,5 @@
 import '../utils/applyGlobalFont';
+import { apiRequest } from '@/api/client';
 import React, { useEffect, useState, useRef } from 'react';
 import { useRouter, useRootNavigationState } from 'expo-router';
 import SplashScreen from '../screens/SplashScreen';
@@ -41,19 +42,35 @@ export default function Index() {
 
     navigatedRef.current = true;
 
-    try {
+    const go = async () => {
       if (!token) {
         router.replace('/(auth)/onboarding');
+        return;
+      }
+      // Enforce mandatory onboarding after a cold start too (PAN → first card).
+      // If the server can't be reached, fall back to the normal app entry.
+      let step: string | undefined;
+      try {
+        const me = await apiRequest<{ user?: { onboardingStep?: string } }>('/user-auth/me', { timeoutMs: 6000 });
+        step = me?.user?.onboardingStep;
+      } catch {
+        step = undefined;
+      }
+      if (step === 'PAN_REQUIRED') {
+        router.replace('/(auth)/pan' as any);
+      } else if (step === 'CARD_REQUIRED') {
+        router.replace('/(auth)/first-card' as any);
       } else if (!hasSecurityConfigured) {
         router.replace('/(auth)/security-choice' as any);
       } else {
         // Authenticated with security configured -> main app (AppLockScreen overlay guards)
         router.replace('/(main)/(tabs)/home' as any);
       }
-    } catch (err: any) {
+    };
+    go().catch((err: any) => {
       navigatedRef.current = false;
       console.warn('[Index] Navigation deferred:', err?.message);
-    }
+    });
   }, [minSplashDone, isAuthLoading, isLoadingSecurity, token, hasSecurityConfigured, router, rootNavigationState?.key]);
 
   return <SplashScreen />;

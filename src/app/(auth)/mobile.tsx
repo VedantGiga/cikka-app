@@ -22,6 +22,8 @@ export default function MobileRoute() {
         params: {
           phone,
           devOtp,
+          // Alternate-number login: the OTP goes to the account's registered (main) number.
+          ...((res as any)?.viaAlternate && (res as any)?.otpSentTo ? { otpSentTo: String((res as any).otpSentTo) } : {}),
         },
       });
     }, async (err: any) => {

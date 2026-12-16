@@ -21,7 +21,7 @@ export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenP
   const extractFirstName = (rawName?: string): string => {
     if (!rawName) return 'Member';
     const clean = rawName.trim().split(/\s+/)[0];
-    if (!clean || clean.toLowerCase() === 'sujal' || clean.toUpperCase() === 'DEV') {
+    if (!clean || clean.toUpperCase() === 'DEV') {
       return 'Member';
     }
     return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();

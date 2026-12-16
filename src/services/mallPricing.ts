@@ -9,7 +9,8 @@ import { MALL_PRODUCTS, type MallProduct } from '@/data/mallCatalog';
  * The app never computes the amount it charges.
  */
 
-export type DeliveryOption = 'standard' | 'express';
+/** Only standard delivery is offered. */
+export type DeliveryOption = 'standard';
 
 /** One cart line as the backend prices it. Client prices are never sent. */
 export interface QuoteItemInput {
@@ -31,6 +32,8 @@ export interface QuoteRequest {
   useCiPoints?: boolean;
   exchange?: ExchangeRef | null;
   availableCashback?: number;
+  /** Delivery pincode — the server checks Shipway serviceability for it. */
+  pincode?: string | null;
 }
 
 export interface MallQuoteLine {
@@ -62,13 +65,15 @@ export interface MallQuote {
   mrp_total?: number;
   mrp_savings?: number;
   discounts: { coupon: number; cashback: number; ci_points: number; total: number; total_paise?: number };
-  fees: { express_delivery_fee: number; platform_fee: number; platform_fee_gst?: number; platform_fee_total?: number };
+  fees: { platform_fee: number; platform_fee_gst?: number; platform_fee_total?: number };
   exchange?: { order_id: string; order_number: string; credit: number; refund_due: number } | null;
   cashback_balance: number | null;
   total: number;
   total_paise: number;
   requires_payment: boolean;
   notes: string[];
+  /** serviceable: true/false from Shipway, null when it couldn't be checked (never blocks). */
+  delivery?: { pincode: string | null; serviceable: boolean | null };
 }
 
 /** Product and variant ids can be backend UUIDs or mock / demo catalogue ids. */
@@ -175,7 +180,6 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
     });
   }
 
-  const expressFee = request.deliveryOption === 'express' ? 50 : 0;
   const platformFee = 9.99;
   const platformFeeGst = Math.round(platformFee * 0.18 * 100) / 100;
   const platformFeeTotal = Math.round((platformFee + platformFeeGst) * 100) / 100;
@@ -190,7 +194,7 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   const ciPointsDiscount = 0;
   const totalDiscount = cashbackDiscount + couponDiscount + ciPointsDiscount;
 
-  const total = Math.max(0, Math.round((subtotal + expressFee + platformFeeTotal - totalDiscount) * 100) / 100);
+  const total = Math.max(0, Math.round((subtotal + platformFeeTotal - totalDiscount) * 100) / 100);
   const totalPaise = Math.round(total * 100);
 
   return {
@@ -210,7 +214,6 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
       total_paise: Math.round(totalDiscount * 100),
     },
     fees: {
-      express_delivery_fee: expressFee,
       platform_fee: platformFee,
       platform_fee_gst: platformFeeGst,
       platform_fee_total: platformFeeTotal,
@@ -235,6 +238,7 @@ export const fetchMallQuote = async (request: QuoteRequest): Promise<MallQuote> 
         couponCode: request.couponCode || null,
         useCiPoints: Boolean(request.useCiPoints),
         availableCashback: request.availableCashback ?? 0,
+        ...(request.pincode ? { pincode: request.pincode } : {}),
         ...(request.exchange ? { exchange: request.exchange } : {}),
       }),
       timeoutMs: 10000,

@@ -1,9 +1,10 @@
 import { createBillpaySession } from '@/api/billpay';
+import { getProfileCompletion } from '@/api/profileCompletion';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
-import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { CardNetworkMark } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
+import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
@@ -57,20 +58,20 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const { cards, addCard } = useCards();
   const { user } = useAuth();
 
-  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
-  const [cardNumber, setCardNumber] = useState('');
-  const cardInfo = getCardNumberInfo(cardNumber);
-  const last4 = cardInfo.last4;
-  const selectedBank: BankItem = cardInfo.bank
-    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
-    : { id: 'other', name: testCardBankName(cardInfo.digits) || 'Your card', network: cardInfo.network || 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
+  // Zero PCI-DSS scope: bank + last 4 digits only. The full card number is never collected.
+  const [pickedBank, setPickedBank] = useState<BankItem | null>(null);
+  const [last4, setLast4] = useState('');
+  const [bankPickerVisible, setBankPickerVisible] = useState(false);
+  const last4Ref = useRef<TextInput>(null);
+  const formComplete = Boolean(pickedBank) && /^\d{4}$/.test(last4);
+  const selectedBank: BankItem = pickedBank || { id: 'other', name: '', network: 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
 
   // Shown on the preview until Setu returns the real cardholder name.
   const cardholder =
-    user?.name && !user.name.toLowerCase().includes('sujal') ? user.name.toUpperCase() : 'CIKKA MEMBER';
+    user?.name ? user.name.toUpperCase() : 'CIKKA MEMBER';
 
   // Headless Setu BBPS Proxy State
   const [isFetchingBill, setIsFetchingBill] = useState(false);
@@ -78,6 +79,18 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const [resolvedPhone, setResolvedPhone] = useState<string>(() => {
     return (user?.phone || '').replace(/\D/g, '').slice(-10);
   });
+  // Numbers the user can link a card with: main number, plus their verified alternate number.
+  const [alternatePhone, setAlternatePhone] = useState<string | null>(null);
+  const [useAlternate, setUseAlternate] = useState(false);
+  useEffect(() => {
+    getProfileCompletion()
+      .then((st) => {
+        const alt = String(st?.items?.alternatePhone?.phone || '').replace(/\D/g, '').slice(-10);
+        setAlternatePhone(alt.length === 10 ? alt : null);
+      })
+      .catch(() => {});
+  }, []);
+  const mainPhone10 = (user?.phone || '').replace(/\D/g, '').slice(-10);
   const hasCompletedLinkingRef = useRef(false);
   const cardAddedReadyRef = useRef(false);
   const pendingExitRef = useRef(false);
@@ -370,17 +383,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         } else {
           dueText = billData.dueDate;
         }
-      } else if (!isNaN(numAmt) && numAmt > 0) {
-        parsedDueDate = new Date();
-        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-        dueText = 'in 25 days';
       }
+      // Amount but no due date from the biller: leave the date unknown (never invent one).
     }
 
     attachKycNameFromCard(billData?.customerName);
     try {
       await addCard({
-        artId: cardArtForNumber(cardInfo.digits),
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
@@ -440,10 +449,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const handleLinkCardSubmit = async () => {
     Keyboard.dismiss();
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
-    if (!cardInfo.complete) return;
-    // Test cards: keep their HDFC card art so Cikka Pay shows it.
-    const testArt = cardArtForNumber(cardInfo.digits);
-    if (testArt) savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), testArt).catch(() => {});
+    if (!formComplete) return;
     cardAddedReadyRef.current = false;
     pendingExitRef.current = false;
     setIsFetchingBill(true);
@@ -458,13 +464,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       return;
     }
 
-    // Test cards: no Setu fetch — add the card straight away (the wallet animation still plays).
-    if (testArt) {
-      finishCardAddition();
-      return;
-    }
-
-    let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    let phoneToUse = (useAlternate && alternatePhone ? alternatePhone : resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
       try {
         const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
@@ -658,7 +658,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 <View style={styles.cardRow1}>
                   <View style={styles.cardBankWrap}>
                     <View style={styles.cardLogoBox}>
-                      {cardInfo.bank ? (
+                      {pickedBank ? (
                         <Image
                           source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
                           style={styles.cardBankLogoImg}
@@ -667,7 +667,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                       ) : null}
                     </View>
                     <Text style={styles.cardBankName} numberOfLines={1}>
-                      {cardInfo.bank || testCardBankName(cardInfo.digits) ? selectedBank.name : ''}
+                      {pickedBank ? selectedBank.name : ''}
                     </Text>
                   </View>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
@@ -697,9 +697,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 {/* Card Row 3: Embossed Monospace Card Number */}
                 <View style={styles.cardNumberRow}>
                   <Text style={styles.cardNumberText}>
-                    {cardInfo.digits.length > 4
-                      ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
-                      : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
+                    {`•••• •••• •••• ${last4.padEnd(4, '•')}`}
                   </Text>
                 </View>
 
@@ -710,7 +708,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                     <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <CardNetworkMark network={cardInfo.network} />
+                    <CardNetworkMark network={pickedBank ? selectedBank.network : null} />
                   </View>
                 </View>
               </Animated.View>
@@ -774,24 +772,94 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* Full card number — bank (BIN) and network are detected as you type */}
+            {/* 1. Bank (selects the BBPS biller) */}
             <View style={styles.formGroup}>
-              <CardNumberField
-                light
-                value={cardNumber}
-                onChangeValue={setCardNumber}
-                onFocus={() => handleInputFocus(120)}
-                returnKeyType="done"
-                onSubmitEditing={handleLinkCardSubmit}
-              />
+              <Text style={styles.formLabel}>Bank</Text>
+              <TouchableOpacity
+                style={styles.bankPickerBtn}
+                activeOpacity={0.85}
+                disabled={isFetchingBill}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setBankPickerVisible(true);
+                }}
+              >
+                <View style={styles.bankPickerLeft}>
+                  {pickedBank && (pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]) ? (
+                    <View style={styles.bankPickerLogoBox}>
+                      <Image source={pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]} style={styles.formBankLogoImg} contentFit="contain" />
+                    </View>
+                  ) : null}
+                  <Text style={styles.bankPickerName} numberOfLines={1}>
+                    {pickedBank ? pickedBank.name : 'Select your bank'}
+                  </Text>
+                </View>
+                <View style={styles.bankPickerRight}>
+                  <Text style={styles.bankPickerChangeText}>{pickedBank ? 'Change' : 'Choose'}</Text>
+                </View>
+              </TouchableOpacity>
             </View>
+
+            {/* 2. Last 4 digits only */}
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Last 4 digits of card</Text>
+              <View style={styles.last4InputWrap}>
+                <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
+                <TextInput
+                  ref={last4Ref}
+                  value={last4}
+                  onChangeText={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="1234"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  style={styles.last4TextInput}
+                  onFocus={() => handleInputFocus(120)}
+                  returnKeyType="done"
+                  onSubmitEditing={handleLinkCardSubmit}
+                  editable={!isFetchingBill}
+                />
+              </View>
+              <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+                We never ask for your full card number.
+              </Text>
+            </View>
+
+            {/* Which mobile number is registered with this card at the bank (only when an alternate exists) */}
+            {alternatePhone ? (
+              <View style={styles.formGroup}>
+                <Text style={styles.phonePickLabel}>Mobile number registered with this card</Text>
+                <View style={styles.phonePickRow}>
+                  {[
+                    { key: 'main', label: 'Main', value: resolvedPhone || mainPhone10, active: !useAlternate },
+                    { key: 'alt', label: 'Alternate', value: alternatePhone, active: useAlternate },
+                  ].map((o) => (
+                    <TouchableOpacity
+                      key={o.key}
+                      style={[styles.phonePickOption, o.active && styles.phonePickOptionActive]}
+                      onPress={() => setUseAlternate(o.key === 'alt')}
+                      activeOpacity={0.85}
+                      disabled={isFetchingBill}
+                    >
+                      <View style={[styles.phonePickRadio, o.active && styles.phonePickRadioActive]}>
+                        {o.active ? <View style={styles.phonePickRadioDot} /> : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.phonePickOptionLabel}>{o.label}</Text>
+                        <Text style={styles.phonePickOptionValue}>+91 {o.value}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity
-              style={[styles.submitCardBtn, (!cardInfo.complete) && { opacity: 0.45 }]}
+              style={[styles.submitCardBtn, (!formComplete) && { opacity: 0.45 }]}
               onPress={handleLinkCardSubmit}
               activeOpacity={0.88}
-              disabled={isFetchingBill || !cardInfo.complete}
+              disabled={isFetchingBill || !formComplete}
             >
               {isFetchingBill ? (
                 <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
@@ -822,6 +890,18 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       />
 
       {/* ── WHITE BOTTOM-SHEET WALLET CARD REVEAL ANIMATION ── */}
+      <BankPickerModal
+        visible={bankPickerVisible}
+        selectedBankId={pickedBank?.id || ''}
+        closeOnSelect
+        onSelectBank={(bank) => {
+          setPickedBank(bank);
+          setBankPickerVisible(false);
+          setTimeout(() => last4Ref.current?.focus(), 250);
+        }}
+        onClose={() => setBankPickerVisible(false)}
+      />
+
       <WalletCardRevealModal
         visible={isFetchingBill}
         cardDetails={{
@@ -833,7 +913,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           network: selectedBank.network,
           bgGradient: selectedBank.bgGradient,
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
-          artId: cardArtForNumber(cardInfo.digits),
         }}
         onGotIt={handleRevealGotIt}
       />
@@ -843,7 +922,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         sessionUrl={proxySessionUrl}
         targetBankName={selectedBank.name}
         billerId={getBillerForBank(selectedBank.id).billerId}
-        mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
+        mobileNumber={useAlternate && alternatePhone ? alternatePhone : resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
         timeoutMs={25000}
         onSuccess={(data) => finishCardAddition(data)}
@@ -854,6 +933,15 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 }
 
 const styles = StyleSheet.create({
+  phonePickLabel: { fontSize: 11, fontWeight: '700', color: '#475569', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 },
+  phonePickRow: { flexDirection: 'row', gap: 10 },
+  phonePickOption: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
+  phonePickOptionActive: { backgroundColor: '#faf5ff', borderColor: '#a855f7' },
+  phonePickRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
+  phonePickRadioActive: { borderColor: '#7c3aed' },
+  phonePickRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#7c3aed' },
+  phonePickOptionLabel: { fontSize: 11, fontWeight: '700', color: '#64748b' },
+  phonePickOptionValue: { fontSize: 13, fontWeight: '800', color: '#0f172a', marginTop: 1 },
   rootContainer: {
     flex: 1,
     backgroundColor: '#09090b',

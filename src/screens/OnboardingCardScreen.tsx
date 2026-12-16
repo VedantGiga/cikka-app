@@ -1,9 +1,9 @@
 import { createBillpaySession } from '@/api/billpay';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark, CardNumberField, getCardNumberInfo } from '@/components/card/CardNumberField';
-import { BANK_IMAGE_MAP, BankItem } from '@/components/home/BankPickerModal';
+import { CardNetworkMark } from '@/components/card/CardNumberField';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { cardArtForNumber, formatCardNumber, NEUTRAL_CARD_GRADIENT, testCardBankName } from '@/utils/cardBin';
+import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
@@ -64,20 +64,19 @@ export default function OnboardingCardScreen({
   const { cards, addCard } = useCards();
   const { user, updateUserProfile } = useAuth();
 
-  // Full card number (device-only). Bank comes from the BIN, network from the leading digits.
-  const [cardNumber, setCardNumber] = useState('');
-  const cardInfo = getCardNumberInfo(cardNumber);
-  const last4 = cardInfo.last4;
-  const selectedBank: BankItem = cardInfo.bank
-    ? { ...cardInfo.bank, network: cardInfo.network || cardInfo.bank.network }
-    : {
-        id: 'other',
-        name: testCardBankName(cardInfo.digits) || 'Your card',
-        network: cardInfo.network || 'VISA',
-        bgGradient: NEUTRAL_CARD_GRADIENT,
-        // Test art cards show the bank name only — no logo.
-        logoComponent: testCardBankName(cardInfo.digits) ? null : <CreditCard size={18} color="#FFFFFF" />,
-      };
+  // Zero PCI-DSS scope: the user picks their BANK and types only the LAST 4 DIGITS.
+  // The full card number is never asked for or handled. The bank selects the BBPS biller.
+  const [pickedBank, setPickedBank] = useState<BankItem | null>(null);
+  const [last4, setLast4] = useState('');
+  const [bankPickerVisible, setBankPickerVisible] = useState(false);
+  const formComplete = Boolean(pickedBank) && /^\d{4}$/.test(last4);
+  const selectedBank: BankItem = pickedBank || {
+    id: 'other',
+    name: 'Select your bank',
+    network: 'VISA',
+    bgGradient: NEUTRAL_CARD_GRADIENT,
+    logoComponent: <CreditCard size={18} color="#FFFFFF" />,
+  };
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
@@ -86,7 +85,7 @@ export default function OnboardingCardScreen({
   // Shown on the preview until Setu returns the real cardholder name.
   const getInitialName = () => {
     const raw = registeredName || user?.name || '';
-    if (raw && !raw.toLowerCase().includes('sujal') && raw.toUpperCase() !== 'DEV') {
+    if (raw && raw.toUpperCase() !== 'DEV') {
       return raw.trim().toUpperCase();
     }
     return 'CIKKA MEMBER';
@@ -134,7 +133,7 @@ export default function OnboardingCardScreen({
     };
   }, []);
 
-  // Keyboard avoidance: responsive scale & lift so all fields, CTA button, and PCI-DSS notice stay fully visible
+  // Keyboard avoidance: responsive scale & lift so all fields, CTA button, and privacy note stay fully visible
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -243,7 +242,7 @@ export default function OnboardingCardScreen({
     ).start();
   }, []);
 
-  const cardNumberRef = useRef<TextInput>(null);
+  const last4Ref = useRef<TextInput>(null);
   // Card art shown on the "card linked" screen (test mapping until the art API exists).
   const cardArtRef = useRef<string | undefined>(undefined);
 
@@ -363,11 +362,8 @@ export default function OnboardingCardScreen({
         } else {
           dueText = billData.dueDate;
         }
-      } else if (!isNaN(numAmt) && numAmt > 0) {
-        parsedDueDate = new Date();
-        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-        dueText = 'in 25 days';
       }
+      // Amount but no due date from the biller: leave the date unknown (never invent one).
     }
 
     const finalCardholder = (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase();
@@ -380,7 +376,6 @@ export default function OnboardingCardScreen({
     }
     try {
       await addCard({
-        artId: cardArtForNumber(cardInfo.digits),
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
@@ -416,7 +411,6 @@ export default function OnboardingCardScreen({
     if (
       finalCardholder &&
       finalCardholder !== 'CIKKA MEMBER' &&
-      !finalCardholder.toLowerCase().includes('sujal') &&
       (!user?.name || user.name === 'Cikka Member')
     ) {
       try {
@@ -438,8 +432,8 @@ export default function OnboardingCardScreen({
   const handleSubmit = async () => {
     Keyboard.dismiss();
     if (isSubmitting || isFetchingBill) return;
-    if (!cardInfo.complete) return;
-    cardArtRef.current = cardArtForNumber(cardInfo.digits);
+    if (!formComplete) return;
+    cardArtRef.current = undefined;
     hasCompletedLinkingRef.current = false;
     cardAddedReadyRef.current = false;
     pendingCardholderRef.current = undefined;
@@ -722,7 +716,7 @@ export default function OnboardingCardScreen({
               {/* Row 1: Selected Bank Logo + Name + Contactless Wave */}
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
-                  {!testCardBankName(cardInfo.digits) && (
+                  {(
                   <View style={styles.cardLogoBox}>
                     {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
                       <Image
@@ -775,9 +769,7 @@ export default function OnboardingCardScreen({
               {/* Row 3: Masked Card Number */}
               <View style={styles.cardNumberRow}>
                 <Text style={styles.cardNumberText}>
-                  {cardInfo.digits.length > 4
-                    ? `•••• •••• •••• ${cardInfo.last4.padEnd(4, '•')}`
-                    : formatCardNumber(cardInfo.digits).padEnd(4, '•') + ' •••• •••• ••••'}
+                  {`•••• •••• •••• ${last4.padEnd(4, '•')}`}
                 </Text>
               </View>
 
@@ -792,7 +784,7 @@ export default function OnboardingCardScreen({
 
                 {/* Network Badge (from the card number) */}
                 <View style={styles.cardNetworkWrap}>
-                  <CardNetworkMark network={cardInfo.network} />
+                  <CardNetworkMark network={pickedBank ? selectedBank.network : null} />
                 </View>
               </View>
             </View>
@@ -805,26 +797,61 @@ export default function OnboardingCardScreen({
               { opacity: entranceAnim, transform: [{ translateY: formTranslateY }] },
             ]}
           >
-            {/* Full card number — bank (BIN) and network are detected as you type */}
-            <CardNumberField
-              ref={cardNumberRef}
-              value={cardNumber}
-              onChangeValue={setCardNumber}
-              focused={focusedField === 'last4'}
-              returnKeyType="done"
-              onSubmitEditing={handleSubmit}
-              onFocus={() => handleFieldFocus('last4')}
-              onBlur={() => setFocusedField(null)}
-            />
+            {/* 1. Bank (selects the BBPS biller) */}
+            <TouchableOpacity
+              style={styles.bankPickerBtn}
+              activeOpacity={0.85}
+              onPress={() => {
+                Keyboard.dismiss();
+                setBankPickerVisible(true);
+              }}
+            >
+              <View style={styles.bankPickerLeft}>
+                {pickedBank && (
+                  <View style={styles.bankPickerLogoBox}>
+                    {pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id] ? (
+                      <Image source={pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]} style={styles.bankPickerLogoImg} resizeMode="contain" />
+                    ) : (
+                      pickedBank.logoComponent || <CreditCard size={16} color="#FFFFFF" />
+                    )}
+                  </View>
+                )}
+                <Text style={styles.bankPickerName} numberOfLines={1}>
+                  {pickedBank ? pickedBank.name : 'Select your bank'}
+                </Text>
+              </View>
+              <View style={styles.bankPickerRight}>
+                <Text style={styles.changeText}>{pickedBank ? 'Change' : 'Choose'}</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* 2. Last 4 digits only */}
+            <View style={styles.maskedInputBox}>
+              <Text style={styles.dotsMask}>•••• •••• ••••</Text>
+              <TextInput
+                ref={last4Ref}
+                value={last4}
+                onChangeText={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Last 4 digits"
+                placeholderTextColor="#52525B"
+                keyboardType="number-pad"
+                maxLength={4}
+                style={styles.last4TextInput}
+                returnKeyType="done"
+                onSubmitEditing={handleSubmit}
+                onFocus={() => handleFieldFocus('last4')}
+                onBlur={() => setFocusedField(null)}
+              />
+            </View>
 
             {/* 3. Primary Action Button */}
             <TouchableOpacity
               style={[
                 styles.submitBtn,
-                (isSubmitting || isFetchingBill || !cardInfo.complete) && styles.submitBtnDisabled,
+                (isSubmitting || isFetchingBill || !formComplete) && styles.submitBtnDisabled,
               ]}
               onPress={handleSubmit}
-              disabled={isSubmitting || isFetchingBill || !cardInfo.complete}
+              disabled={isSubmitting || isFetchingBill || !formComplete}
               activeOpacity={0.88}
             >
               {(isSubmitting || isFetchingBill) ? (
@@ -851,7 +878,7 @@ export default function OnboardingCardScreen({
             <View style={styles.safeguardRow}>
               <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
               <Text style={styles.safeguardText}>
-                PCI-DSS Bank Grade Security • 256-bit AES
+                We only need your bank and last 4 digits. We never ask for your full card number.
               </Text>
             </View>
           </Animated.View>
@@ -860,6 +887,18 @@ export default function OnboardingCardScreen({
 
 
       {/* Duplicate Card Warning Modal */}
+      <BankPickerModal
+        visible={bankPickerVisible}
+        selectedBankId={pickedBank?.id || ''}
+        closeOnSelect
+        onSelectBank={(bank) => {
+          setPickedBank(bank);
+          setBankPickerVisible(false);
+          setTimeout(() => last4Ref.current?.focus(), 250);
+        }}
+        onClose={() => setBankPickerVisible(false)}
+      />
+
       <CardDuplicateModal
         visible={duplicateModalVisible}
         onClose={() => setDuplicateModalVisible(false)}
@@ -1216,10 +1255,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_600SemiBold',
     color: '#FFFFFF',
     includeFontPadding: false,
-  },
-  cvvInput: {
-    letterSpacing: 4,
-    fontSize: 16,
   },
   inputFocused: {
     borderColor: 'rgba(255, 255, 255, 0.16)',

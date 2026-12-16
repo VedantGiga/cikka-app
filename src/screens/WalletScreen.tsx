@@ -565,6 +565,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [confirmedAmount, setConfirmedAmount] = useState('');
   const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
 
+  const heldForTab = (activeTab === 'cashback' ? wallet.heldCashRupees : wallet.heldPoints) || 0;
+
   const getTabWithdrawalConfig = useCallback(
     (tab: TabType) => {
       const allowDecimals = tab === 'cashback';
@@ -643,12 +645,17 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // ONLY if products are in transit or 7-day return window, show caution modal first.
   // Otherwise, bypass caution completely and open withdrawal sheet immediately.
   const handleWithdrawButtonPress = useCallback(() => {
+    // Cashback can't be withdrawn as cash: it's used as a discount at checkout (Cart → "Use cashback").
+    if (activeTab === 'cashback') {
+      onNavigate?.('cart');
+      return;
+    }
     if (activeProtectedOrders.length > 0) {
       openCautionSheet();
     } else {
       openWithdrawSheet();
     }
-  }, [activeProtectedOrders.length, openCautionSheet, openWithdrawSheet]);
+  }, [activeTab, onNavigate, activeProtectedOrders.length, openCautionSheet, openWithdrawSheet]);
 
   // Tapping "Got It" in Caution Sheet:
   // Smoothly closes caution sheet and opens withdraw sheet.
@@ -908,7 +915,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             {/* 2. Main Balance Display: Subtitle + Hero Large Typography Value */}
             <View style={styles.balanceDisplayWrap}>
               <Text style={styles.balanceSubtitle}>
-                {activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
+                {heldForTab > 0
+                  ? activeTab === 'cashback' ? 'Total Cashback' : 'Total CI Points'
+                  : activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
               </Text>
               <Animated.Text
                 style={[
@@ -920,9 +929,20 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 ]}
               >
                 {activeTab === 'cashback'
-                  ? `₹${wallet.cashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                  : `${wallet.ciPoints.toLocaleString('en-IN')} pts`}
+                  ? `₹${(wallet.cashRupees + (wallet.heldCashRupees || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : `${(wallet.ciPoints + (wallet.heldPoints || 0)).toLocaleString('en-IN')} pts`}
               </Animated.Text>
+              {heldForTab > 0 ? (
+                <View style={styles.heldPill}>
+                  <View style={styles.heldDot} />
+                  <Text style={styles.heldPillText}>
+                    {activeTab === 'cashback'
+                      ? `₹${wallet.heldCashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : `${wallet.heldPoints.toLocaleString('en-IN')} pts`}{' '}
+                    on hold · confirming payment
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -934,7 +954,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             onPress={handleWithdrawButtonPress}
             activeOpacity={0.88}
           >
-            <Text style={styles.withdrawMainBtnText}>Withdraw!</Text>
+            <Text style={styles.withdrawMainBtnText}>
+              {activeTab === 'cashback' ? 'Use at Checkout' : 'Withdraw!'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -1406,7 +1428,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 />
               </Svg>
 
-              <Text style={styles.successStepTitle}>Withdrawal Successful!</Text>
+              <Text style={styles.successStepTitle}>{confirmedMode === 'cashback' ? 'Withdrawal Successful!' : 'Redeemed Successfully!'}</Text>
 
               <Text style={styles.successStepDesc}>
                 <Text style={styles.successStepDescBold}>
@@ -1420,11 +1442,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     })()
                     : `${confirmedAmount} CI Points`}
                 </Text>
-                {' successfully withdrawn into your Cikka Account!'}
+                {confirmedMode === 'cashback' ? ' successfully withdrawn from your wallet.' : ' redeemed from your wallet.'}
               </Text>
 
               <Text style={styles.successStepSubDesc}>
-                Funds credited to your Cikka Account balance.
+                Your updated balance is shown in your Rewards Wallet.
               </Text>
 
               <TouchableOpacity
@@ -1571,6 +1593,30 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 24,
     zIndex: 10,
+  },
+  heldPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  heldDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FBBF24',
+  },
+  heldPillText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.86)',
   },
   balanceSubtitle: {
     fontFamily: 'Inter_600SemiBold',

@@ -2102,11 +2102,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         });
         onOrderSuccess?.(result.data);
       } else {
-        throw new Error(result.error || 'Failed to generate voucher. Please try again.');
+        throw new Error(result?.error || 'Voucher redemption server busy, pls try again later');
       }
     }, async (err: any) => {
       console.error('[HubbleCoupons] Order redemption failed:', err);
-      setRedeemError(err.message || 'Redemption request failed.');
+      const rawMsg = String(err?.message || '');
+      const isInsufficientPts = /insufficient\s*(ci\s*)?points|not\s+enough\s*(ci\s*)?points/i.test(rawMsg);
+      setRedeemError(
+        isInsufficientPts ? rawMsg : 'Voucher redemption server busy, pls try again later'
+      );
     }, async () => {
       setIsRedeeming(false);
     });

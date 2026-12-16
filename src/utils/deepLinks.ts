@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 const PENDING_INVITE_CODE_KEY = '@cikka_pending_invite_code_v1';
 
@@ -28,6 +29,38 @@ export async function clearPendingInviteCode(): Promise<void> {
   try {
     await AsyncStorage.removeItem(PENDING_INVITE_CODE_KEY);
   } catch {}
+}
+
+/** Uppercase, keep only A-Z 0-9 and '-', max 32 chars (same rule as the cikka.club invite page — cikka-web-react-app). */
+export function sanitizeInviteCode(code: string): string {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32);
+}
+
+const INSTALL_REFERRER_CHECKED_KEY = '@cikka_install_referrer_checked_v1';
+
+/**
+ * Phase 3 (deferred deep link): when a friend installs via the cikka.club invite page — cikka-web-react-app, Google Play
+ * hands the app `cikka_ref=CODE` as the install referrer. Read it once on first launch and keep it
+ * as the pending invite code (unless a code was already captured from a direct link).
+ * Android only; silently no-ops elsewhere or if the native module isn't available.
+ */
+export async function captureInstallReferrerInviteCode(): Promise<string | null> {
+  if (Platform.OS !== 'android') return null;
+  try {
+    if (await AsyncStorage.getItem(INSTALL_REFERRER_CHECKED_KEY)) return null;
+    await AsyncStorage.setItem(INSTALL_REFERRER_CHECKED_KEY, '1');
+    const Application = await import('expo-application');
+    const referrer = await Application.getInstallReferrerAsync();
+    const match = /(?:^|&)cikka_ref=([^&]+)/.exec(decodeURIComponent(referrer || ''));
+    const code = match ? sanitizeInviteCode(decodeURIComponent(match[1])) : '';
+    if (!code) return null;
+    if (!(await getPendingInviteCode())) {
+      await savePendingInviteCode(code);
+    }
+    return code;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -364,14 +364,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 style={[styles.headerCashbackIcon, isTablet && { width: Math.round(22 * rScale), height: Math.round(11 * rScale) }]}
                 contentFit="contain"
               />
-              <Text style={[styles.headerBalanceRupee, isTablet && { fontSize: Math.round(13 * rScale) }]}>₹ {Math.round(wallet.cashRupees)}</Text>
+              <Text style={[styles.headerBalanceRupee, isTablet && { fontSize: Math.round(13 * rScale) }]}>₹ {Math.round(wallet.cashRupees + (wallet.heldCashRupees || 0))}</Text>
               <Text style={[styles.headerDot, isTablet && { fontSize: Math.round(13 * rScale) }]}>•</Text>
               <Image
                 source={CI_COIN_IMAGE}
                 style={[styles.headerCoinIcon, isTablet && { width: Math.round(15 * rScale), height: Math.round(15 * rScale) }]}
                 contentFit="contain"
               />
-              <Text style={[styles.headerBalancePoints, isTablet && { fontSize: Math.round(13 * rScale) }]}>{wallet.ciPoints.toLocaleString()}</Text>
+              <Text style={[styles.headerBalancePoints, isTablet && { fontSize: Math.round(13 * rScale) }]}>{(wallet.ciPoints + (wallet.heldPoints || 0)).toLocaleString()}</Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -77,6 +77,8 @@ export interface BillpayHistoryItem {
   updatedAt: string;
   customerName?: string | null;
   paidVia?: string | null;
+  /** Reward the backend decided for this payment; null until Setu's success webhook is processed. */
+  reward?: { tier: 'FULL' | 'TIER1' | 'NONE' | 'MICRO_CAP' | string; cashback: number; ciPoints: number; showPopup: boolean } | null;
   receiptUrl?: string | null;
   rewards?: BbpsRewardSummary | null;
 }
@@ -412,6 +414,30 @@ export async function getBillpayStatusBySession(sessionId: string): Promise<Bill
     `/bbps/session/${encodeURIComponent(sessionId)}/status`
   );
   return response?.payment || null;
+}
+
+export interface BillpayRewardHold {
+  /** HELD = shown in the wallet, locked until Setu confirms; CONFIRMED = Setu already confirmed; NONE = nothing earned. */
+  status: 'HELD' | 'CONFIRMED' | 'NONE';
+  ciPoints: number;
+  cashback: number;
+  showPopup: boolean;
+}
+
+/** Right after Setu's success page: put this payment's rewards in the wallet on hold until Setu confirms it. */
+export async function createBillpayRewardHold(input: {
+  sessionId: string;
+  amount: number;
+  billerName?: string;
+  category?: string;
+  billerId?: string;
+  mobileNumber?: string;
+}): Promise<BillpayRewardHold | null> {
+  const response = await bbpsRequest<{ success: boolean; hold?: BillpayRewardHold }>('/bbps/rewards/hold', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return response?.hold || null;
 }
 
 /** Uploads a base64 Setu PDF blob to the temporary relay and returns a direct download URL. */

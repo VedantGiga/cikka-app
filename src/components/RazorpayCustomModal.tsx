@@ -319,6 +319,18 @@ const getNativeWebView = () => {
   }
 };
 
+/** Finds the Cikka bank entry for a fixed bank name (e.g. "HDFC" -> "HDFC Bank"). */
+function resolveLockedBank(locked?: { name: string }): BankItem | null {
+  if (!locked?.name) return null;
+  const want = locked.name.toLowerCase().replace(/[^a-z]/g, '');
+  const hit = CIKKA_BANKS.find((b) => {
+    const name = b.name.toLowerCase().replace(/[^a-z]/g, '');
+    const aliases = (b.aliases || '').toLowerCase();
+    return name === want || name.startsWith(want) || want.startsWith(name) || aliases.split(/[,\s]+/).includes(locked.name.toLowerCase());
+  });
+  return hit || { ...CIKKA_BANKS[0], id: 'locked', name: locked.name, logoSource: undefined };
+}
+
 export interface CardFormOptions {
   amountRupees: number;
   email: string;
@@ -326,6 +338,14 @@ export interface CardFormOptions {
   defaultName?: string;
   onRequestOrder: () => Promise<RazorpayOrderInfo>;
   verifyExtra?: Record<string, any>;
+  /** Button text instead of "Pay ₹X" (e.g. "Save card"). */
+  submitLabel?: string;
+  /** Always save the card (hides the "save this card" checkbox). */
+  forceSaveCard?: boolean;
+  /** Sheet title instead of "Pay with Card". */
+  title?: string;
+  /** Shows this bank as a fixed row instead of the bank selector. */
+  lockedBank?: { name: string; last4?: string };
   onCardSaved?: (
     card: { number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
     rawResponse?: any
@@ -670,8 +690,8 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardExpiry('');
       setCardCvv('');
       setCardName(options.defaultName || '');
-      setSelectedBank(CIKKA_BANKS[0]);
-      setSaveCard(false);
+      setSelectedBank(resolveLockedBank(options.lockedBank) || CIKKA_BANKS[0]);
+      setSaveCard(Boolean(options.forceSaveCard));
       setCardFormError('');
       setCardSubmitting(false);
       setVerifying(false);
@@ -881,7 +901,7 @@ export const RazorpayCustomBridge = React.forwardRef<
             bounces={false}
           >
             <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle}>Pay with Card</Text>
+              <Text style={styles.sheetTitle}>{cardFormOptsRef.current?.title || 'Pay with Card'}</Text>
               <TouchableOpacity
                 onPress={() => {
                   if (cardSubmitting) return;
@@ -907,39 +927,58 @@ export const RazorpayCustomBridge = React.forwardRef<
             </View>
 
             <View style={styles.sheetForm}>
-              <Text style={styles.fieldLabel}>SELECT BANK</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.bankChipsScroll}
-                keyboardShouldPersistTaps="handled"
-              >
-                {CIKKA_BANKS.map((bank) => {
-                  const active = selectedBank.id === bank.id;
-                  return (
-                    <TouchableOpacity
-                      key={bank.id}
-                      style={[styles.bankChip, active && styles.bankChipActive]}
-                      onPress={() => {
-                        setSelectedBank(bank);
-                        if (cardFormError) setCardFormError('');
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      {bank.logoSource ? (
-                        <Image
-                          source={bank.logoSource}
-                          style={styles.bankChipLogo}
-                          resizeMode="contain"
-                        />
-                      ) : null}
-                      <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
-                        {bank.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              {cardFormOptsRef.current?.lockedBank ? (
+                <>
+                  <Text style={styles.fieldLabel}>CARD</Text>
+                  <View style={styles.lockedBankRow}>
+                    {selectedBank?.logoSource ? (
+                      <Image source={selectedBank.logoSource} style={styles.lockedBankLogo} resizeMode="contain" />
+                    ) : null}
+                    <Text style={styles.lockedBankName} numberOfLines={1}>
+                      {cardFormOptsRef.current.lockedBank.name}
+                    </Text>
+                    {cardFormOptsRef.current.lockedBank.last4 ? (
+                      <Text style={styles.lockedBankLast4}>•••• {cardFormOptsRef.current.lockedBank.last4}</Text>
+                    ) : null}
+                  </View>
+                </>
+              ) : (
+                <>
+                <Text style={styles.fieldLabel}>SELECT BANK</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.bankChipsScroll}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {CIKKA_BANKS.map((bank) => {
+                    const active = selectedBank.id === bank.id;
+                    return (
+                      <TouchableOpacity
+                        key={bank.id}
+                        style={[styles.bankChip, active && styles.bankChipActive]}
+                        onPress={() => {
+                          setSelectedBank(bank);
+                          if (cardFormError) setCardFormError('');
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        {bank.logoSource ? (
+                          <Image
+                            source={bank.logoSource}
+                            style={styles.bankChipLogo}
+                            resizeMode="contain"
+                          />
+                        ) : null}
+                        <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
+                          {bank.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+                  </>
+              )}
 
               <Text style={styles.fieldLabel}>
                 {/^3[47]/.test(cardNumber.replace(/\D/g, '')) ? '15-DIGIT CARD NUMBER' : '16-DIGIT CARD NUMBER'}
@@ -1066,6 +1105,7 @@ export const RazorpayCustomBridge = React.forwardRef<
                 />
               </View>
 
+              {!cardFormOptsRef.current?.forceSaveCard ? (
               <TouchableOpacity
                 style={styles.saveRow}
                 onPress={() => setSaveCard((v) => !v)}
@@ -1075,9 +1115,10 @@ export const RazorpayCustomBridge = React.forwardRef<
                   {saveCard ? <Text style={styles.checkMark}>✓</Text> : null}
                 </View>
                 <Text style={styles.saveLabel}>
-                  Securely save this card for future purchases as per RBI guidelines
+                  Save this card for future bill payments, reminders and 1-tap secure transactions
                 </Text>
               </TouchableOpacity>
+              ) : null}
 
               {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
 
@@ -1091,7 +1132,7 @@ export const RazorpayCustomBridge = React.forwardRef<
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
                   <Text style={styles.payBtnText}>
-                    Pay ₹{Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {cardFormOptsRef.current?.submitLabel || `Pay ₹${Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -1256,6 +1297,33 @@ const styles = StyleSheet.create({
   },
   sheetForm: {
     gap: 8,
+  },
+  lockedBankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(245, 243, 255, 0.9)',
+    marginBottom: 6,
+  },
+  lockedBankLogo: {
+    width: 22,
+    height: 22,
+    borderRadius: 5,
+  },
+  lockedBankName: {
+    flex: 1,
+    fontSize: 13.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#0f172a',
+  },
+  lockedBankLast4: {
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#64748b',
+    letterSpacing: 1,
   },
   bankChipsScroll: {
     gap: 8,

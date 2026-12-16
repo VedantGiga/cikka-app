@@ -19,6 +19,7 @@ import { apiRequest, isApiError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
+import { ChangeAddressSheet } from '@/components/orders/ChangeAddressSheet';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -57,6 +58,8 @@ export interface OrderItem {
   trackingHistory?: TrackingStep[];
   rating?: number;
   canCancel?: boolean;
+  /** True only while PENDING with no courier booked (seller hasn't packed yet). */
+  canEditAddress?: boolean;
   shippingAddress?: string | null;
   pincode?: string | null;
   items?: Array<{
@@ -69,7 +72,7 @@ export interface OrderItem {
 }
 
 const cleanCourierDisplay = (courier?: string): string => {
-  if (!courier) return 'Express Delivery';
+  if (!courier) return 'Standard Delivery';
   let cleaned = courier
     .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
     .replace(/\s*\/\s*/g, ' ')
@@ -79,10 +82,10 @@ const cleanCourierDisplay = (courier?: string): string => {
     .trim();
 
   if (!cleaned || cleaned === '3PL') {
-    return 'Express Delivery';
+    return 'Standard Delivery';
   }
   cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
-  return cleaned || 'Express Delivery';
+  return cleaned || 'Standard Delivery';
 };
 
 const STATUS_ORDER = ['PENDING', 'PACKED', 'SHIPPED', 'DELIVERED'];
@@ -277,20 +280,50 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
     }
   };
 
-  // There is no buyer cancel endpoint: cancellations go through support.
+  // Cancel before dispatch: POST /user/orders/:id/cancel (allowed only while PENDING / PACKED).
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const submitCancelOrder = async (order: OrderItem) => {
+    const key = (order as any).internalId || order.id;
+    setCancellingOrderId(order.id);
+    try {
+      const res = await apiRequest<{ success: boolean; refund?: { pointsRestored?: number; cashbackRestored?: number; cashRefunded?: number } }>(
+        `/user/orders/${encodeURIComponent(key)}/cancel`,
+        { method: 'POST', body: JSON.stringify({ reason: 'mind' }) }
+      );
+      if (!res?.success) throw new Error('Could not cancel this order. Please try again.');
+      const r = res.refund || {};
+      const parts = [
+        r.pointsRestored ? `${r.pointsRestored.toLocaleString('en-IN')} CI Points are back in your Rewards Wallet.` : '',
+        r.cashbackRestored ? `₹${r.cashbackRestored} cashback is back in your Rewards Wallet.` : '',
+        r.cashRefunded ? `₹${r.cashRefunded} will reach your original payment method in 2 to 4 business days.` : '',
+      ].filter(Boolean);
+      setSelectedOrderForTracking(null);
+      Alert.alert('Order cancelled', parts.join('\n\n') || `Order #${order.id} has been cancelled.`);
+      fetchOrders(false);
+    } catch (err: any) {
+      const msg = (isApiError(err) && (err.body?.error || err.message)) || err?.message || 'Could not cancel this order. Please try again.';
+      Alert.alert('Could not cancel', msg);
+      fetchOrders(false);
+    } finally {
+      setCancellingOrderId(null);
+    }
+  };
+
+  // ── Delivery address change (only before the seller packs) ──
+  const [addressSheetOrder, setAddressSheetOrder] = useState<OrderItem | null>(null);
+  const openAddressSupport = (order: OrderItem) => {
+    setAddressSheetOrder(null);
+    setSelectedOrderForTracking(null);
+    onNavigate?.('help-support', { orderId: order.id, topic: 'address-change' });
+  };
+
   const handleCancelOrder = (order: OrderItem) => {
     Alert.alert(
-      'Need to cancel?',
-      `Orders can't be cancelled in the app yet. Contact Cikka support with order #${order.id} and we'll help you.`,
+      'Cancel this order?',
+      `Order #${order.id} will be cancelled. CI Points and cashback you used go back to your Rewards Wallet, and any amount you paid is refunded to the original payment method.`,
       [
-        { text: 'Close', style: 'cancel' },
-        {
-          text: 'Contact support',
-          onPress: () => {
-            setSelectedOrderForTracking(null);
-            onNavigate?.('help-support', { orderId: order.id });
-          },
-        },
+        { text: 'Keep order', style: 'cancel' },
+        { text: 'Cancel order', style: 'destructive', onPress: () => submitCancelOrder(order) },
       ]
     );
   };
@@ -579,6 +612,23 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               </View>
             ) : null}
 
+            {selectedOrderForTracking?.canEditAddress ? (
+              <TouchableOpacity
+                style={styles.editAddressBtn}
+                activeOpacity={0.8}
+                onPress={() => setAddressSheetOrder(selectedOrderForTracking)}
+              >
+                <Text style={styles.editAddressBtnText}>Edit Shipping Address</Text>
+              </TouchableOpacity>
+            ) : selectedOrderForTracking &&
+              (selectedOrderForTracking.status === 'PACKED' || selectedOrderForTracking.status === 'SHIPPED') ? (
+              <TouchableOpacity activeOpacity={0.8} onPress={() => openAddressSupport(selectedOrderForTracking)}>
+                <Text style={styles.addressSupportText}>
+                  Already packed by the seller, so the address can't be edited here. Change address? Contact support →
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
             {/* Stepper Timeline */}
             <View style={styles.timelineContainer}>
               <Text style={styles.timelineHeading}>Tracking Milestones</Text>
@@ -617,25 +667,66 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               ))}
             </View>
 
-            {/* No in-app cancel endpoint: point the buyer to support instead */}
+            {/* Shown only before dispatch (server sets canCancel for PENDING / PACKED) */}
             {selectedOrderForTracking?.canCancel && (
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={[styles.cancelBtn, cancellingOrderId === selectedOrderForTracking.id && { opacity: 0.6 }]}
                 activeOpacity={0.8}
+                disabled={cancellingOrderId === selectedOrderForTracking.id}
                 onPress={() => handleCancelOrder(selectedOrderForTracking)}
               >
-                <Text style={styles.cancelBtnText}>Need to cancel? Contact support</Text>
+                <Text style={styles.cancelBtnText}>
+                  {cancellingOrderId === selectedOrderForTracking.id ? 'Cancelling…' : 'Cancel Order'}
+                </Text>
               </TouchableOpacity>
             )}
             <View style={{ height: 40 }} />
           </ScrollView>
         </BottomSlideSheet>
       </Modal>
+
+      <ChangeAddressSheet
+        visible={!!addressSheetOrder}
+        orderId={addressSheetOrder?.internalId || addressSheetOrder?.id || ''}
+        currentAddress={addressSheetOrder?.shippingAddress}
+        onClose={() => setAddressSheetOrder(null)}
+        onAddNewAddress={() => {
+          setAddressSheetOrder(null);
+          setSelectedOrderForTracking(null);
+          onNavigate?.('add-address', { from: 'orders' });
+        }}
+        onContactSupport={() => addressSheetOrder && openAddressSupport(addressSheetOrder)}
+        onChanged={(r) => {
+          const changed = new Set(r.updatedOrders);
+          const apply = (o: OrderItem): OrderItem =>
+            changed.has(o.id) ? { ...o, shippingAddress: r.shippingAddress, pincode: r.pincode } : o;
+          setOrders((prev) => prev.map(apply));
+          setSelectedOrderForTracking((cur) => (cur ? apply(cur) : cur));
+          setAddressSheetOrder(null);
+          Alert.alert(
+            'Address updated',
+            r.updatedOrders.length > 1
+              ? `All ${r.updatedOrders.length} items from this checkout will be delivered to the new address.`
+              : 'Your order will be delivered to the new address.'
+          );
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  editAddressBtn: {
+    marginTop: 10,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    backgroundColor: '#faf5ff',
+    alignItems: 'center',
+  },
+  editAddressBtnText: { fontSize: 13.5, fontWeight: '700', color: '#7c3aed' },
+  addressSupportText: { marginTop: 10, fontSize: 12.5, lineHeight: 18, color: '#64748b' },
   container: {
     flex: 1,
     backgroundColor: '#ffffff',

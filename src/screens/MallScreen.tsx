@@ -2,7 +2,7 @@ import { useRewardsConfig } from '@/services/rewardsConfig';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { MallSkeleton } from '@/components/mall/MallSkeleton';
+import { MallSkeleton, wasMallPlaceholderShown } from '@/components/mall/MallSkeleton';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -1943,7 +1943,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   } = useMallProducts({ autoFetch: true });
 
   const catalogList = useMemo(() => {
-    return liveCatalogProducts && liveCatalogProducts.length > 0 ? liveCatalogProducts : MALL_PRODUCTS;
+    return liveCatalogProducts || [];
   }, [liveCatalogProducts]);
 
   const filteredProducts = useMemo(() => {
@@ -1984,11 +1984,34 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   // Premium Shimmer Skeleton Loading: Displays a clean 350ms shimmer on initial open,
   // then smoothly cross-fades out and guarantees content is 100% visible.
+  // PERF: when Mall is opened from the nav, it previously started ~6 animated sections, the hero
+  // carousel and the search ticker in the very same frame as the page swap, on top of its own
+  // re-render. That burst is what made the switch hitch. The page (and its touch handling) now
+  // shows first; the ambient motion starts one short beat later (it's decorative, so the delay
+  // isn't noticeable). Turning it OFF stays immediate when leaving the tab.
+  const [ambientActive, setAmbientActive] = useState(false);
+  useEffect(() => {
+    if (!isActive) {
+      setAmbientActive(false);
+      return;
+    }
+    const t = setTimeout(() => React.startTransition(() => setAmbientActive(true)), 280);
+    return () => clearTimeout(t);
+  }, [isActive]);
+
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useState(() => new Animated.Value(1))[0];
+  // True when this screen mounted while its tab was hidden (background pre-warm).
+  // Also true when the tabs layout already showed the skeleton while this screen was being built.
+  const mountedWhileHiddenRef = useRef(!isActive || wasMallPlaceholderShown());
 
   useEffect(() => {
     if (!isActive || !isInitialLoading) return;
+    if (mountedWhileHiddenRef.current) {
+      skeletonOpacity.setValue(0);
+      setIsInitialLoading(false);
+      return;
+    }
     let cancelled = false;
     const fadeTimer = setTimeout(() => {
       if (cancelled) return;
@@ -2913,7 +2936,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
                 {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
                 <MallHeroBannerCarousel
-                  isActive={isActive}
+                  isActive={ambientActive}
                   appWidth={appWidth}
                   bannerAnimatedStyle={bannerAnimatedStyle}
                   onCategoryPress={handleCategoryPress}
@@ -3097,7 +3120,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={isActive}
+                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3117,7 +3140,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={isActive}
+                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3137,7 +3160,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={isActive}
+                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3157,7 +3180,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={isActive}
+                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3177,7 +3200,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={isActive}
+                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3204,7 +3227,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onToggleWishlist={toggleWishlist}
                         onProductShare={handleProductShare}
                         onCategoryPress={handleCategoryPress}
-                        isInView={isActive}
+                        isInView={ambientActive}
                         onSectionLayout={handleFestLayout}
                         customTheme={group.theme}
                         customThemeKey={group.themeKey}
