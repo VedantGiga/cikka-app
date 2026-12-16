@@ -114,6 +114,16 @@ const TEST_CARD_ART: Record<string, TestCardArt> = {
   '4000000000000119': { art: 'hdfc_pixel_ice_blue', bankName: 'HDFC Bank', cardName: 'Pixel (Ice Blue)' },
   '4000000000000127': { art: 'hdfc_marriott_bonvoy', bankName: 'HDFC Bank', cardName: 'Marriott Bonvoy' },
   '4000000000000135': { art: 'hdfc_bizblack', bankName: 'HDFC Bank', cardName: 'BizBlack' },
+  '4000000000000143': { art: 'hdfc_shoppers_stop_black', bankName: 'HDFC Bank', cardName: 'Shoppers Stop Black HDFC Bank' },
+  '4000000000000150': { art: 'hdfc_shoppers_stop', bankName: 'HDFC Bank', cardName: 'Shoppers Stop HDFC Bank' },
+  '4000000000000168': { art: 'hdfc_swiggy_ornge', bankName: 'HDFC Bank', cardName: 'Swiggy ORNGE HDFC Bank' },
+  '4000000000000176': { art: 'hdfc_swiggy_blck', bankName: 'HDFC Bank', cardName: 'Swiggy BLCK HDFC Bank' },
+  '4000000000000184': { art: 'hdfc_swiggy', bankName: 'HDFC Bank', cardName: 'Swiggy HDFC Bank' },
+  '4000000000000192': { art: 'hdfc_all_miles', bankName: 'HDFC Bank', cardName: 'All Miles' },
+  '4000000000000200': { art: 'hdfc_bharat', bankName: 'HDFC Bank', cardName: 'Bharat' },
+  '4000000000000218': { art: 'hdfc_diners_club_black', bankName: 'HDFC Bank', cardName: 'Diners Club Black' },
+  '4000000000000226': { art: 'hdfc_diners_club_rewardz', bankName: 'HDFC Bank', cardName: 'Diners Club Rewardz' },
+  '4000000000000234': { art: 'hdfc_other_cards', bankName: 'HDFC Bank', cardName: 'HDFC Bank · Other cards' },
   // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL, SBI: 4000 01BB NNN0 000C (list: scripts/cardart/TEST_CARDS.md).
   ...Object.fromEntries(
     BANK_CARD_ARTS.map((e) => [
