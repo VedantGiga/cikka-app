@@ -7,6 +7,7 @@ import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
+import { testCardForBankLast4 } from '@/utils/cardBin';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
@@ -432,6 +433,17 @@ export default function HomeScreen({
   const [walletRevealVisible, setWalletRevealVisible] = useState(false);
   const walletGotItRef = useRef(false);
   const pendingWalletExitRef = useRef<null | (() => void)>(null);
+  // Popup: wallet animation while the card is fetched + saved, then (same popup) the onboarding
+  // "Card linked and added" animation once both are done; its "Got it" leaves immediately.
+  const [homeCardSaved, setHomeCardSaved] = useState(false);
+  // TEMPORARY test cards: no Setu bill fetch; the card is added once the wallet animation finishes.
+  const testCardPendingRef = useRef(false);
+  const handleWalletAnimationDone = () => {
+    if (testCardPendingRef.current) {
+      testCardPendingRef.current = false;
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
+    }
+  };
   // Reset the add-card form when it closes.
   useEffect(() => {
     if (!isAddCardMode) {
@@ -886,8 +898,8 @@ export default function HomeScreen({
       });
       }
     };
-    if (walletGotItRef.current) exitToPay();
-    else pendingWalletExitRef.current = exitToPay;
+    pendingWalletExitRef.current = exitToPay;
+    setHomeCardSaved(true);
   };
 
   const handleWalletGotIt = () => {
@@ -918,7 +930,15 @@ export default function HomeScreen({
     // Same wallet reveal animation as Cikka Pay → Add Card.
     walletGotItRef.current = false;
     pendingWalletExitRef.current = null;
+    testCardPendingRef.current = false;
+    setHomeCardSaved(false);
     setWalletRevealVisible(true);
+
+    if (testCardForBankLast4(selectedBank.name, cleanLast4)) {
+      // TEMPORARY test card: skip the Setu proxy; added when the wallet animation ends.
+      testCardPendingRef.current = true;
+      return;
+    }
 
     let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -2433,6 +2453,8 @@ export default function HomeScreen({
 
       <WalletCardRevealModal
         visible={walletRevealVisible}
+        cardReady={homeCardSaved}
+        onAnimationComplete={handleWalletAnimationDone}
         cardDetails={{
           bankId: selectedBank.id,
           bankName: selectedBank.name,

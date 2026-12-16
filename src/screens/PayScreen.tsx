@@ -71,6 +71,8 @@ import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
 import { SaveCardOneTapSheet } from '@/components/pay/SaveCardOneTapSheet';
 import { CardVariantPickerSheet } from '@/components/pay/CardVariantPickerSheet';
+import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
+import type { TestCardArt } from '@/utils/cardBin';
 
 import { runTryAsync } from '@/utils/tryFlow';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -235,7 +237,17 @@ export default function PayScreen({
       ? user.name.trim().toUpperCase()
       : undefined;
 
-  const cards: CardItem[] = globalCards.map((c) => {
+  const [cardSort, setCardSort] = useState<CardSort>('due');
+  const [sortSheetVisible, setSortSheetVisible] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(CARD_SORT_KEY)
+      .then((v) => {
+        if (v && CARD_SORT_OPTIONS.some((o) => o.id === v)) setCardSort(v as CardSort);
+      })
+      .catch(() => { });
+  }, []);
+
+  const unsortedCards: CardItem[] = globalCards.map((c) => {
     const cleanCardholder =
       c.cardholder && c.cardholder.trim() && c.cardholder.trim().toUpperCase() !== 'CIKKA MEMBER'
         ? c.cardholder.trim().toUpperCase()
@@ -259,6 +271,12 @@ export default function PayScreen({
       network: c.network,
     };
   });
+  // Default: nearest due date first, then the highest amount due (user can change it via Sort).
+  const cards: CardItem[] = React.useMemo(
+    () => sortPayCards(unsortedCards, cardSort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [globalCards, cardSort, resolvedUserName, user?.phone]
+  );
 
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -330,16 +348,27 @@ export default function PayScreen({
   // Card Removal Blurred Confirmation Popup State
   const [cardToRemove, setCardToRemove] = useState<CardItem | null>(null);
 
-  const prevCardsLenRef = useRef(cards.length);
+  const prevCardIdsRef = useRef<string[]>(cards.map((c) => c.id));
   useEffect(() => {
-    if (cards.length > prevCardsLenRef.current) {
-      // New card added! Auto-focus on rightmost (last) card
-      setCurrentCardIdx(cards.length - 1);
+    const prev = prevCardIdsRef.current;
+    const added = cards.findIndex((c) => !prev.includes(c.id));
+    if (cards.length > prev.length && added >= 0) {
+      // New card added: focus it wherever the current sort places it.
+      setCurrentCardIdx(added);
     } else if (currentCardIdx >= cards.length && cards.length > 0) {
       setCurrentCardIdx(cards.length - 1);
     }
-    prevCardsLenRef.current = cards.length;
+    prevCardIdsRef.current = cards.map((c) => c.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cards.length]);
+
+  const applyCardSort = (mode: CardSort) => {
+    setSortSheetVisible(false);
+    if (mode === cardSort) return;
+    setCardSort(mode);
+    setCurrentCardIdx(0);
+    AsyncStorage.setItem(CARD_SORT_KEY, mode).catch(() => { });
+  };
 
   // Scroll to history when requested
   useEffect(() => {
@@ -414,7 +443,8 @@ export default function PayScreen({
 
   const currentCard = cards[currentCardIdx];
   const currentGlobalCard = globalCards.find((g) => g.id === currentCard?.id);
-  const isCurrentCardSaved = isCardTokenized(currentGlobalCard);
+  // Card Art is unlocked by a real Razorpay token, or (TEMPORARY) by a Card Art test card.
+  const isCurrentCardSaved = isCardTokenized(currentGlobalCard) || !!currentGlobalCard?.testCardArt;
 
   // ── Save Card for 1-Tap Payments (Razorpay tokenisation) & Card Art ──
   const [saveSheetVisible, setSaveSheetVisible] = useState(false);
@@ -422,24 +452,43 @@ export default function PayScreen({
   const [saveError, setSaveError] = useState<string | null>(null);
   const tokenizeCardRef = useRef<{ id: string; last4: string } | null>(null);
   const [variantSheetVisible, setVariantSheetVisible] = useState(false);
+  /** 'pick' = first-time variant list; 'customize' = applied art + custom design. */
+  const [variantMode, setVariantMode] = useState<'pick' | 'customize'>('pick');
+  /** TEMPORARY: test card entered in Add Art, waiting for the user to pick a variant. */
+  const [pendingTestCard, setPendingTestCard] = useState<TestCardArt | null>(null);
+  const currentHasArt = !!currentGlobalCard?.artId || !!(currentCard && cardArtMap[currentCard.id]);
   const cardFormBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
   // The card form sits inside this screen, so hide the floating tab nav while it is open.
   const { setForceHideNav } = useNavScrollHandlers();
   useEffect(() => () => setForceHideNav(false), [setForceHideNav]);
   const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
+  /** Razorpay key: fetched up front, and again on demand if that first fetch failed (offline / backend slow). */
+  const fetchRzpKey = React.useCallback(async (): Promise<string> => {
+    try {
+      const res = await apiRequest<{ key_id?: string; data?: { keyId?: string } }>('/payment/config');
+      return res?.key_id || res?.data?.keyId || '';
+    } catch {
+      return '';
+    }
+  }, []);
   useEffect(() => {
     if (rzpKeyId) return;
     let alive = true;
-    apiRequest<{ key_id?: string; data?: { keyId?: string } }>('/payment/config')
-      .then((res) => {
-        const key = res?.key_id || res?.data?.keyId;
-        if (alive && key) setRzpKeyId(key);
-      })
-      .catch(() => { });
+    fetchRzpKey().then((key) => {
+      if (alive && key) setRzpKeyId(key);
+    });
     return () => {
       alive = false;
     };
-  }, [rzpKeyId]);
+  }, [rzpKeyId, fetchRzpKey]);
+  /** Waits (up to ~4s) for the card form bridge to mount after the key arrives. */
+  const waitForCardForm = async (): Promise<boolean> => {
+    for (let i = 0; i < 40; i++) {
+      if (cardFormBridgeRef.current) return true;
+      await new Promise((res) => setTimeout(res, 100));
+    }
+    return !!cardFormBridgeRef.current;
+  };
 
   const openSaveCardSheet = () => {
     setSaveError(null);
@@ -449,18 +498,35 @@ export default function PayScreen({
   /** Card Art: locked until the card is saved with Razorpay (we need its network to match designs). */
   const handleCardArt = () => {
     if (!currentCard) return;
-    if (isCurrentCardSaved) setVariantSheetVisible(true);
-    else openSaveCardSheet();
+    if (!isCurrentCardSaved) return openSaveCardSheet();
+    setPendingTestCard(null);
+    // Art already applied: go straight to the customise studio (bank design + custom design).
+    if (currentHasArt) return openCardAtelier();
+    setVariantMode('pick');
+    setVariantSheetVisible(true);
   };
   const handleCardArtRef = useRef(handleCardArt);
   handleCardArtRef.current = handleCardArt;
 
-  const handleSaveCardContinue = () => {
+  const handleSaveCardContinue = async () => {
     if (!currentCard) return;
     if (!cardFormBridgeRef.current || !rzpKeyId) {
-      setSaveError('Card form is still loading. Please try again in a moment.');
-      return;
+      setSaveError(null);
+      setSaveBusy(true);
+      const key = rzpKeyId || (await fetchRzpKey());
+      if (key && key !== rzpKeyId) setRzpKeyId(key);
+      const ready = key ? await waitForCardForm() : false;
+      setSaveBusy(false);
+      if (!ready) {
+        setSaveError(
+          key
+            ? 'Could not open the card form. Please try again.'
+            : 'Could not reach Cikka payments. Check your internet connection and try again.'
+        );
+        return;
+      }
     }
+    if (!cardFormBridgeRef.current) return;
     const last4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
     tokenizeCardRef.current = { id: currentCard.id, last4 };
     setSaveSheetVisible(false);
@@ -475,6 +541,7 @@ export default function PayScreen({
       contact: user?.phone || '',
       defaultName: (currentCard.cardholder || user?.name || '').toUpperCase(),
       verifyExtra: { last4 },
+      onTestCard: handleTestCardArt,
       onRequestOrder: async (): Promise<RazorpayOrderInfo> => {
         const res = await apiRequest<{
           success: boolean;
@@ -511,6 +578,7 @@ export default function PayScreen({
       ...(deckNetwork ? { network: deckNetwork } : {}),
     });
     // Card Art unlocks immediately: show the matching Bank + Network designs.
+    setVariantMode('pick');
     setVariantSheetVisible(true);
   };
 
@@ -520,18 +588,55 @@ export default function PayScreen({
     setSaveSheetVisible(true);
   };
 
-  /** Picked an exact card variant: apply it to the 3D card (replaces any custom colours). */
-  const handleAddCardVariant = async (artId: string) => {
-    if (!currentCard) return;
-    await updateGlobalCard(currentCard.id, { artId });
+  /** A bank design replaces any custom (atelier) colours on that card. */
+  const clearCustomArt = (cardId: string) => {
     setCardArtMap((prev) => {
-      if (!prev[currentCard.id]) return prev;
+      if (!prev[cardId]) return prev;
       const next = { ...prev };
-      delete next[currentCard.id];
+      delete next[cardId];
       saveCardArtMap(next);
       return next;
     });
+  };
+
+  /** Picked an exact card variant: apply it to the 3D card (replaces any custom colours). */
+  const handleAddCardVariant = async (artId: string) => {
+    if (!currentCard) return;
+    const pending = pendingTestCard;
+    await updateGlobalCard(currentCard.id, pending ? { artId, testCardArt: true } : { artId });
+    clearCustomArt(currentCard.id);
     setVariantSheetVisible(false);
+    setPendingTestCard(null);
+    // Card lands in its current look, then the chosen design is applied in the popup.
+    setArtReveal({
+      bankName: pending?.bankName || currentGlobalCard?.bankName || currentCard.name,
+      artId,
+      last4: currentCard.last4,
+      cardholder: currentCard.cardholder,
+      gradient: currentCard.gradient,
+      network: currentCard.network,
+    });
+  };
+
+  // TEMPORARY (no BIN/IIN lookup yet): a Card Art test card skips tokenisation and applies its
+  // design straight away, shown with the wallet reveal animation.
+  const [artReveal, setArtReveal] = useState<{
+    bankName?: string;
+    artId: string;
+    last4?: string;
+    cardholder?: string;
+    gradient?: readonly string[];
+    network?: string;
+  } | null>(null);
+  const handleTestCardArt = async (testCard: TestCardArt) => {
+    const target = tokenizeCardRef.current;
+    setForceHideNav(false);
+    if (!target) return;
+    // Unlock Card Art for this card, then let the user choose from the variants for it.
+    await updateGlobalCard(target.id, { testCardArt: true });
+    setPendingTestCard(testCard);
+    setVariantMode('pick');
+    setVariantSheetVisible(true);
   };
 
   // Upcoming Quick-Pay: the card with dues that is due soonest (known due dates first, then the largest amount).
@@ -760,6 +865,7 @@ export default function PayScreen({
               </Text>
             </View>
 
+            <View style={styles.headerActions}>
             <TouchableOpacity
               style={[
                 styles.addCardBtn,
@@ -788,6 +894,7 @@ export default function PayScreen({
               </Svg>
               <Text style={[styles.addCardBtnText, isTablet && { fontSize: Math.round(14 * tScale) }]}>Add</Text>
             </TouchableOpacity>
+            </View>
           </Animated.View>
 
           {/* ── 2. 3D HORIZONTAL ARC CAROUSEL DECK (Overlaps bottom boundary) ── */}
@@ -894,6 +1001,7 @@ export default function PayScreen({
                   })
                 }
                 onCardArt={handleCardArt}
+                cardArtLabel={currentHasArt ? 'Customize Art' : 'Add Card Art'}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
@@ -921,6 +1029,21 @@ export default function PayScreen({
                 <Text style={[styles.instructionText, isTablet && { fontSize: Math.round(13 * tScale) }]}>
                   Tap on a card for detail &amp; action
                 </Text>
+                {cards.length > 1 ? (
+                  <TouchableOpacity
+                    style={styles.sortPill}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    activeOpacity={0.8}
+                    onPress={() => setSortSheetVisible(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Sort cards, currently ${CARD_SORT_OPTIONS.find((o) => o.id === cardSort)?.label}`}
+                  >
+                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d="M4 8h16M16 4l4 4-4 4" />
+                      <Path d="M20 16H4M8 12l-4 4 4 4" />
+                    </Svg>
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               {/* Upcoming Quick-Pay: the card due soonest (hidden when nothing is due) */}
@@ -1306,17 +1429,77 @@ export default function PayScreen({
       {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
       <CardVariantPickerSheet
         visible={variantSheetVisible}
-        bankName={currentGlobalCard?.bankName || currentCard?.name}
-        network={currentGlobalCard?.tokenNetwork}
+        mode={variantMode}
+        bankName={pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name}
+        network={currentGlobalCard?.tokenNetwork || currentCard?.network}
         last4={currentCard?.last4}
-        currentArtId={currentGlobalCard?.artId}
+        currentArtId={pendingTestCard?.art || currentGlobalCard?.artId}
+        hasCustomArt={!!(currentCard && cardArtMap[currentCard.id])}
+        onChangeVariant={() => setVariantMode('pick')}
         onAddCard={handleAddCardVariant}
         onCustomize={() => {
           setVariantSheetVisible(false);
           openCardAtelier();
         }}
-        onClose={() => setVariantSheetVisible(false)}
+        onClose={() => {
+          setVariantSheetVisible(false);
+          setPendingTestCard(null);
+        }}
       />
+      {/* ── Card Art test card added (TEMPORARY, tokenisation skipped) ── */}
+      <WalletCardRevealModal
+        visible={!!artReveal}
+        artApplyOnly
+        cardDetails={
+          artReveal
+            ? {
+                bankName: artReveal.bankName,
+                last4: artReveal.last4,
+                cardholder: artReveal.cardholder,
+                artId: artReveal.artId,
+                bgGradient: artReveal.gradient,
+                network: artReveal.network,
+              }
+            : undefined
+        }
+        onGotIt={() => setArtReveal(null)}
+      />
+
+      {/* ── Sort cards ── */}
+      <Modal visible={sortSheetVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setSortSheetVisible(false)}>
+        <View style={styles.sortOverlay}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setSortSheetVisible(false)} />
+          <View style={styles.sortSheet}>
+            <View style={styles.sortHandle} />
+            <Text style={styles.sortTitle}>Sort cards</Text>
+            {CARD_SORT_OPTIONS.map((o) => {
+              const active = o.id === cardSort;
+              return (
+                <TouchableOpacity
+                  key={o.id}
+                  style={[styles.sortRow, active && styles.sortRowActive]}
+                  activeOpacity={0.8}
+                  onPress={() => applyCardSort(o.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sortRowLabel}>{o.label}</Text>
+                    <Text style={styles.sortRowHint}>{o.hint}</Text>
+                  </View>
+                  <View style={[styles.sortRadio, active && styles.sortRadioOn]}>
+                    {active ? (
+                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
 
       {/* ── 2. CARD REMOVAL BLURRED WARNING POPUP ── */}
       <Modal
@@ -1383,6 +1566,9 @@ export default function PayScreen({
         originRect={atelierOrigin}
         originColors={currentCard && !cardArtMap[currentCard.id] ? resolveBankGradient(currentCard) : undefined}
         onLiftChange={setIsCardLifted}
+        defaultArtId={currentGlobalCard?.artId}
+        startWithDefault={!!currentCard && !cardArtMap[currentCard.id]}
+        onUseDefault={() => currentCard && clearCustomArt(currentCard.id)}
         onClose={() => setCardArtModalVisible(false)}
         onSave={(art) => {
           if (!currentCard) return;
@@ -1647,6 +1833,35 @@ export default function PayScreen({
   );
 }
 
+/* ── Card sorting ── */
+type CardSort = 'due' | 'amount' | 'bank' | 'recent';
+const CARD_SORT_KEY = 'cikka:payCardSort:v1';
+const CARD_SORT_OPTIONS: { id: CardSort; label: string; short: string; hint: string }[] = [
+  { id: 'due', label: 'Due soonest', short: 'Due soon', hint: 'Nearest due date first, then the highest amount' },
+  { id: 'amount', label: 'Highest due', short: 'Highest due', hint: 'Largest amount due first' },
+  { id: 'bank', label: 'Bank name', short: 'Bank A–Z', hint: 'Alphabetical by bank' },
+  { id: 'recent', label: 'Recently added', short: 'Recent', hint: 'Newest card first' },
+];
+
+function sortPayCards<T extends { name?: string }>(list: T[], mode: CardSort): T[] {
+  const withMeta = list.map((card, i) => ({ card, i, due: getCardDueStatus(card as any) }));
+  const byDue = (a: typeof withMeta[number], b: typeof withMeta[number]) => {
+    // Cards with dues first; then nearest due date (unknown dates last); then the bigger amount.
+    if (a.due.hasDues !== b.due.hasDues) return a.due.hasDues ? -1 : 1;
+    const da = a.due.daysRemaining ?? Number.POSITIVE_INFINITY;
+    const db = b.due.daysRemaining ?? Number.POSITIVE_INFINITY;
+    if (da !== db) return da - db;
+    if (a.due.amount !== b.due.amount) return b.due.amount - a.due.amount;
+    return a.i - b.i;
+  };
+  const sorted = [...withMeta];
+  if (mode === 'due') sorted.sort(byDue);
+  else if (mode === 'amount') sorted.sort((a, b) => b.due.amount - a.due.amount || byDue(a, b));
+  else if (mode === 'bank') sorted.sort((a, b) => String(a.card.name || '').localeCompare(String(b.card.name || '')) || byDue(a, b));
+  else sorted.sort((a, b) => b.i - a.i); // recent: cards are stored in the order they were added
+  return sorted.map((x) => x.card);
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -1735,6 +1950,68 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 3,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sortPill: {
+    // Icon-only, pinned right so the hint text stays centred.
+    position: 'absolute',
+    right: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    backgroundColor: '#f4f4f5',
+    borderWidth: 1,
+    borderColor: '#e4e4e7',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sortPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  sortOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    paddingHorizontal: 14,
+    paddingBottom: 24,
+  },
+  sortSheet: {
+    backgroundColor: '#ffffff',
+    borderRadius: 30,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  sortHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 14 },
+  sortTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a', marginBottom: 8, paddingHorizontal: 4 },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    marginTop: 4,
+  },
+  sortRowActive: { backgroundColor: '#f4f4f5' },
+  sortRowLabel: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  sortRowHint: { fontSize: 12, fontWeight: '500', color: '#64748b', marginTop: 2 },
+  sortRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sortRadioOn: { backgroundColor: '#09090b', borderColor: '#09090b' },
   addCardBtnText: {
     fontSize: 14,
     fontWeight: '700',

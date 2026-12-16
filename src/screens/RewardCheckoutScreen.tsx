@@ -1661,6 +1661,30 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             </View>
           </View>
 
+          {/* ─── C-CART POLICY: no returns / exchanges, UPI & cards only ─── */}
+          <View
+            style={{
+              marginTop: 12,
+              padding: 12,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: 'rgba(248,113,113,0.35)',
+              backgroundColor: 'rgba(248,113,113,0.08)',
+              flexDirection: 'row',
+              gap: 10,
+            }}
+          >
+            <CikkaIcon name="AlertCircle" color="#F87171" size={18} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#FCA5A5', fontSize: 13, fontWeight: '700', marginBottom: 3 }}>
+                No returns or exchanges
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: 12, lineHeight: 17 }}>
+                Products redeemed with CI Points can never be returned or exchanged. Your CI Points and the ₹11.79 fee are refunded only if the seller cancels or doesn't ship within 2 days. The ₹11.79 fee is payable by UPI or card only, and cashback can't be used on it.
+              </Text>
+            </View>
+          </View>
+
           {/* ─── DELIVERY & CONTACT CAPSULE (Expandable + Saved Addresses Trigger) ─── */}
           <View style={styles.capsuleSectionCard}>
             <View style={styles.contactCapsuleTop}>
@@ -1847,7 +1871,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               <Text style={styles.capsuleSub} numberOfLines={1}>
                 {cardsList[selectedCardIdx]
                   ? 'RBI Tokenized Card · Fee Checkout'
-                  : 'UPI, Cards & NetBanking supported'}
+                  : 'UPI & Cards only'}
               </Text>
             </View>
             {cardsList.length > 1 && (
@@ -2460,6 +2484,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         visible={!!checkoutOrder}
         order={checkoutOrder}
         productName={`Rewards Platform Fee · ${item.title}`}
+        upiAndCardOnly
         description="Rewards Order Processing Fee (18% GST Incl.)"
         userName={panName}
         userEmail={userEmail}

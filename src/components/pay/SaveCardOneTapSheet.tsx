@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { UnlockCardArt3D, preloadUnlockCardArt } from './UnlockCardArt3D';
 
 preloadUnlockCardArt();
-import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
+
+const OPEN_MS = 340;
+const OPEN_EASING = Easing.bezier(0.22, 1, 0.36, 1); // smooth ease-out, no overshoot
 
 export interface SaveCardOneTapSheetProps {
   visible: boolean;
@@ -22,6 +25,35 @@ export interface SaveCardOneTapSheetProps {
 export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onContinue, onClose }: SaveCardOneTapSheetProps) {
   const insets = useSafeAreaInsets();
   const [consent, setConsent] = useState(false);
+  // Slide is one UI-thread translate (no opacity on the big card: fading a shadowed view makes Android
+  // redraw it off-screen every frame). The card is cached as a texture while it moves, and the art
+  // only starts animating once the card has arrived, so just one thing moves at a time.
+  const offset = Dimensions.get('window').height * 0.6;
+  const y = useSharedValue(offset);
+  const backdrop = useSharedValue(0);
+  const [moving, setMoving] = useState(true);
+  const [artReady, setArtReady] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setArtReady(false);
+      return;
+    }
+    setMoving(true);
+    y.value = offset;
+    backdrop.value = 0;
+    backdrop.value = withTiming(1, { duration: 220 });
+    y.value = withTiming(0, { duration: OPEN_MS, easing: OPEN_EASING }, (done) => {
+      if (done) {
+        runOnJS(setMoving)(false);
+        runOnJS(setArtReady)(true);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));
 
   useEffect(() => {
     if (visible) setConsent(false);
@@ -32,16 +64,21 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
   };
 
   return (
-    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={close}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="none" onRequestClose={close}>
       <View style={[styles.overlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} pointerEvents="none" />
         <TouchableWithoutFeedback onPress={close}>
           <View style={StyleSheet.absoluteFill} />
         </TouchableWithoutFeedback>
 
-        <BottomSlideSheet visible={visible} style={styles.card}>
+        <Animated.View
+          style={[styles.card, sheetStyle]}
+          renderToHardwareTextureAndroid={moving}
+          shouldRasterizeIOS={moving}
+        >
           <View style={styles.handle} />
           <View style={styles.hero}>
-            <UnlockCardArt3D />
+            <UnlockCardArt3D play={artReady} bankName={bankName} />
           </View>
 
           <Text style={styles.title}>Unlock Card Art</Text>
@@ -85,14 +122,15 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
               <Text style={styles.cancelBtnText}>Not now</Text>
             </TouchableOpacity>
           </View>
-        </BottomSlideSheet>
+        </Animated.View>
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end', paddingHorizontal: 14 },
+  overlay: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 14 },
+  backdrop: { backgroundColor: 'rgba(15, 23, 42, 0.45)' },
   card: {
     width: '100%',
     backgroundColor: '#ffffff',

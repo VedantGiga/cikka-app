@@ -42,6 +42,8 @@ export interface CheckoutDisplay {
   userPhone?: string;
   /** Open on the card tab (saved-card payments). */
   preferCard?: boolean;
+  /** Only UPI and cards (C-Cart ₹11.79 fee). The server also rejects and refunds other methods. */
+  upiAndCardOnly?: boolean;
 }
 
 export interface CheckoutSuccessResponse {
@@ -79,6 +81,14 @@ export const buildCheckoutOptions = (order: RazorpayOrderInfo, display: Checkout
     },
     theme: { color: '#7C3AED', hide_topbar: true },
   };
+  if (display.upiAndCardOnly) {
+    options.config = {
+      display: {
+        hide: [{ method: 'netbanking' }, { method: 'wallet' }, { method: 'paylater' }, { method: 'emi' }, { method: 'cardless_emi' }],
+        preferences: { show_default_blocks: true },
+      },
+    };
+  }
   if (order.customer_id) {
     options.customer_id = order.customer_id;
     options.save = 1;

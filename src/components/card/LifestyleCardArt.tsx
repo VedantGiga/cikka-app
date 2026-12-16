@@ -7,6 +7,7 @@ import React from 'react';
 import { Image } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { HDFC_CARD_ART_XML } from './hdfcCardArts';
+import { BANK_CARD_ART_XML } from './bankCardArts';
 
 export const LIFESTYLE_BLUE_ART_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540" width="856" height="540">
   <defs>
@@ -87,6 +88,8 @@ export const LIFESTYLE_BLUE_ART_XML = `<svg xmlns="http://www.w3.org/2000/svg" v
 export const CARD_ART_XML: Record<string, string> = {
   lifestyle_blue: LIFESTYLE_BLUE_ART_XML,
   ...HDFC_CARD_ART_XML,
+  // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL and SBI (generated from cardsfilesart/).
+  ...BANK_CARD_ART_XML,
 };
 
 /** Arts that are bitmap images instead of SVG. */
@@ -97,7 +100,7 @@ export const CARD_ART_IMAGES: Record<string, any> = {
 export const hasCardArt = (artId?: string | null) => !!artId && (!!CARD_ART_XML[artId] || !!CARD_ART_IMAGES[artId]);
 
 /** Draws a card art. Without width/height it fills its parent. */
-export function CardArtLayer({ artId, width, height }: { artId: string; width?: number; height?: number }) {
+function CardArtLayerImpl({ artId, width, height }: { artId: string; width?: number; height?: number }) {
   // Scope SVG <defs> IDs per instance so multiple mounted screens (e.g. PayScreen + CardStatementsScreen)
   // never collide on url(#...) references in the web DOM.
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -112,8 +115,14 @@ export function CardArtLayer({ artId, width, height }: { artId: string; width?: 
       ids.add(id);
       return '';
     });
-    if (ids.size === 0) return xml;
-    let out = xml;
+    // The art's own rounded clip (e.g. rx=20 on 395px) is rounder than the card it sits in, which let
+    // the card's base colour show at the corners. The card clips the art to its own corners instead.
+    const square = (x: string) =>
+      x
+        .replace(/(<clipPath\b[^>]*>\s*<rect\b[^>]*?)\s+rx="[^"]*"/g, '$1')
+        .replace(/(<clipPath\b[^>]*>\s*<rect\b[^>]*?)\s+ry="[^"]*"/g, '$1');
+    if (ids.size === 0) return square(xml);
+    let out = square(xml);
     for (const id of ids) {
       const nextId = `${id}_${uid}`;
       out = out
@@ -127,6 +136,9 @@ export function CardArtLayer({ artId, width, height }: { artId: string; width?: 
   if (!scopedXml) return null;
   return <SvgXml xml={scopedXml} width={w} height={h} preserveAspectRatio="xMidYMid slice" />;
 }
+
+/** Draws a card art. Memoised: re-rendering a big SVG tree when nothing changed made screens lag. */
+export const CardArtLayer = React.memo(CardArtLayerImpl);
 
 /* ── Preset card art saved per linked card (local only, until the card-art API exists) ── */
 const PRESET_ART_KEY = 'cikka:presetCardArt:v1';

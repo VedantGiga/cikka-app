@@ -7,6 +7,8 @@
  * `networks`: the networks this variant is issued on. Leave it out when unknown — the design is then
  * offered for every network of that bank. Add tags here as they are confirmed with the bank.
  */
+import { BANK_CARD_ARTS } from './bankCardArts.generated';
+
 export interface CardArtVariant {
   /** Key in CARD_ART_XML / CARD_ART_IMAGES (src/components/card/LifestyleCardArt.tsx). */
   artId: string;
@@ -31,6 +33,8 @@ export const CARD_ART_LIBRARY: CardArtVariant[] = [
   { artId: 'hdfc_pixel_ice_blue', bankId: 'hdfc', name: 'Pixel (Ice Blue)' },
   { artId: 'hdfc_marriott_bonvoy', bankId: 'hdfc', name: 'Marriott Bonvoy' },
   { artId: 'hdfc_bizblack', bankId: 'hdfc', name: 'BizBlack' },
+  // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL and SBI official designs (from cardsfilesart/).
+  ...BANK_CARD_ARTS.map(({ artId, bankId, name }) => ({ artId, bankId, name })),
 ];
 
 const BANK_ALIASES: Record<string, string[]> = {
@@ -40,6 +44,9 @@ const BANK_ALIASES: Record<string, string[]> = {
   sbi: ['sbi', 'state bank'],
   kotak: ['kotak'],
   federal: ['federal'],
+  idfc: ['idfc'],
+  rbl: ['rbl', 'ratnakar'],
+  bob: ['bob', 'bank of baroda', 'baroda'],
 };
 
 /** Cikka bank id from a bank / issuer name (e.g. Razorpay issuer "HDFC" or "HDFC Bank"). */

@@ -32,6 +32,9 @@ import {
   PATTERN_OPTIONS,
   isSameArt,
 } from '@/constants/cardAtelier';
+import { Image } from 'react-native';
+import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { ATELIER_CARD_RATIO, AtelierCardBack, AtelierCardVisual } from './AtelierCardVisual';
 
 type DockTab = 'color' | 'finish' | 'pattern' | 'emblem';
@@ -58,6 +61,12 @@ interface CardAtelierStudioProps {
   initialArt?: CardArtStyle | null;
   onClose: () => void;
   onSave: (art: CardArtStyle) => void;
+  /** The card's applied bank design: offered as "Card art" next to the custom design. */
+  defaultArtId?: string;
+  /** Open on the bank design (true when the card has no custom design yet). */
+  startWithDefault?: boolean;
+  /** Done pressed with the bank design selected: drop the custom design. */
+  onUseDefault?: () => void;
   /** Window rect of the card in the Cikka Pay deck — the card lifts from here. */
   originRect?: OriginRect | null;
   /** Gradient of the card face in the deck, cross-faded into the atelier finish. */
@@ -90,6 +99,9 @@ export function CardAtelierStudio({
   onSave,
   originRect,
   originColors,
+  defaultArtId,
+  startWithDefault,
+  onUseDefault,
   onLiftChange,
 }: CardAtelierStudioProps) {
   const insets = useSafeAreaInsets();
@@ -97,6 +109,7 @@ export function CardAtelierStudio({
   const base = initialArt ?? DEFAULT_CARD_ART;
 
   const [draft, setDraft] = useState<CardArtStyle>(base);
+  const [useDefault, setUseDefault] = useState(!!defaultArtId && !!startWithDefault);
   const [tab, setTab] = useState<DockTab>('color');
   const [sheen, setSheen] = useState(0);
   const [stage, setStage] = useState({ w: 0, h: 0 });
@@ -148,6 +161,7 @@ export function CardAtelierStudio({
     setStarted(false);
     setFlyFrom(null);
     setDraft(initialArt ?? DEFAULT_CARD_ART);
+    setUseDefault(!!defaultArtId && !!startWithDefault);
     setTab('color');
     tabPill.setValue(0);
     turn.setValue(0);
@@ -207,6 +221,7 @@ export function CardAtelierStudio({
   };
 
   const update = (patch: Partial<CardArtStyle>) => {
+    setUseDefault(false);
     setDraft((prev) => ({ ...prev, ...patch }));
     setSheen((n) => n + 1);
     tick();
@@ -219,6 +234,11 @@ export function CardAtelierStudio({
   };
 
   const save = () => {
+    if (useDefault && defaultArtId) {
+      tick();
+      dismiss(() => onUseDefault?.());
+      return;
+    }
     const finalArt = draft;
     tick();
     setSheen((n) => n + 1);
@@ -357,6 +377,15 @@ export function CardAtelierStudio({
                 sheenKey={sheen}
                 lightShift={lightShift}
               >
+                {useDefault && defaultArtId ? (
+                  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                    {CARD_ART_THUMBS[defaultArtId] ? (
+                      <Image source={CARD_ART_THUMBS[defaultArtId]} style={{ width: cardW, height: cardH }} resizeMode="cover" fadeDuration={0} />
+                    ) : (
+                      <CardArtLayer artId={defaultArtId} width={cardW} height={cardH} />
+                    )}
+                  </View>
+                ) : null}
                 {/* Deck face cross-fades into the atelier finish while the card lifts */}
                 {originColors && originColors.length >= 2 && flyFrom ? (
                   <Animated.View
@@ -417,7 +446,7 @@ export function CardAtelierStudio({
                   },
                 ]}
               >
-                <AtelierCardBack art={draft} width={cardW} last4={last4} elevation="float" lightShift={lightShift} />
+                <AtelierCardBack art={draft} bankArtId={useDefault ? defaultArtId : undefined} width={cardW} last4={last4} elevation="float" lightShift={lightShift} />
               </Animated.View>
               </View>
             </Animated.View>
@@ -446,6 +475,35 @@ export function CardAtelierStudio({
               },
             ]}
           >
+            {defaultArtId ? (
+              <View style={styles.modeRow}>
+                {[
+                  { id: true, label: 'Card art' },
+                  { id: false, label: 'Custom design' },
+                ].map((m) => {
+                  const active = useDefault === m.id;
+                  return (
+                    <Pressable
+                      key={m.label}
+                      onPress={() => {
+                        setUseDefault(m.id);
+                        setSheen((n) => n + 1);
+                        tick();
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      style={[styles.modeBtn, active && styles.modeBtnActive]}
+                    >
+                      <Text style={[styles.modeLabel, active && styles.modeLabelActive]}>{m.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            {useDefault && defaultArtId ? (
+              <Text style={styles.modeHint}>Your card's original design. Switch to Custom design to style it your way.</Text>
+            ) : (
+            <>
             {/* Minimal icon tabs */}
             <View style={styles.tabTrack}>
               <Animated.View
@@ -543,15 +601,18 @@ export function CardAtelierStudio({
               ) : null}
             </View>
 
+            </>
+            )}
+
             {/* Bottom actions */}
             <View style={styles.actions}>
               <Pressable
                 onPress={reset}
-                disabled={!hasChanges}
+                disabled={!hasChanges || useDefault}
                 accessibilityLabel="Reset changes"
                 style={({ pressed }) => [
                   styles.resetBtn,
-                  !hasChanges && { opacity: 0.35 },
+                  (!hasChanges || useDefault) && { opacity: 0.35 },
                   pressed && { backgroundColor: MUTED_BG },
                 ]}
               >
@@ -745,6 +806,12 @@ const styles = StyleSheet.create({
   chipLabelActive: {
     color: '#FFFFFF',
   },
+  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  modeBtn: { flex: 1, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F2F2F5' },
+  modeBtnActive: { backgroundColor: '#1C1C1E' },
+  modeLabel: { fontSize: 13, fontWeight: '700', color: '#3A3A44' },
+  modeLabelActive: { color: '#FFFFFF' },
+  modeHint: { fontSize: 13, lineHeight: 19, color: '#6B6B76', textAlign: 'center', paddingVertical: 18, paddingHorizontal: 8 },
   actions: {
     marginTop: 16,
     flexDirection: 'row',

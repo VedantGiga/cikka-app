@@ -8,6 +8,7 @@ import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
+import { testCardForBankLast4 } from '@/utils/cardBin';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
@@ -75,6 +76,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
   // Headless Setu BBPS Proxy State
   const [isFetchingBill, setIsFetchingBill] = useState(false);
+  // Popup: wallet animation (loading → card goes back → comes out) while the card is fetched + saved,
+  // then — in the same popup — the onboarding "Card linked and added" animation once BOTH are done.
+  const [revealVisible, setRevealVisible] = useState(false);
+  const [cardSaved, setCardSaved] = useState(false);
+  // TEMPORARY test cards: no Setu bill fetch; the card is added once the animation finishes.
+  const testCardPendingRef = useRef(false);
   const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
   const [resolvedPhone, setResolvedPhone] = useState<string>(() => {
     return (user?.phone || '').replace(/\D/g, '').slice(-10);
@@ -422,27 +429,25 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     }
 
     cardAddedReadyRef.current = true;
-    if (pendingExitRef.current) {
-      pendingExitRef.current = false;
-      setIsFetchingBill(false);
-      if (onNavigate) {
-        onNavigate('pay');
-      } else if (onBack) {
-        onBack();
-      }
+    setCardSaved(true);
+  };
+
+  const handleWalletAnimationDone = () => {
+    if (testCardPendingRef.current) {
+      testCardPendingRef.current = false;
+      // Test card: add it now (no bill fetched; Add Art then applies its exact design).
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
     }
   };
 
+  // "Got it" only shows once the card is saved, so it always leaves immediately.
   const handleRevealGotIt = () => {
-    if (cardAddedReadyRef.current) {
-      setIsFetchingBill(false);
-      if (onNavigate) {
-        onNavigate('pay');
-      } else if (onBack) {
-        onBack();
-      }
-    } else {
-      pendingExitRef.current = true;
+    setRevealVisible(false);
+    setIsFetchingBill(false);
+    if (onNavigate) {
+      onNavigate('pay');
+    } else if (onBack) {
+      onBack();
     }
   };
 
@@ -452,6 +457,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     if (!formComplete) return;
     cardAddedReadyRef.current = false;
     pendingExitRef.current = false;
+    testCardPendingRef.current = false;
+    setCardSaved(false);
     setIsFetchingBill(true);
     hasCompletedLinkingRef.current = false;
 
@@ -461,6 +468,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       setIsFetchingBill(false);
       setCardModalType('duplicate');
       setDuplicateModalVisible(true);
+      return;
+    }
+    setRevealVisible(true);
+
+    if (testCardForBankLast4(selectedBank.name, cleanLast4)) {
+      // TEMPORARY test card: skip the Setu proxy; added when the wallet animation ends.
+      testCardPendingRef.current = true;
       return;
     }
 
@@ -905,8 +919,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         onClose={() => setBankPickerVisible(false)}
       />
 
+      {/* Hidden on any error (errors clear isFetchingBill) */}
       <WalletCardRevealModal
-        visible={isFetchingBill}
+        visible={revealVisible && isFetchingBill}
+        cardReady={cardSaved}
+        onAnimationComplete={handleWalletAnimationDone}
         cardDetails={{
           bankId: selectedBank.id,
           bankName: selectedBank.name,

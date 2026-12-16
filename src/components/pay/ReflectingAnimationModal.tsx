@@ -28,6 +28,10 @@ export interface ReflectingAnimationModalProps {
   last4?: string;
   expiry?: string;
   cardholder?: string;
+  /** Render inside a popup (no full-screen Modal / status bar), sized to frameWidth × frameHeight. */
+  embedded?: boolean;
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 const DURATION_MS = 7300;
@@ -293,8 +297,13 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   last4,
   expiry,
   cardholder,
+  embedded = false,
+  frameWidth,
+  frameHeight,
 }) => {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const win = useWindowDimensions();
+  const screenWidth = embedded && frameWidth ? frameWidth : win.width;
+  const screenHeight = embedded && frameHeight ? frameHeight : win.height;
 
   const [rendered, setRendered] = useState(visible);
   const [frame, setFrame] = useState<FrameState>(() => computeFrame(0));
@@ -400,15 +409,7 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   const headX = frame.orbOrbitR;
   const headY = 0;
 
-  return (
-    <Modal
-      visible={rendered}
-      transparent
-      statusBarTranslucent
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      <StatusBar barStyle="light-content" translucent backgroundColor="#080410" />
+  const content = (
       <View style={[styles.root, { opacity: modalOpacity }]}>
         {/* 1. Initial Velvet Obsidian + Violet Aurora Background */}
         <VelvetAuroraBackdrop />
@@ -438,6 +439,7 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
             <View
               style={[
                 styles.liveCard,
+                embedded && { borderWidth: 0 },
                 isTablet && styles.liveCardTablet,
                 {
                   width: cardWidth,
@@ -589,6 +591,18 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
         )}
 
       </View>
+  );
+  if (embedded) return content;
+  return (
+    <Modal
+      visible={rendered}
+      transparent
+      statusBarTranslucent
+      animationType="none"
+      onRequestClose={onClose}
+    >
+      <StatusBar barStyle="light-content" translucent backgroundColor="#080410" />
+      {content}
     </Modal>
   );
 };

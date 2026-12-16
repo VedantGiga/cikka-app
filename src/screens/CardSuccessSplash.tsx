@@ -24,20 +24,55 @@ import { useNavigation } from 'expo-router';
 /** Safety start if the navigator never emits transitionEnd (e.g. rendered outside a stack). */
 const ENTRANCE_FALLBACK_MS = 450;
 
+export interface CardSuccessCardDetails {
+  bankName?: string;
+  bankId?: string;
+  last4?: string;
+  cardholder?: string;
+  expiry?: string;
+  network?: string;
+  gradient?: readonly string[];
+  logoSource?: any;
+}
+
 export interface CardSuccessSplashProps {
   onComplete?: () => void;
   registeredName?: string;
   /** Card art applied once the card has landed (e.g. 'lifestyle_blue'). */
   cardArt?: string;
+  /**
+   * Popup mode (Add Card in Cikka Pay / Home): same animation inside a bottom sheet. No status/nav bar
+   * changes, no route-transition wait (starts after `startDelayMs`), "Got it" button.
+   */
+  embedded?: boolean;
+  /** Card to show (popup mode: the card being added may not be in the cards list yet). */
+  card?: CardSuccessCardDetails;
+  startDelayMs?: number;
+  ctaLabel?: string;
+  /** Popup texts (defaults: "Card linked and added" / "Your card is ready to earn CI Points."). */
+  headline?: string;
+  subheadline?: string;
 }
 
-export default function CardSuccessSplash({ onComplete, registeredName, cardArt }: CardSuccessSplashProps) {
+export default function CardSuccessSplash({
+  onComplete,
+  registeredName,
+  cardArt,
+  embedded = false,
+  card,
+  startDelayMs = 400,
+  ctaLabel,
+  headline,
+  subheadline,
+}: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
   const isCompactTabletHeight = isTablet && winHeight < 850;
-  const cardWidth = isTablet
+  const cardWidth = embedded
+    ? Math.min(winWidth - 72, 330)
+    : isTablet
     ? (isCompactTabletHeight
         ? Math.min(440, Math.round(winWidth * 0.56))
         : Math.min(500, Math.round(winWidth * 0.68)))
@@ -48,16 +83,17 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
   // Find the newly linked card or fallback to standard sleek defaults
   const activeCard = cards && cards.length > 0 ? cards[cards.length - 1] : null;
   const cardholderName = (
+    card?.cardholder ||
     activeCard?.cardholder ||
     registeredName ||
     'CIKKA MEMBER'
   ).toUpperCase();
-  const last4 = activeCard?.last4 || '4820';
-  const expiry = activeCard?.expiry || '12/28';
-  const bankName = activeCard?.name || activeCard?.bankName || 'HDFC Bank';
-  const bankId = (activeCard?.bankType || 'hdfc').toLowerCase();
-  const bankLogoSource = BANK_IMAGE_MAP[bankId];
-  const network = activeCard?.network || 'visa';
+  const last4 = card?.last4 || activeCard?.last4 || '4820';
+  const expiry = card?.expiry || activeCard?.expiry || '12/28';
+  const bankName = card?.bankName || activeCard?.name || activeCard?.bankName || 'HDFC Bank';
+  const bankId = (card?.bankId || activeCard?.bankType || 'hdfc').toLowerCase();
+  const bankLogoSource = card?.logoSource || BANK_IMAGE_MAP[bankId];
+  const network = card?.network || activeCard?.network || 'visa';
 
   // ── Animation Controllers ──
   // 1. Entrance vertical descent & 3D flip (slow, attractive, emerging from top)
@@ -80,7 +116,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
   const hasArt = hasCardArt(cardArt);
 
   useEffect(() => {
-    setAndroidNavBarDark();
+    if (!embedded) setAndroidNavBarDark();
 
     // Start the drop only once this screen is fully on screen (route fade + previous
     // reflecting overlay finished), so the whole descent from the top is visible.
@@ -90,10 +126,13 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
       started = true;
       startEntrance();
     };
-    const unsubscribeTransition = (navigation as any)?.addListener?.('transitionEnd', (e: any) => {
-      if (!e?.data?.closing) begin();
-    });
-    const fallbackTimer = setTimeout(begin, ENTRANCE_FALLBACK_MS);
+    // Popup mode: start once the sheet has slid in (no route transition to wait for).
+    const unsubscribeTransition = embedded
+      ? undefined
+      : (navigation as any)?.addListener?.('transitionEnd', (e: any) => {
+          if (!e?.data?.closing) begin();
+        });
+    const fallbackTimer = setTimeout(begin, embedded ? startDelayMs : ENTRANCE_FALLBACK_MS);
 
     function startEntrance() {
     // Stage 1: Soft tactile sensation as card begins vertical flip descent
@@ -217,7 +256,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
     return () => {
       clearTimeout(fallbackTimer);
       if (typeof unsubscribeTransition === 'function') unsubscribeTransition();
-      setAndroidNavBarDark();
+      if (!embedded) setAndroidNavBarDark();
     };
   }, []);
 
@@ -232,7 +271,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
   // Card emerges from above top of screen (-winHeight * 0.48) to steady position (0)
   const cardTranslateY = entranceProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [-winHeight * 0.48, 0],
+    outputRange: [embedded ? -cardHeight * 1.9 : -winHeight * 0.48, 0],
   });
 
   const cardScale = entranceProgress.interpolate({
@@ -351,13 +390,15 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
   const cardGradientColors: readonly [string, string, ...string[]] =
     isFederal
       ? ['#0d9488', '#083344', '#042f2e']
+      : card?.gradient && card.gradient.length >= 2
+        ? [card.gradient[0], '#18122B', card.gradient[card.gradient.length - 1]]
       : activeCard?.gradient && activeCard.gradient.length >= 2
         ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
         : ['#1E1D28', '#13121B', '#09080E'];
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#080410" />
+    <View style={[styles.container, embedded && styles.containerEmbedded]}>
+      {embedded ? null : <StatusBar barStyle="light-content" backgroundColor="#080410" />}
 
       {/* ── Background: Deep Velvet Obsidian Base ── */}
       <LinearGradient
@@ -660,7 +701,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
               transform: [{ translateY: headlineTranslateY }],
             }}
           >
-            <Text style={[styles.headline, isTablet && styles.headlineTablet]}>Card linked and added</Text>
+            <Text style={[styles.headline, isTablet && !embedded && styles.headlineTablet, embedded && styles.headlineEmbedded]}>{headline || 'Card linked and added'}</Text>
           </Animated.View>
 
           {/* Step 2: "Your card is ready to earn CI Points." */}
@@ -671,7 +712,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
             }}
           >
             <Text style={[styles.subheadline, isTablet && styles.subheadlineTablet]}>
-              Your card is ready to earn CI Points.
+              {subheadline || 'Your card is ready to earn CI Points.'}
             </Text>
           </Animated.View>
         </View>
@@ -682,7 +723,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
         style={[
           styles.footerWrap,
           {
-            paddingBottom: Math.max(insets.bottom + 18, isTablet ? 44 : 36),
+            paddingBottom: embedded ? 18 : Math.max(insets.bottom + 18, isTablet ? 44 : 36),
             opacity: buttonOpacity,
             transform: [
               { translateY: buttonTranslateY },
@@ -696,7 +737,7 @@ export default function CardSuccessSplash({ onComplete, registeredName, cardArt 
           onPress={handlePressComplete}
           activeOpacity={0.88}
         >
-          <Text style={[styles.enterClubBtnText, isTablet && styles.enterClubBtnTextTablet]}>Enter Cikka Club</Text>
+          <Text style={[styles.enterClubBtnText, isTablet && styles.enterClubBtnTextTablet]}>{ctaLabel || 'Enter Cikka Club'}</Text>
           <ArrowRight size={isTablet ? 22 : 18} color="#000000" strokeWidth={2.4} />
         </TouchableOpacity>
       </Animated.View>
@@ -716,6 +757,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 24,
+  },
+  containerEmbedded: {
+    paddingHorizontal: 20,
+    overflow: 'hidden',
+  },
+  headlineEmbedded: {
+    fontSize: 22,
   },
   centerContent: {
     flex: 1,

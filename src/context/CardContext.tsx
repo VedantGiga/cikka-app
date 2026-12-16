@@ -35,6 +35,8 @@ export interface AppCardItem {
   razorpayTokenId?: string;
   /** Network reported by Razorpay for the tokenised card (VISA / MASTERCARD / RUPAY / AMEX / DINERS). */
   tokenNetwork?: string;
+  /** TEMPORARY: Card Art was unlocked with a test card number (tokenisation skipped, no Razorpay token). */
+  testCardArt?: boolean;
 }
 
 /** A real Razorpay token (not a local placeholder such as token_hq_*). */

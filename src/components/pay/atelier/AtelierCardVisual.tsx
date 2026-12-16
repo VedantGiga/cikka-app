@@ -1,3 +1,6 @@
+import { Image as BankArtImage } from 'react-native';
+import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 // Card Atelier card face for React Native (ported from card-atelier CardVisual).
 import React, { useState } from 'react';
 import { Animated, StyleSheet, Text, View, ViewStyle, StyleProp } from 'react-native';
@@ -155,10 +158,13 @@ export function AtelierCardBack({
   elevation = 'hero',
   lightShift,
   style,
+  bankArtId,
 }: {
   art: CardArtStyle;
   width: number;
   last4?: string;
+  /** Official bank design: its artwork is the back's base instead of the atelier palette. */
+  bankArtId?: string;
   elevation?: AtelierElevation;
   lightShift?: Animated.AnimatedInterpolation<number>;
   style?: StyleProp<ViewStyle>;
@@ -170,8 +176,21 @@ export function AtelierCardBack({
   return (
     <View style={[{ width, height, borderRadius: radius }, ELEVATION[elevation], style]}>
       <View style={[styles.clip, { borderRadius: radius }]}>
-        <AtelierBaseGradient palette={palette} />
-        <AtelierOverlays art={art} lightShift={lightShift} />
+        {bankArtId ? (
+          <>
+            {CARD_ART_THUMBS[bankArtId] ? (
+              <BankArtImage source={CARD_ART_THUMBS[bankArtId]} style={{ width, height, transform: [{ scaleX: -1 }] }} resizeMode="cover" fadeDuration={0} />
+            ) : (
+              <CardArtLayer artId={bankArtId} width={width} height={height} />
+            )}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />
+          </>
+        ) : (
+          <>
+            <AtelierBaseGradient palette={palette} />
+            <AtelierOverlays art={art} lightShift={lightShift} />
+          </>
+        )}
         {/* Magnetic stripe */}
         <View style={[backStyles.stripe, { top: height * 0.13, height: height * 0.2 }]} />
         {/* Signature panel + CVV box */}
