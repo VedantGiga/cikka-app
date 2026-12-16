@@ -1086,10 +1086,10 @@ export default function AllCouponCategoriesScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Background: Cikka darkish-blue theme */}
+      {/* Background: Royal blue to soft periwinkle gradient */}
       <LinearGradient
-        colors={['#071426', '#0A1E36', '#0F2B4D', '#0A1E36', '#061222']}
-        locations={[0, 0.18, 0.4, 0.76, 1]}
+        colors={['#1B2E63', '#233D82', '#3156A6', '#547DC4', '#8DAAD9', '#C5D3EB']}
+        locations={[0, 0.2, 0.42, 0.66, 0.85, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -1097,7 +1097,7 @@ export default function AllCouponCategoriesScreen() {
 
       {/* Always-pinned Top Title Bar */}
       <LinearGradient
-        colors={['#071426', '#0A1D33']}
+        colors={['#1B2E63', '#1F3570']}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={[
@@ -1175,7 +1175,7 @@ export default function AllCouponCategoriesScreen() {
             style={[styles.collapsibleInner, animatedSearchHeaderStyle]}
           >
             <LinearGradient
-              colors={['rgba(10, 29, 51, 0.98)', 'rgba(10, 30, 54, 0.94)', 'rgba(10, 30, 54, 0.0)']}
+              colors={['rgba(31, 53, 112, 0.98)', 'rgba(35, 61, 130, 0.94)', 'rgba(35, 61, 130, 0.0)']}
               locations={[0, 0.82, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
@@ -1288,7 +1288,7 @@ export default function AllCouponCategoriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071426',
+    backgroundColor: '#1B2E63',
   },
   fixedTopBar: {
     flexDirection: 'row',

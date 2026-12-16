@@ -2344,10 +2344,7 @@ export default function HomeScreen({
                   disabled={isFetchingBill || !cardInfo.complete}
                 >
                   {isFetchingBill ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <ActivityIndicator size="small" color="#ffffff" />
-                      <Text style={[styles.submitCardBtnText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Fetching Bill from Bank...</Text>
-                    </View>
+                    <Text style={[styles.submitCardBtnText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Fetching Bill from Bank...</Text>
                   ) : (
                     <>
                       <Text style={[styles.submitCardBtnText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Link Card &amp; Fetch Bills</Text>

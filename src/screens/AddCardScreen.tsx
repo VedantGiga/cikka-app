@@ -794,10 +794,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               disabled={isFetchingBill || !cardInfo.complete}
             >
               {isFetchingBill ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color="#ffffff" />
-                  <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
-                </View>
+                <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
               ) : (
                 <>
                   <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
