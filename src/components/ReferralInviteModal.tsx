@@ -24,6 +24,8 @@ interface ReferralInviteModalProps {
   onClose: () => void;
   onCopyInvite: () => void;
   onShare: () => void;
+  /** Opens the referral Terms & Conditions screen. */
+  onOpenTerms?: () => void;
 }
 
 export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
@@ -32,6 +34,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onClose,
   onCopyInvite,
   onShare,
+  onOpenTerms,
 }) => {
   const insets = useSafeAreaInsets();
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -99,6 +102,8 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
         onShare();
       } else if (parsed?.type === 'close') {
         onClose();
+      } else if (parsed?.type === 'terms') {
+        onOpenTerms?.();
       }
     }, () => {
       // Ignore unrelated messages

@@ -204,6 +204,17 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
 
     .ticket-emboss { pointer-events: none; }
 
+    .invite-terms {
+      appearance: none;
+      border: 0;
+      background: none;
+      padding: 0 0 0 4px;
+      font: inherit;
+      color: #a78bfa;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
     .invite-description {
       width: 100%;
       max-width: 340px;

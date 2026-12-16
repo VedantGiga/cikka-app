@@ -2,6 +2,7 @@ import { CachedImage as Image } from '../components/ui/CachedImage';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
+import { HoldToDeleteButton } from '@/components/pay/HoldToDeleteButton';
 import { CardAtelierStudio, OriginRect } from '@/components/pay/atelier/CardAtelierStudio';
 import { CardArtMap, loadCardArtMap, saveCardArtMap } from '@/constants/cardAtelier';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
@@ -1523,41 +1524,76 @@ export default function PayScreen({
             />
           </TouchableWithoutFeedback>
 
-          <BottomSlideSheet visible={Boolean(cardToRemove)} style={[styles.warningCardSheet, isTablet && { maxWidth: 460, borderRadius: 34, padding: 32 }]}>
-            <View style={[styles.warningIconCircle, isTablet && { width: 76, height: 76, borderRadius: 38, marginBottom: 20 }]}>
-              <Svg width={isTablet ? 36 : 28} height={isTablet ? 36 : 28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <Line x1="12" y1="9" x2="12" y2="13" />
-                <Line x1="12" y1="17" x2="12.01" y2="17" />
+          <BottomSlideSheet visible={Boolean(cardToRemove)} style={[styles.warningCardSheet, isTablet && { maxWidth: 440, borderRadius: 32, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 24 }]}>
+            <TouchableOpacity
+              style={[styles.warningCloseBtn, isTablet && { top: 20, right: 20, width: 36, height: 36, borderRadius: 18 }]}
+              activeOpacity={0.7}
+              onPress={() => setCardToRemove(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Svg width={isTablet ? 18 : 16} height={isTablet ? 18 : 16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="18" y1="6" x2="6" y2="18" />
+                <Line x1="6" y1="6" x2="18" y2="18" />
               </Svg>
+            </TouchableOpacity>
+
+            <View style={[styles.warningIconHalo, isTablet && { width: 76, height: 76, borderRadius: 38, marginBottom: 18 }]}>
+              <View style={[styles.warningIconCircle, isTablet && { width: 56, height: 56, borderRadius: 28 }]}>
+                <Svg width={isTablet ? 28 : 23} height={isTablet ? 28 : 23} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="3 6 5 6 21 6" />
+                  <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <Line x1="10" y1="11" x2="10" y2="17" />
+                  <Line x1="14" y1="11" x2="14" y2="17" />
+                </Svg>
+              </View>
             </View>
 
-            <Text style={[styles.warningSheetTitle, isTablet && { fontSize: 24, marginBottom: 10 }]}>Remove Card</Text>
-            <Text style={[styles.warningSheetDesc, isTablet && { fontSize: 17, lineHeight: 25 }]}>
-              Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
+            <Text style={[styles.warningSheetTitle, isTablet && { fontSize: 23 }]}>Remove Card</Text>
+
+            {cardToRemove ? (
+              <View style={[styles.warningCardPill, isTablet && { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12, marginBottom: 14 }]}>
+                <Svg width={isTablet ? 16 : 14} height={isTablet ? 16 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="2" y="5" width="20" height="14" rx="2" />
+                  <Line x1="2" y1="10" x2="22" y2="10" />
+                </Svg>
+                <Text style={[styles.warningCardPillName, isTablet && { fontSize: 15 }]} numberOfLines={1}>
+                  {cardToRemove.name || 'Card'}
+                </Text>
+                {cardToRemove.last4 ? (
+                  <Text style={[styles.warningCardPillDigits, isTablet && { fontSize: 14 }]}>
+                    •••• {cardToRemove.last4}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            <Text style={[styles.warningSheetDesc, isTablet && { fontSize: 16, lineHeight: 23, maxWidth: 340 }]}>
+              This card will be unlinked from Cikka Pay. You can add it again anytime.
             </Text>
 
-            <View style={{ width: '100%', gap: isTablet ? 12 : 10, marginTop: isTablet ? 26 : 20 }}>
-              <TouchableOpacity
-                style={[styles.warningConfirmBtn, isTablet && { height: 58, borderRadius: 18 }]}
-                activeOpacity={0.88}
-                onPress={async () => {
+            <View style={{ width: '100%', gap: isTablet ? 10 : 8, marginTop: isTablet ? 26 : 22 }}>
+              <HoldToDeleteButton
+                label="Hold to delete"
+                deletingLabel="Removing..."
+                height={isTablet ? 56 : 50}
+                borderRadius={isTablet ? 18 : 15}
+                fontSize={isTablet ? 17 : 15}
+                onComplete={async () => {
                   if (cardToRemove) {
                     await removeGlobalCard(cardToRemove.id);
                     setCardToRemove(null);
                     setIsExpanded(false);
                   }
                 }}
-              >
-                <Text style={[styles.warningConfirmBtnText, isTablet && { fontSize: 18 }]}>OK, understand</Text>
-              </TouchableOpacity>
+              />
 
               <TouchableOpacity
-                style={[styles.warningCancelBtn, isTablet && { height: 54, borderRadius: 16 }]}
-                activeOpacity={0.7}
+                style={[styles.warningCancelBtn, isTablet && { height: 48 }]}
+                activeOpacity={0.65}
                 onPress={() => setCardToRemove(null)}
               >
-                <Text style={[styles.warningCancelBtnText, isTablet && { fontSize: 17 }]}>Cancel</Text>
+                <Text style={[styles.warningCancelBtnText, isTablet && { fontSize: 16 }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </BottomSlideSheet>
@@ -2402,42 +2438,90 @@ const styles = StyleSheet.create({
   },
   warningCardSheet: {
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 336,
     borderRadius: 28,
     backgroundColor: '#ffffff',
-    padding: 24,
+    paddingTop: 28,
+    paddingBottom: 18,
+    paddingHorizontal: 22,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.24,
+    shadowRadius: 32,
     elevation: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
+    borderColor: 'rgba(15, 23, 42, 0.06)',
   },
-  warningIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#fee2e2',
+  warningCloseBtn: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f4f5f8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+  },
+  warningIconHalo: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#fff1f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  warningIconCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#ffe4e6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   warningSheetTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '800',
     color: '#0f172a',
-    letterSpacing: -0.3,
-    marginBottom: 8,
+    letterSpacing: -0.4,
+    marginBottom: 10,
     textAlign: 'center',
   },
+  warningCardPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 12,
+    maxWidth: '100%',
+  },
+  warningCardPillName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e293b',
+    flexShrink: 1,
+  },
+  warningCardPillDigits: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748b',
+    fontVariant: ['tabular-nums'],
+  },
   warningSheetDesc: {
-    fontSize: 14,
-    color: '#4b5563',
-    lineHeight: 20,
+    fontSize: 13.5,
+    color: '#64748b',
+    lineHeight: 19.5,
     textAlign: 'center',
     fontWeight: '500',
+    maxWidth: 256,
   },
   warningConfirmBtn: {
     height: 48,
@@ -2458,16 +2542,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   warningCancelBtn: {
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   warningCancelBtnText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
+    fontWeight: '600',
+    color: '#64748b',
   },
   /* ── Card Art & Themes Modal Styles ── */
   sheetHandleBar: {

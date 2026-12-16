@@ -44,37 +44,67 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/invite"
-            },
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/mall"
-            },
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/cikkamall"
-            },
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/rewards"
-            },
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/rewardstore"
-            },
-            {
-              "scheme": "https",
-              "host": "cikka.club",
-              "pathPrefix": "/gift-cards"
-            }
-          ],
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/invite"
+              },
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/mall"
+              },
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/cikkamall"
+              },
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/rewards"
+              },
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/rewardstore"
+              },
+              {
+                "scheme": "https",
+                "host": "cikka.club",
+                "pathPrefix": "/gift-cards"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/invite"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/mall"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/cikkamall"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/rewards"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/rewardstore"
+              },
+              {
+                "scheme": "https",
+                "host": "www.cikka.club",
+                "pathPrefix": "/gift-cards"
+              }
+            ],
           "category": [
             "BROWSABLE",
             "DEFAULT"

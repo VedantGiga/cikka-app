@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offer eligibility</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#222;display:grid;justify-items:center;font-family:"Google Sans",Arial,sans-serif}
+main{container-type:size;width:min(100vw,56.25dvh);height:100dvh;background:#ecf3ff;position:relative;text-align:center;color:#202427;overflow:hidden}
+header,footer{background:#141414;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 3.8cqw;height:4.5cqh;font-size:3.5cqw}
+header svg{width:38cqw}
+button{cursor:pointer;border:none;font:inherit;background:none;color:inherit}
+.close{position:absolute;top:4.5cqh;left:0;width:13cqw;height:7cqh;color:#40474b}
+.close svg{width:4.5cqw}
+.badge{position:absolute;top:12.2%;width:11.2cqw;left:44.4%}
+h1,p{position:absolute;margin:0;width:100%;font-weight:400}
+h1{top:21.3%;font-size:5.08cqw;line-height:1.27;letter-spacing:-.1cqw}
+p{top:28.85%;font-size:3.85cqw;line-height:1.45;color:#41494e}
+.scene{position:absolute;bottom:11.6%;width:100%;left:0}
+nav{position:absolute;bottom:2.5%;height:9.2%;width:100%;background:white;padding-top:2.1cqh}
+.action{background:#0c58cc;color:white;font-size:3.35cqw;font-weight:500;border-radius:50px;width:89%;height:4.2cqh}
+.action:hover{background:#084ab1}
+footer{position:absolute;bottom:0;width:100%;height:2.5%;justify-content:center}
+footer:after{content:"";width:28cqw;height:.42cqh;background:#999;border-radius:1rem}
+dialog{border:0;border-radius:24px;text-align:center;color:#24272c;width:min(90vw,360px);padding:28px}
+dialog::backdrop{background:#101c3655}
+dialog button{display:block;margin:24px auto 0;color:#115ac6}
+</style>
+<main>
+<header aria-hidden="true">2:26
+<svg viewBox="0 0 274 26" fill="white" font-family="Arial" font-weight="bold">
+<text y="12" font-size="13">328</text><text y="24" font-size="10">KB/s</text>
+<path d="M50 22Q35 3 50 3Q65 3 50 22Z M49 10h2" stroke="white" stroke-width="2.5" fill="none"/>
+<text x="71" y="11" font-size="10">Vo))</text><text x="72" y="22" font-size="11">NR</text>
+<path d="M115 21a9 9 0 1 1 10 0M117 17a5 5 0 1 1 6 0M120 13v7" fill="none" stroke="white" stroke-width="2"/>
+<text x="147" y="13" font-size="14">5G+</text><text x="151" y="24" font-size="11">↓↑</text>
+<path d="M177 23h21V2Z M210 23V5h4V2h5v3h4v18Z"/><path fill="#141414" d="M212 7h9v9h-9z"/>
+<text x="226" y="22" font-size="25" font-weight="400">36%</text></svg></header>
+<button class="close" aria-label="Close" onclick="showPanel('Offer closed')"><svg viewBox="0 0 32 32"><path d="M5 5L27 27M27 5L5 27" stroke="currentColor" stroke-width="3"/></svg></button>
+<svg class="badge" viewBox="0 0 80 80" aria-hidden="true">
+<clipPath id="circle"><circle cx="40" cy="40" r="40"/></clipPath>
+<g clip-path="url(#circle)"><circle cx="40" cy="40" r="40" fill="#d7e6ff"/>
+<path fill="#ffbc31" d="M40 4l8 8-8 8-8-8Z"/><path fill="white" d="M24 8l4 4-4 4-4-4zm32 0 4 4-4 4-4-4z"/>
+<use href="#gift" transform="translate(7 30) scale(.4)" color="#ffbd2f"/>
+<use href="#tag" transform="translate(43 34) scale(.4)"/></g></svg>
+<h1>This offer is not applicable to your<br>account</h1>
+<p>You have been active on Google Pay within the last<br>90 days.</p>
+<svg class="scene" viewBox="0 0 720 664" role="img" aria-label="A golden bird carries a gift over a green hillside village">
+<defs>
+<g id="gift" fill="currentColor">
+<rect x="15" y="19" width="136" height="112" rx="6"/>
+<path fill="#603800" opacity=".16" d="M15 24h136v10H15Z"/>
+<rect width="167" height="28" rx="6"/>
+<path fill="var(--ribbon,#508df1)" d="M73 0L40 -2Q33 -3 36 -12L41 -24Q43 -30 50 -26L83 -8L116 -26Q123 -30 125 -23L131 -10Q133 -2 125 -2L94 0V131H73Z"/>
+</g>
+<g id="tag"><path fill="white" d="M0 18L25 0 51 18V67Q51 73 45 73H6Q0 73 0 67Z"/><circle cx="25" cy="13" r="4" fill="#ffbe33"/>
+<g transform="translate(25 44) rotate(30)" stroke-width="11" stroke-linecap="round">
+<path stroke="#e94035" d="M11 -9v11"/><path stroke="#32ad5c" d="M-7 0v-9Q-7 -13 2 -13"/><path stroke="#4484e8" d="M-12 -1v9Q-12 12 -4 12"/><path stroke="#fbbc04" d="M3 -7v15Q3 12 -1 12"/></g></g>
+<g id="tree" fill="#80a04a"><path stroke="#79914f" stroke-width="2" d="M0 0v31"/><circle r="17"/></g>
+<g id="house"><path fill="#e0ebff" d="M-32 0v-43L0 -77 32 -43V0Z"/><path stroke="#86b0f5" stroke-width="9" fill="none" d="M-38 -42L0 -77 38 -42"/><path fill="#90b9f7" d="M-10 0v-19a10 10 0 0 1 20 0V0Z"/></g>
+<g id="shop"><path fill="#e0ebff" d="M0 0h46v44H0Z"/><path fill="#9fc4fd" d="M15 44V25h16v19M0 0h46l3 15q0 10-49 4Z"/><path fill="#87aff2" d="M0 0h10v15a6 6 0 0 1-12 0Zm17 0h12v15a6 6 0 0 1-12 0Zm18 0h11l3 15a7 7 0 0 1-14 0Z"/></g>
+<path id="cloud" fill="white" d="M0 50Q5 17 39 26C52 -8 98 -6 110 25Q147 18 151 50Z"/>
+<pattern id="windows" width="11" height="16" patternUnits="userSpaceOnUse"><rect width="6" height="10" rx="2" fill="#b3cef9"/></pattern>
+</defs>
+<path fill="white" d="M0 110L363 74 0 197Z"/>
+<use href="#cloud" x="587" y="109"/><use href="#cloud" transform="translate(139 208) scale(.62)"/>
+<path fill="#efa000" d="M347 42C342 -25 370 17 379 57Z"/>
+<path fill="#ffcf69" d="M399 57L377 50 362 52C333 12 273 -5 302 30Q320 54 324 70Q286 55 304 91C309 104 375 91 387 72Z"/>
+<circle cx="380" cy="60" r="2.2"/><path fill="#1457bb" d="M387 58l12 -1 12 22-21 -3Z"/>
+<path fill="#508df1" d="M387 59L383 161H403L399 57Z"/>
+<use href="#gift" transform="translate(302 148) rotate(10)" color="#ffbd2f"/>
+<path d="M394 164Q411 164 409 185" stroke="#eee" stroke-width="2" fill="none"/>
+<use href="#tag" x="383" y="172"/>
+<path fill="white" d="M210 501Q254 366 370 461Q405 428 449 454Q475 386 544 387Q594 270 720 287V530H210Z"/>
+<path fill="#dfedc9" d="M0 258Q25 269 131 381V521H0ZM458 520Q562 382 720 411V521Z"/>
+<path fill="#c7e8d1" d="M0 413Q214 337 306 451L376 518H0Z"/>
+<path fill="#dfebff" d="M0 501v-95h26v-51l38 9v56h24v37h34v44ZM97 390v-66h41v28h43v38Z"/>
+<path fill="url(#windows)" d="M0 501v-90h25v90Zm65 0v-77h20v77Zm29 0v-40h24v40Zm7-158v-14h34v14Z"/>
+<path stroke="#a8c9fa" stroke-width="4" d="M34 370v131M41 372v129M48 374v127M55 376v125M97 325h41M138 353h44"/>
+<use href="#shop" x="547" y="457"/>
+<path fill="#c9df97" d="M0 501H720V664H0Z"/>
+<path fill="#deedc8" d="M370 501C450 547 243 532 304 604Q339 638 333 664H454C434 603 281 592 394 541Q432 527 387 501Z"/>
+<use href="#gift" transform="translate(197 453) scale(.37)" color="#e94c49" style="--ribbon:#ffbc30"/>
+<use href="#shop" x="252" y="457"/><use href="#house" transform="translate(449 513) scale(.58)"/>
+<use href="#gift" transform="translate(103 495) scale(.38 .61)" color="#5091f5" style="--ribbon:#ee504e"/>
+<use href="#house" x="99" y="607"/>
+<use href="#gift" transform="translate(599 495) scale(.5)" color="#38bd68"/>
+<use href="#shop" transform="translate(652 535) scale(1 1.11)"/>
+<use href="#tree" x="310" y="493"/><use href="#tree" x="567" y="540"/>
+<use href="#tree" transform="translate(184 479) scale(.7)"/><use href="#tree" transform="translate(694 479) scale(.7)"/>
+<use href="#tree" x="649" y="601"/><use href="#tree" transform="translate(649 584) scale(.75)"/>
+<use href="#tree" transform="translate(33 526) scale(1.1)"/><use href="#tree" transform="translate(33 505) scale(.85)"/>
+</svg>
+<nav><button class="action" onclick="showPanel('No more offers in this demo')">See more offers</button></nav>
+<footer aria-hidden="true"></footer>
+</main>
+<dialog><strong></strong><form method="dialog"><button>Back to offer</button></form></dialog>
+<script>
+function showPanel(message){
+ const panel=document.querySelector('dialog');
+ panel.querySelector('strong').textContent=message;
+ panel.showModal();
+}
+</script>
+</html>

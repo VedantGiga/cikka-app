@@ -309,9 +309,9 @@ function CardStack({
           fullScreen
             ? { flex: 1, borderRadius: 0 }
             : {
-                aspectRatio: 356 / (compact ? 344 : 633),
-                borderRadius: 24 * unit,
-              },
+              aspectRatio: 356 / (compact ? 344 : 633),
+              borderRadius: 24 * unit,
+            },
           style,
         ]}
       >
