@@ -68,7 +68,7 @@ function easeInCubic(t: number): number {
  * Generates a closed, smoothly tapered yin-yang comma / crescent SVG path
  * centered around (0, 0) in a 300x300 viewBox (-150..150).
  */
-function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): string {
+export function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): string {
   const steps = 26;
   const outerPts: string[] = [];
   const innerPts: string[] = [];
@@ -97,7 +97,7 @@ function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): stri
 }
 
 /** Exact Deep Velvet Obsidian + Aurora Violet background matching CardSuccessSplash */
-const VelvetAuroraBackdrop: React.FC = () => (
+export const VelvetAuroraBackdrop: React.FC = () => (
   <View style={StyleSheet.absoluteFill} pointerEvents="none">
     <LinearGradient
       colors={['#080410', '#0C0618', '#130926', '#1A0B34', '#120824']}
