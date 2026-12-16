@@ -57,6 +57,8 @@ export interface RazorpayModalProps {
   userEmail?: string;
   /** Open Checkout on the card tab (saved-card payments). */
   preferCard?: boolean;
+  /** Only UPI and cards (C-Cart fee). */
+  upiAndCardOnly?: boolean;
   verifyEndpoint?: string;
   verifyPayloadExtra?: Record<string, any>;
   onClose: () => void;
@@ -88,6 +90,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
     userName = '',
     userEmail = '',
     preferCard = false,
+    upiAndCardOnly = false,
     verifyEndpoint = '/payment/verify-payment',
     verifyPayloadExtra,
     onClose,
@@ -118,7 +121,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
   // Razorpay order for which Checkout has been opened (never open the same order twice)
   const openedOrderRef = useRef<string | null>(null);
 
-  const display = { name: productName, description, userName, userEmail, userPhone, preferCard };
+  const display = { name: productName, description, userName, userEmail, userPhone, preferCard, upiAndCardOnly };
   const checkoutOptions = order?.order_id && order?.key_id ? buildCheckoutOptions(order, display) : null;
 
   /** Verify the Checkout result with the backend and report success/failure exactly once. */

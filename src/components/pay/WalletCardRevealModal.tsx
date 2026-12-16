@@ -1,5 +1,6 @@
 import { CARD_ART_IMAGES, CARD_ART_XML } from '@/components/card/LifestyleCardArt';
-import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import { BANK_IMAGE_MAP, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { ReflectingAnimationModal } from './ReflectingAnimationModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { buildWalletCardRevealHtml } from './walletCardRevealHtml';
+import CardSuccessSplash from '@/screens/CardSuccessSplash';
 
 import { runTry } from '@/utils/tryFlow';
 export interface WalletRevealCardDetails {
@@ -34,7 +36,19 @@ export interface WalletCardRevealModalProps {
   visible: boolean;
   cardDetails?: WalletRevealCardDetails;
   onGotIt?: () => void;
+  /** Wallet animation (loading → card goes back into the wallet → comes out) has finished. */
   onAnimationComplete?: () => void;
+  /**
+   * Card is saved. Once the wallet animation has finished AND this is true, the same popup switches
+   * to the onboarding "Card linked and added" animation, whose "Got it" calls onGotIt.
+   * Leave undefined for the old single-phase behaviour (wallet animation with its own "Got it").
+   */
+  cardReady?: boolean;
+  /**
+   * Add Art: skip the loading phase. The card lands plain, then its design is applied (onboarding
+   * art reveal) with "Card art applied" and Got it.
+   */
+  artApplyOnly?: boolean;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -117,7 +131,12 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   cardDetails,
   onGotIt,
   onAnimationComplete,
+  cardReady,
+  artApplyOnly = false,
 }) => {
+  const twoPhase = cardReady !== undefined || artApplyOnly;
+  const [walletDone, setWalletDone] = useState(false);
+  const showAdded = artApplyOnly || (twoPhase && walletDone && !!cardReady);
   const [logoDataUri, setLogoDataUri] = useState<string | undefined>(undefined);
 
   const resolvedLogoSource =
@@ -162,7 +181,10 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   );
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const sheetHeight = Math.min(Math.round(screenHeight * 0.48), Math.max(360, screenWidth - 28));
+  // Two-phase popup also hosts the onboarding "card added" animation, which needs more room.
+  const sheetHeight = twoPhase
+    ? Math.min(Math.round(screenHeight * 0.62), 560)
+    : Math.min(Math.round(screenHeight * 0.48), Math.max(360, screenWidth - 28));
   const bottomMargin = Math.max(insets.bottom + 8, 16);
   const slideOutOffset = sheetHeight + bottomMargin + 32;
 
@@ -176,6 +198,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   useEffect(() => {
     if (visible) {
       setWebViewReady(false);
+      setWalletDone(false);
       setRunKey((k) => k + 1);
       setRendered(true);
       backdropAnim.setValue(0);
@@ -226,6 +249,7 @@ const handleMessageData = useCallback(
       if (msg.type === 'GOT_IT_CLICKED') {
         onGotIt?.();
       } else if (msg.type === 'ANIMATION_COMPLETE') {
+        setWalletDone(true);
         onAnimationComplete?.();
       }
     } catch {
@@ -258,25 +282,48 @@ return (
       <Animated.View
         style={[
           styles.sheetContainer,
+          // Onboarding animation: one dark surface, no white border / light strip around it.
+          twoPhase && styles.sheetContainerDark,
           {
             height: sheetHeight,
             transform: [{ translateY: sheetSlideAnim }],
           },
         ]}
       >
-        <LinearGradient
-          colors={['#E3E6EC', '#D7DBE3', '#CCD1DB', '#DCE0E8']}
-          locations={[0, 0.35, 0.72, 1]}
-          start={{ x: 0.1, y: 0 }}
-          end={{ x: 0.9, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={styles.handleBar} />
+        {twoPhase ? null : (
+          <LinearGradient
+            colors={['#E3E6EC', '#D7DBE3', '#CCD1DB', '#DCE0E8']}
+            locations={[0, 0.35, 0.72, 1]}
+            start={{ x: 0.1, y: 0 }}
+            end={{ x: 0.9, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+        {twoPhase ? null : <View style={styles.handleBar} />}
         <View style={styles.webViewWrap}>
-          {Platform.OS === 'web' ? (
+          {artApplyOnly ? null : twoPhase ? (
+            // Onboarding card-add animation (card lifts, goes back, comes out), inside the popup.
+            <View style={[StyleSheet.absoluteFill, styles.addedLayer]}>
+              <ReflectingAnimationModal
+                key={`card-loading-${runKey}`}
+                visible
+                embedded
+                frameWidth={screenWidth - 28}
+                frameHeight={sheetHeight}
+                bank={CIKKA_BANKS.find((b) => b.id === cardDetails?.bankId)}
+                last4={cardDetails?.last4}
+                expiry={cardDetails?.expiry}
+                cardholder={cardDetails?.cardholder}
+                onAnimationComplete={() => {
+                  setWalletDone(true);
+                  onAnimationComplete?.();
+                }}
+              />
+            </View>
+          ) : Platform.OS === 'web' ? (
             <iframe
               key={`wallet-reveal-web-${runKey}`}
-              srcDoc={revealHtml}
+              srcDoc={twoPhase ? revealHtml.replace('</head>', '<style>#wallet-cta-btn{display:none!important}</style></head>') : revealHtml}
               title="Your card is ready"
               style={{
                 width: '100%',
@@ -289,7 +336,7 @@ return (
             <WebView
               key={`wallet-reveal-native-${runKey}`}
               originWhitelist={['*']}
-              source={{ html: revealHtml }}
+              source={{ html: twoPhase ? revealHtml.replace('</head>', '<style>#wallet-cta-btn{display:none!important}</style></head>') : revealHtml }}
               style={[styles.webView, { opacity: webViewReady ? 1 : 0 }]}
               androidLayerType="hardware"
               allowFileAccess
@@ -306,6 +353,30 @@ return (
             />
           )}
         </View>
+          {showAdded ? (
+            <View style={[StyleSheet.absoluteFill, styles.addedLayer]}>
+              <CardSuccessSplash
+                key={`card-added-${runKey}`}
+                embedded
+                startDelayMs={artApplyOnly ? 420 : 60}
+                ctaLabel="Got it"
+                headline={artApplyOnly ? 'Card art applied' : undefined}
+                subheadline={artApplyOnly ? 'Your card now shows its real design in Cikka Pay.' : undefined}
+                cardArt={cardDetails?.artId}
+                card={{
+                  bankName: cardDetails?.bankName,
+                  bankId: cardDetails?.bankId,
+                  last4: cardDetails?.last4,
+                  cardholder: cardDetails?.cardholder,
+                  expiry: cardDetails?.expiry,
+                  network: cardDetails?.network,
+                  gradient: cardDetails?.bgGradient,
+                  logoSource: resolvedLogoSource,
+                }}
+                onComplete={() => onGotIt?.()}
+              />
+            </View>
+          ) : null}
       </Animated.View>
     </View>
   </Modal>
@@ -350,6 +421,18 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     backgroundColor: 'transparent',
+  },
+  sheetContainerDark: {
+    backgroundColor: '#080410',
+    borderWidth: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  addedLayer: {
+    zIndex: 3,
+    backgroundColor: '#080410',
+    borderRadius: 34,
+    overflow: 'hidden',
   },
   webView: {
     flex: 1,

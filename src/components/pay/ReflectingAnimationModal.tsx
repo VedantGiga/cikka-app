@@ -28,6 +28,10 @@ export interface ReflectingAnimationModalProps {
   last4?: string;
   expiry?: string;
   cardholder?: string;
+  /** Render inside a popup (no full-screen Modal / status bar), sized to frameWidth × frameHeight. */
+  embedded?: boolean;
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 const DURATION_MS = 7300;
@@ -64,7 +68,7 @@ function easeInCubic(t: number): number {
  * Generates a closed, smoothly tapered yin-yang comma / crescent SVG path
  * centered around (0, 0) in a 300x300 viewBox (-150..150).
  */
-function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): string {
+export function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): string {
   const steps = 26;
   const outerPts: string[] = [];
   const innerPts: string[] = [];
@@ -93,7 +97,7 @@ function buildCometPath(orbitR: number, headR: number, arcSpanRad: number): stri
 }
 
 /** Exact Deep Velvet Obsidian + Aurora Violet background matching CardSuccessSplash */
-const VelvetAuroraBackdrop: React.FC = () => (
+export const VelvetAuroraBackdrop: React.FC = () => (
   <View style={StyleSheet.absoluteFill} pointerEvents="none">
     <LinearGradient
       colors={['#080410', '#0C0618', '#130926', '#1A0B34', '#120824']}
@@ -293,8 +297,13 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   last4,
   expiry,
   cardholder,
+  embedded = false,
+  frameWidth,
+  frameHeight,
 }) => {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const win = useWindowDimensions();
+  const screenWidth = embedded && frameWidth ? frameWidth : win.width;
+  const screenHeight = embedded && frameHeight ? frameHeight : win.height;
 
   const [rendered, setRendered] = useState(visible);
   const [frame, setFrame] = useState<FrameState>(() => computeFrame(0));
@@ -400,15 +409,7 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   const headX = frame.orbOrbitR;
   const headY = 0;
 
-  return (
-    <Modal
-      visible={rendered}
-      transparent
-      statusBarTranslucent
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      <StatusBar barStyle="light-content" translucent backgroundColor="#080410" />
+  const content = (
       <View style={[styles.root, { opacity: modalOpacity }]}>
         {/* 1. Initial Velvet Obsidian + Violet Aurora Background */}
         <VelvetAuroraBackdrop />
@@ -438,6 +439,7 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
             <View
               style={[
                 styles.liveCard,
+                embedded && { borderWidth: 0 },
                 isTablet && styles.liveCardTablet,
                 {
                   width: cardWidth,
@@ -589,6 +591,18 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
         )}
 
       </View>
+  );
+  if (embedded) return content;
+  return (
+    <Modal
+      visible={rendered}
+      transparent
+      statusBarTranslucent
+      animationType="none"
+      onRequestClose={onClose}
+    >
+      <StatusBar barStyle="light-content" translucent backgroundColor="#080410" />
+      {content}
     </Modal>
   );
 };

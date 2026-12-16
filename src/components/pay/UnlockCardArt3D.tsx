@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -9,100 +9,117 @@ import Animated, {
   withDelay,
   withRepeat,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
-
-// Pre-rendered at 3x (source vectors → PNG), so nothing is rasterised on the device while animating.
-const GLOW = require('../../../assets/images/card-art-unlock/glow.png');
-const FAN = require('../../../assets/images/card-art-unlock/fan-cards.png');
-const HERO = require('../../../assets/images/card-art-unlock/hero-card.png');
-const TILE = require('../../../assets/images/card-art-unlock/glass-tile.png');
-const SPARKLE = require('../../../assets/images/card-art-unlock/sparkle.png');
+import { getMatchingCardArts } from '@/constants/cardArtLibrary';
+import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 
 const W = 300;
 const H = 214;
-const DRIFT = { duration: 2200, easing: Easing.bezier(0.37, 0, 0.63, 1) };
-/** Let the popup finish opening before anything moves (avoids open stutter). */
-const START_DELAY_MS = 420;
+const CARD_W = 188;
+const CARD_H = Math.round(CARD_W / 1.586); // real card proportions
+const RADIUS = 9;
 
-/** "Unlock Card Art" hero: fanned card designs + holographic card + frosted brush tile, drifting gently. */
-export function UnlockCardArt3D() {
-  const t = useSharedValue(0); // drift, 0 ↔ 1
-  const tw = useSharedValue(0); // sparkle twinkle, 0 ↔ 1
-  const intro = useSharedValue(0); // one-shot entrance
+/** Real Cikka card designs used when the user's bank has none (front card last). */
+const DEFAULT_ARTS = ['axis_magnus', 'hdfc_infinia', 'icici_emeralde'];
+
+/** Fan layout: [translateX, translateY, rotateZ°] for back-left, back-right, front. */
+const FAN: [number, number, number][] = [
+  [-58, -6, -11],
+  [58, -6, 11],
+  [0, 10, 0],
+];
+
+function pickArts(bankName?: string): string[] {
+  const own = getMatchingCardArts(bankName)
+    .map((v) => v.artId)
+    .filter((id) => !!CARD_ART_THUMBS[id]);
+  const picked = [...own.slice(0, 3)];
+  for (const d of DEFAULT_ARTS) if (picked.length < 3 && !picked.includes(d)) picked.push(d);
+  // Two behind, the first (bank's flagship / Magnus) in front.
+  return [picked[1], picked[2], picked[0]];
+}
+
+function FanCard({
+  artId,
+  slot,
+  intro,
+  drift,
+}: {
+  artId: string;
+  slot: number;
+  intro: SharedValue<number>;
+  drift: SharedValue<number>;
+}) {
+  const [x, y, r] = FAN[slot];
+  const front = slot === 2;
+  const style = useAnimatedStyle(() => {
+    const d = drift.value;
+    const bob = front ? interpolate(d, [0, 1], [2.5, -2.5]) : interpolate(d, [0, 1], [-1.5, 1.5]);
+    const tilt = front ? interpolate(d, [0, 1], [-0.8, 0.8]) : interpolate(d, [0, 1], [0.6, -0.6]);
+    return {
+      opacity: interpolate(intro.value, [0, 0.4], [0, 1], 'clamp'),
+      transform: [
+        // Cards start stacked and fan out.
+        { translateX: interpolate(intro.value, [0, 1], [0, x]) },
+        { translateY: interpolate(intro.value, [0, 1], [18, y]) + bob },
+        { rotateZ: `${interpolate(intro.value, [0, 1], [0, r]) + tilt}deg` },
+        { scale: front ? 1 : 0.92 },
+      ],
+    };
+  });
+  return (
+    <Animated.View style={[styles.card, front ? styles.cardFront : styles.cardBack, style]}>
+      <View style={styles.cardClip}>
+        <Image source={CARD_ART_THUMBS[artId]} style={styles.cardImg} resizeMode="cover" fadeDuration={0} />
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * "Unlock Card Art" hero: a hand of real Cikka card designs (the user's bank first) that fans out
+ * and floats gently. Pre-rendered thumbnails only, so it stays smooth while the popup opens.
+ */
+export function UnlockCardArt3D({ play = true, bankName }: { play?: boolean; bankName?: string } = {}) {
+  const arts = useMemo(() => pickArts(bankName), [bankName]);
+  const intro = useSharedValue(0);
+  const drift = useSharedValue(0);
 
   useEffect(() => {
-    intro.value = withDelay(120, withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }));
-    t.value = withDelay(START_DELAY_MS, withRepeat(withTiming(1, DRIFT), -1, true));
-    tw.value = withDelay(START_DELAY_MS, withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), -1, true));
+    if (!play) return;
+    intro.value = withTiming(1, { duration: 620, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+    drift.value = withDelay(640, withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true));
     return () => {
-      cancelAnimation(t);
-      cancelAnimation(tw);
       cancelAnimation(intro);
+      cancelAnimation(drift);
     };
-  }, [t, tw, intro]);
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: intro.value * interpolate(t.value, [0, 1], [0.75, 1]),
-  }));
-  const fanStyle = useAnimatedStyle(() => ({
-    opacity: intro.value,
-    transform: [
-      { translateY: interpolate(intro.value, [0, 1], [14, 0]) + interpolate(t.value, [0, 1], [3, -3]) },
-      { rotateZ: `${interpolate(t.value, [0, 1], [1.2, -1.2])}deg` },
-      { scale: interpolate(intro.value, [0, 1], [0.92, 1]) },
-    ],
-  }));
-  const heroStyle = useAnimatedStyle(() => ({
-    opacity: intro.value,
-    transform: [
-      { perspective: 900 },
-      { translateX: interpolate(t.value, [0, 1], [3, -5]) },
-      { translateY: interpolate(intro.value, [0, 1], [22, 0]) + interpolate(t.value, [0, 1], [-4, 5]) },
-      { rotateZ: `${interpolate(t.value, [0, 1], [-5, -8.5])}deg` },
-      { rotateY: `${interpolate(t.value, [0, 1], [-7, 7])}deg` },
-      { rotateX: `${interpolate(t.value, [0, 1], [4, -3])}deg` },
-    ],
-  }));
-  const tileStyle = useAnimatedStyle(() => ({
-    opacity: intro.value,
-    transform: [
-      { translateX: interpolate(t.value, [0, 1], [-5, 6]) },
-      { translateY: interpolate(intro.value, [0, 1], [-10, 0]) + interpolate(t.value, [0, 1], [6, -6]) },
-      { rotateZ: `${interpolate(t.value, [0, 1], [4, 11])}deg` },
-      { scale: interpolate(intro.value, [0, 1], [0.7, 1]) },
-    ],
-  }));
-  const sp1 = useAnimatedStyle(() => ({ opacity: intro.value * interpolate(tw.value, [0, 1], [0.25, 1]), transform: [{ scale: interpolate(tw.value, [0, 1], [0.6, 1]) }] }));
-  const sp2 = useAnimatedStyle(() => ({ opacity: intro.value * interpolate(tw.value, [0, 1], [1, 0.2]), transform: [{ scale: interpolate(tw.value, [0, 1], [1, 0.55]) }] }));
+  }, [play, intro, drift]);
 
   return (
     <View style={styles.frame} pointerEvents="none">
-      <Animated.Image source={GLOW} style={[styles.glow, glowStyle]} resizeMode="contain" fadeDuration={0} />
-      <Animated.Image source={FAN} style={[styles.fan, fanStyle]} resizeMode="contain" fadeDuration={0} />
-      <Animated.Image source={HERO} style={[styles.hero, heroStyle]} resizeMode="contain" fadeDuration={0} />
-      <Animated.Image source={TILE} style={[styles.tile, tileStyle]} resizeMode="contain" fadeDuration={0} />
-      <Animated.Image source={SPARKLE} style={[styles.sparkle, { left: 18, top: 30, tintColor: '#a78bfa' }, sp1]} fadeDuration={0} />
-      <Animated.Image source={SPARKLE} style={[styles.sparkleSm, { left: 44, bottom: 22, tintColor: '#f0abfc' }, sp2]} fadeDuration={0} />
-      <Animated.Image source={SPARKLE} style={[styles.sparkleSm, { right: 30, bottom: 34, tintColor: '#38bdf8' }, sp1]} fadeDuration={0} />
+      {arts.map((id, i) => (
+        <FanCard key={`${id}-${i}`} artId={id} slot={i} intro={intro} drift={drift} />
+      ))}
     </View>
   );
 }
 
-// Preload so the first open doesn't decode images mid-animation.
-export function preloadUnlockCardArt() {
-  if (typeof Image?.resolveAssetSource !== 'function' || typeof Image?.prefetch !== 'function') return;
-  [GLOW, FAN, HERO, TILE, SPARKLE].forEach((src) => {
-    const uri = Image.resolveAssetSource(src)?.uri;
-    if (uri) Image.prefetch(uri).catch(() => { });
-  });
-}
+/** Kept for existing callers; thumbnails are bundled assets that decode natively. */
+export function preloadUnlockCardArt() {}
 
 const styles = StyleSheet.create({
   frame: { width: W, height: H, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', left: 0, top: 4, width: 300, height: 210 },
-  fan: { position: 'absolute', left: 0, top: 0, width: 300, height: 200 },
-  hero: { position: 'absolute', left: 38, top: 42, width: 224, height: 162 },
-  tile: { position: 'absolute', right: -4, top: -8, width: 110, height: 110 },
-  sparkle: { position: 'absolute', width: 16, height: 16 },
-  sparkleSm: { position: 'absolute', width: 11, height: 11 },
+  card: {
+    position: 'absolute',
+    width: CARD_W,
+    height: CARD_H,
+    borderRadius: RADIUS,
+    backgroundColor: '#0b0b0f',
+    shadowColor: '#000000',
+  },
+  cardBack: { shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 14, elevation: 8 },
+  cardFront: { shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.32, shadowRadius: 22, elevation: 14 },
+  cardClip: { flex: 1, borderRadius: RADIUS, overflow: 'hidden' },
+  cardImg: { width: CARD_W, height: CARD_H },
 });

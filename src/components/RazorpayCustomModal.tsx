@@ -55,6 +55,7 @@ import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from './home/BankPickerModal';
 import type { RazorpayCheckoutResult } from './RazorpayModal';
+import { testCardArtFor, type TestCardArt } from '@/utils/cardBin';
 
 const HIDE_RAZORPAY_BRANDING_JS = `(function(){
   try {
@@ -350,6 +351,11 @@ export interface CardFormOptions {
     card: { number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
     rawResponse?: any
   ) => void;
+  /**
+   * TEMPORARY (no BIN/IIN lookup yet): when set and the typed number is a Card Art test card
+   * (src/utils/cardBin.ts), the form closes without tokenising and this is called instead.
+   */
+  onTestCard?: (card: TestCardArt) => void;
 }
 
 export interface RazorpayCustomBridgeHandle {
@@ -610,7 +616,25 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardFormError('Please enter a valid card number.');
       return;
     }
-    const exp = cardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
+    // TEMPORARY (no BIN/IIN lookup yet): a Card Art test card skips Razorpay tokenisation entirely.
+    // The number is only matched on the device; it is never sent anywhere.
+    const testCard = opts.onTestCard ? testCardArtFor(digits) : undefined;
+    if (testCard) {
+      const onTestCard = opts.onTestCard!;
+      cardFormOptsRef.current = null;
+      pendingSavedCardRef.current = null;
+      setCardFormError('');
+      setChallengeVisible(false);
+      setCardFormMode(false);
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvv('');
+      setCardName('');
+      setSaveCard(false);
+      onTestCard(testCard);
+      return;
+    }
+    const exp =cardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
     if (!exp) {
       setCardFormError('Please enter a valid expiry date (MM/YY).');
       return;

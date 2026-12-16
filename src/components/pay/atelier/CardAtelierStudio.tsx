@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -15,14 +16,19 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  UIManager,
   useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
+
+if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Check, ChevronLeft, FlipHorizontal2, Layers, Palette, RotateCcw, Shapes, Sparkles } from 'lucide-react-native';
+import Svg, { Defs, Line, Mask, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Check, ChevronLeft, Layers, Palette, RotateCcw, Shapes, Sparkles } from 'lucide-react-native';
 import {
   CARD_PALETTES,
   CardArtStyle,
@@ -32,6 +38,9 @@ import {
   PATTERN_OPTIONS,
   isSameArt,
 } from '@/constants/cardAtelier';
+import { Image } from 'react-native';
+import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
+import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { ATELIER_CARD_RATIO, AtelierCardBack, AtelierCardVisual } from './AtelierCardVisual';
 
 type DockTab = 'color' | 'finish' | 'pattern' | 'emblem';
@@ -58,6 +67,14 @@ interface CardAtelierStudioProps {
   initialArt?: CardArtStyle | null;
   onClose: () => void;
   onSave: (art: CardArtStyle) => void;
+  /** The card's applied bank design: offered as "Card art" next to the custom design. */
+  defaultArtId?: string;
+  /** Open on the bank design (true when the card has no custom design yet). */
+  startWithDefault?: boolean;
+  /** Done pressed with the bank design selected: drop the custom design. */
+  onUseDefault?: () => void;
+  /** Fresh on-screen rect of the card's home slot, measured when closing. */
+  measureOrigin?: () => Promise<OriginRect | null>;
   /** Window rect of the card in the Cikka Pay deck — the card lifts from here. */
   originRect?: OriginRect | null;
   /** Gradient of the card face in the deck, cross-faded into the atelier finish. */
@@ -90,6 +107,10 @@ export function CardAtelierStudio({
   onSave,
   originRect,
   originColors,
+  defaultArtId,
+  startWithDefault,
+  onUseDefault,
+  measureOrigin,
   onLiftChange,
 }: CardAtelierStudioProps) {
   const insets = useSafeAreaInsets();
@@ -97,6 +118,7 @@ export function CardAtelierStudio({
   const base = initialArt ?? DEFAULT_CARD_ART;
 
   const [draft, setDraft] = useState<CardArtStyle>(base);
+  const [useDefault, setUseDefault] = useState(!!defaultArtId && !!startWithDefault);
   const [tab, setTab] = useState<DockTab>('color');
   const [sheen, setSheen] = useState(0);
   const [stage, setStage] = useState({ w: 0, h: 0 });
@@ -105,49 +127,93 @@ export function CardAtelierStudio({
   const startedRef = useRef(false);
   const [started, setStarted] = useState(false);
   const closingRef = useRef(false);
+  // While flying back, the card keeps its chosen look (no cross-fade to the deck gradient).
+  const [closing, setClosing] = useState(false);
 
   const hasChanges = !isSameArt(draft, base);
 
   // ── Motion values ──
-  const turn = useState(() => new Animated.Value(0))[0]; // 0 = flat, 1 = turned 90°
-  const flip = useState(() => new Animated.Value(0))[0]; // 0 = front, 1 = back
+  const turn = useState(() => new Animated.Value(0))[0]; // 0 = horizontal (flat), 1 = vertical (turned 90°)
+  const flip = useState(() => new Animated.Value(0))[0]; // degrees: 0 = front, 180 = back (normalized after settle)
+  const flipDegRef = useRef(0);
   const [showBack, setShowBack] = useState(false);
-  // Always open the studio on the front face.
+  const showBackRef = useRef(false);
+  const [isHorizontal, setIsHorizontal] = useState(false);
+  const isHorizontalRef = useRef(false);
+  // Always open the studio on the front face in vertical mode.
   useEffect(() => {
     if (visible) {
       setShowBack(false);
+      showBackRef.current = false;
+      setIsHorizontal(false);
+      isHorizontalRef.current = false;
+      flipDegRef.current = 0;
       flip.setValue(0);
     }
   }, [visible, flip]);
-  const toggleFlip = () => {
-    const next = !showBack;
+  const flipByDirection = (dir: 1 | -1) => {
+    const next = !showBackRef.current;
+    showBackRef.current = next;
     setShowBack(next);
-    Animated.spring(flip, { toValue: next ? 1 : 0, damping: 18, stiffness: 140, mass: 0.9, useNativeDriver: true }).start();
+    const targetDeg = flipDegRef.current + dir * 180;
+    flipDegRef.current = targetDeg;
+    tick();
+    Animated.spring(flip, {
+      toValue: targetDeg,
+      damping: 18,
+      stiffness: 140,
+      mass: 0.9,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) {
+        const norm = ((targetDeg % 360) + 360) % 360;
+        if (flipDegRef.current === targetDeg) {
+          flipDegRef.current = norm;
+          flip.setValue(norm);
+        }
+      }
+    });
+  };
+  const toggleOrientation = () => {
+    const next = !isHorizontalRef.current;
+    isHorizontalRef.current = next;
+    setIsHorizontal(next);
+    tick();
+    Animated.spring(turn, { toValue: next ? 0 : 1, damping: 18, stiffness: 130, mass: 0.9, useNativeDriver: true }).start();
   };
   const enter = useState(() => new Animated.Value(0))[0]; // backdrop + header fade-in
   const fly = useState(() => new Animated.Value(0))[0]; // 0 = sitting in deck slot, 1 = centered in studio
   const dock = useState(() => new Animated.Value(0))[0]; // dock slide-up
+  const cardFade = useState(() => new Animated.Value(1))[0]; // flying card fades out as it lands on the real one
   const tabPill = useState(() => new Animated.Value(0))[0];
+  const modeAnim = useState(() => new Animated.Value(1))[0]; // 0 = Card art, 1 = Custom design
+  const morphScale = useState(() => new Animated.Value(1))[0];
   const tiltX = useState(() => new Animated.Value(0))[0];
   const tiltY = useState(() => new Animated.Value(0))[0];
   const glareX = useState(() => new Animated.Value(0.5))[0];
   const glareY = useState(() => new Animated.Value(0.5))[0];
   const glareOpacity = useState(() => new Animated.Value(0))[0];
 
-  // Card geometry: full content width (max 362), shrunk if the turned card would overflow the stage.
+  // Card geometry: full content width (max 362), slightly bigger in the studio stage.
   const contentW = Math.min(winW, 402) - 40;
   const cardW = contentW;
   const cardH = cardW / ATELIER_CARD_RATIO;
-  const turnedScale = stage.h > 0 ? Math.min(0.92, (stage.h * 0.94) / cardW) : 0.92;
+  const turnedScale = stage.h > 0 ? Math.min(1.04, (stage.h * 0.98) / cardW) : 1.0;
 
   // Reset on open; the motion itself starts once the stage is measured (first frame).
   useEffect(() => {
     if (!visible) return;
     closingRef.current = false;
+    setClosing(false);
+    cardFade.setValue(1);
     startedRef.current = false;
     setStarted(false);
     setFlyFrom(null);
     setDraft(initialArt ?? DEFAULT_CARD_ART);
+    const initialUseDefault = !!defaultArtId && !!startWithDefault;
+    setUseDefault(initialUseDefault);
+    modeAnim.setValue(initialUseDefault ? 0 : 1);
+    morphScale.setValue(1);
     setTab('color');
     tabPill.setValue(0);
     turn.setValue(0);
@@ -188,17 +254,43 @@ export function CardAtelierStudio({
     });
   };
 
-  const dismiss = (after?: () => void) => {
+  const dismiss = async (after?: () => void) => {
     if (closingRef.current) return;
     closingRef.current = true;
+    setClosing(true);
     const back = !!flyFrom;
+    // Re-measure where the card actually lives now, so it glides to the exact slot.
+    if (back && measureOrigin && stageRef.current) {
+      try {
+        const fresh = await measureOrigin();
+        if (fresh) {
+          await new Promise<void>((res) => {
+            stageRef.current?.measureInWindow((sx, sy, sw, sh) => {
+              const dx = fresh.x + fresh.width / 2 - (sx + sw / 2);
+              const dy = fresh.y + fresh.height / 2 - (sy + sh / 2);
+              fly.setValue(1);
+              setFlyFrom({ dx, dy, scale: fresh.width / cardW });
+              requestAnimationFrame(() => res());
+            });
+          });
+        }
+      } catch { }
+    }
+    // Closing = settle, then glide: the card first turns flat in place (dock slides away), and only
+    // then travels to its slot, so it never sweeps through the screen while still turned.
+    const SETTLE = back ? 380 : 0;
+    const FLY = back ? 480 : 0;
+    if (back) setTimeout(() => onLiftChange?.(false), SETTLE + FLY - 120);
     Animated.parallel([
-      Animated.timing(dock, { toValue: 0, duration: 320, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(turn, { toValue: 0, duration: 560, easing: SILK, useNativeDriver: true }),
+      Animated.timing(dock, { toValue: 0, duration: 300, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(turn, { toValue: 0, duration: back ? SETTLE : 560, easing: SILK, useNativeDriver: true }),
       back
-        ? Animated.timing(fly, { toValue: 0, duration: 600, delay: 180, easing: SILK, useNativeDriver: true })
+        ? Animated.timing(fly, { toValue: 0, duration: FLY, delay: SETTLE, easing: SILK, useNativeDriver: true })
         : Animated.timing(fly, { toValue: 1, duration: 0, useNativeDriver: true }),
-      Animated.timing(enter, { toValue: 0, duration: 420, delay: back ? 300 : 200, easing: SOFT, useNativeDriver: true }),
+      back
+        ? Animated.timing(cardFade, { toValue: 0, duration: 160, delay: SETTLE + FLY - 120, useNativeDriver: true })
+        : Animated.timing(cardFade, { toValue: 1, duration: 0, useNativeDriver: true }),
+      Animated.timing(enter, { toValue: 0, duration: 420, delay: back ? SETTLE : 200, easing: SOFT, useNativeDriver: true }),
     ]).start(() => {
       after?.();
       onLiftChange?.(false);
@@ -207,6 +299,7 @@ export function CardAtelierStudio({
   };
 
   const update = (patch: Partial<CardArtStyle>) => {
+    setUseDefault(false);
     setDraft((prev) => ({ ...prev, ...patch }));
     setSheen((n) => n + 1);
     tick();
@@ -219,15 +312,57 @@ export function CardAtelierStudio({
   };
 
   const save = () => {
+    if (useDefault && defaultArtId) {
+      tick();
+      dismiss(() => onUseDefault?.());
+      return;
+    }
     const finalArt = draft;
     tick();
     setSheen((n) => n + 1);
     dismiss(() => onSave(finalArt));
   };
 
+  const switchMode = (nextUseDefault: boolean) => {
+    if (nextUseDefault === useDefault) return;
+    LayoutAnimation.configureNext({
+      duration: 320,
+      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+      update: { type: LayoutAnimation.Types.spring, springDamping: 0.84 },
+      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+    });
+    setUseDefault(nextUseDefault);
+    setSheen((n) => n + 1);
+    tick();
+    Animated.parallel([
+      Animated.spring(modeAnim, {
+        toValue: nextUseDefault ? 0 : 1,
+        damping: 20,
+        stiffness: 170,
+        mass: 0.85,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(morphScale, {
+          toValue: 0.965,
+          duration: 130,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(morphScale, {
+          toValue: 1,
+          damping: 16,
+          stiffness: 180,
+          mass: 0.8,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  };
+
   const selectTab = (id: DockTab, index: number) => {
     setTab(id);
-    Animated.timing(tabPill, { toValue: index, duration: 450, easing: SOFT, useNativeDriver: true }).start();
+    Animated.spring(tabPill, { toValue: index, damping: 20, stiffness: 180, mass: 0.85, useNativeDriver: true }).start();
   };
 
   // ── Pointer tilt + glare (touch-driven) ──
@@ -235,33 +370,155 @@ export function CardAtelierStudio({
     Animated.spring(v, { toValue, stiffness: 120, damping: 22, mass: 1, useNativeDriver: true }).start();
 
   const pan = useMemo(() => {
+    let gestureMode: 'none' | 'flip' | 'twist' = 'none';
+    let dragBaseFlip = 0;
+    let twistStartAngle = 0;
+    let twistStartTurn = 1;
+    let currentTurnVal = 1;
+    let lastTapTs = 0;
+
+    const getTouchAngle = (touches: readonly any[]) => {
+      if (touches.length < 2) return 0;
+      const dx = touches[1].pageX - touches[0].pageX;
+      const dy = touches[1].pageY - touches[0].pageY;
+      return (Math.atan2(dy, dx) * 180) / Math.PI;
+    };
+
     const track = (x: number, y: number) => {
       if (!stage.w || !stage.h) return;
       const fx = Math.min(1, Math.max(0, x / stage.w));
       const fy = Math.min(1, Math.max(0, y / stage.h));
-      springTo(tiltX, 7 - fy * 14); // rotateX: [7, -7]
-      springTo(tiltY, -8 + fx * 16); // rotateY: [-8, 8]
-      // Card is turned 90° clockwise: card-local x follows screen y, local y follows inverted screen x.
+      springTo(tiltX, 6 - fy * 12);
+      springTo(tiltY, -7 + fx * 14);
       springTo(glareX, 0.15 + fy * 0.7);
       springTo(glareY, 0.15 + (1 - fx) * 0.7);
     };
-    const release = () => {
+
+    const settleGesture = (dx = 0, dy = 0, vx = 0, vy = 0) => {
       springTo(tiltX, 0);
       springTo(tiltY, 0);
       springTo(glareX, 0.5);
       springTo(glareY, 0.5);
-      Animated.timing(glareOpacity, { toValue: 0, duration: 450, useNativeDriver: true }).start();
+      Animated.timing(glareOpacity, { toValue: 0, duration: 420, useNativeDriver: true }).start();
+
+      if (gestureMode === 'twist') {
+        const snapHorizontal = currentTurnVal < 0.5;
+        isHorizontalRef.current = snapHorizontal;
+        setIsHorizontal(snapHorizontal);
+        tick();
+        Animated.spring(turn, {
+          toValue: snapHorizontal ? 0 : 1,
+          damping: 20,
+          stiffness: 150,
+          mass: 0.85,
+          useNativeDriver: true,
+        }).start();
+        gestureMode = 'none';
+        return;
+      }
+
+      const horizontal = isHorizontalRef.current;
+      const axisDelta = horizontal ? dx : dy;
+      const axisVel = horizontal ? vx : vy;
+      const committed =
+        gestureMode === 'flip'
+          ? Math.abs(axisDelta) > 42 || Math.abs(axisVel) > 0.32
+          : (Math.abs(axisDelta) > 36 || Math.abs(axisVel) > 0.35) &&
+          Math.abs(axisDelta) > Math.abs(horizontal ? dy : dx) * 1.1;
+
+      if (committed) {
+        const dir: 1 | -1 = axisDelta >= 0 ? 1 : -1;
+        const next = !showBackRef.current;
+        showBackRef.current = next;
+        setShowBack(next);
+        const targetDeg = dragBaseFlip + dir * 180;
+        flipDegRef.current = targetDeg;
+        tick();
+        Animated.spring(flip, {
+          toValue: targetDeg,
+          damping: 19,
+          stiffness: 145,
+          mass: 0.85,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished && flipDegRef.current === targetDeg) {
+            const norm = ((targetDeg % 360) + 360) % 360;
+            flipDegRef.current = norm;
+            flip.setValue(norm);
+          }
+        });
+      } else if (gestureMode === 'flip') {
+        Animated.spring(flip, {
+          toValue: dragBaseFlip,
+          damping: 20,
+          stiffness: 180,
+          mass: 0.8,
+          useNativeDriver: true,
+        }).start();
+      }
+      gestureMode = 'none';
     };
+
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
-        Animated.timing(glareOpacity, { toValue: 1, duration: 450, useNativeDriver: true }).start();
+        const touches = e.nativeEvent.touches || [];
+        Animated.timing(glareOpacity, { toValue: 1, duration: 350, useNativeDriver: true }).start();
+        if (touches.length >= 2) {
+          gestureMode = 'twist';
+          twistStartAngle = getTouchAngle(touches);
+          twistStartTurn = isHorizontalRef.current ? 0 : 1;
+          currentTurnVal = twistStartTurn;
+          return;
+        }
+        gestureMode = 'none';
+        dragBaseFlip = flipDegRef.current;
         track(e.nativeEvent.locationX, e.nativeEvent.locationY);
       },
-      onPanResponderMove: (e) => track(e.nativeEvent.locationX, e.nativeEvent.locationY),
-      onPanResponderRelease: release,
-      onPanResponderTerminate: release,
+      onPanResponderMove: (e, g) => {
+        const touches = e.nativeEvent.touches || [];
+        if (touches.length >= 2) {
+          if (gestureMode !== 'twist') {
+            gestureMode = 'twist';
+            twistStartAngle = getTouchAngle(touches);
+            twistStartTurn = isHorizontalRef.current ? 0 : 1;
+          }
+          let angleDiff = getTouchAngle(touches) - twistStartAngle;
+          if (angleDiff > 180) angleDiff -= 360;
+          if (angleDiff < -180) angleDiff += 360;
+          currentTurnVal = Math.max(0, Math.min(1, twistStartTurn + angleDiff / 90));
+          turn.setValue(currentTurnVal);
+          return;
+        }
+
+        const horizontal = isHorizontalRef.current;
+        const axisDelta = horizontal ? g.dx : g.dy;
+        const perpDelta = horizontal ? g.dy : g.dx;
+        if (gestureMode === 'none' && Math.abs(axisDelta) > 10 && Math.abs(axisDelta) > Math.abs(perpDelta) * 1.1) {
+          gestureMode = 'flip';
+        }
+        if (gestureMode === 'flip') {
+          const dragDeg = Math.max(-175, Math.min(175, (axisDelta / 165) * 180));
+          flip.setValue(dragBaseFlip + dragDeg);
+          return;
+        }
+        track(e.nativeEvent.locationX, e.nativeEvent.locationY);
+      },
+      onPanResponderRelease: (_e, g) => {
+        const moved = Math.hypot(g.dx, g.dy);
+        if (gestureMode === 'none' && moved < 8) {
+          const now = Date.now();
+          if (now - lastTapTs < 280) {
+            lastTapTs = 0;
+            toggleOrientation();
+          } else {
+            lastTapTs = now;
+          }
+        }
+        settleGesture(g.dx, g.dy, g.vx, g.vy);
+      },
+      onPanResponderTerminate: () => settleGesture(0, 0, 0, 0),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage.w, stage.h]);
@@ -284,9 +541,32 @@ export function CardAtelierStudio({
       statusBarTranslucent
       onRequestClose={() => dismiss()}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: enter }]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: enter }]}>
+          <Svg width="100%" height="100%" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
+            <Defs>
+              <Pattern id="fintechPrecisionGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+                <Line x1="32" y1="0" x2="32" y2="32" stroke="#E4E4E7" strokeWidth="0.6" />
+                <Line x1="0" y1="32" x2="32" y2="32" stroke="#E4E4E7" strokeWidth="0.6" />
+              </Pattern>
+              <RadialGradient id="fintechStageWash" cx="50%" cy="38%" r="62%">
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                <Stop offset="55%" stopColor="#F4F4F5" stopOpacity="0.45" />
+                <Stop offset="100%" stopColor="#FAFAFB" stopOpacity="0.95" />
+              </RadialGradient>
+              <RadialGradient id="fintechGridFade" cx="50%" cy="40%" r="55%">
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
+                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </RadialGradient>
+              <Mask id="fintechGridMask">
+                <Rect width="390" height="844" fill="url(#fintechGridFade)" />
+              </Mask>
+            </Defs>
+            <Rect width="390" height="844" fill="url(#fintechPrecisionGrid)" mask="url(#fintechGridMask)" opacity="0.65" />
+            <Rect width="390" height="844" fill="url(#fintechStageWash)" />
+          </Svg>
+        </Animated.View>
         <View style={[styles.column, { width: Math.min(winW, 402) }]}>
           {/* ── Top bar ── */}
           <Animated.View style={[styles.header, { opacity: enter }]}>
@@ -309,6 +589,7 @@ export function CardAtelierStudio({
             >
               CUSTOMIZE
             </Animated.Text>
+            <View style={{ width: 36 }} />
           </Animated.View>
 
           {/* ── Card stage ── */}
@@ -322,7 +603,7 @@ export function CardAtelierStudio({
             <Animated.View
               pointerEvents="none"
               style={{
-                opacity: started ? 1 : 0,
+                opacity: started ? cardFade : 0,
                 transform: [
                   { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [flyFrom?.dx ?? 0, 0] }) },
                   { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [flyFrom?.dy ?? 0, 0] }) },
@@ -332,109 +613,115 @@ export function CardAtelierStudio({
                   { rotateY: tiltY.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) },
                   { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) },
                   { scale: turn.interpolate({ inputRange: [0, 1], outputRange: [1, turnedScale] }) },
+                  { scale: morphScale },
                 ],
               }}
             >
               <View style={{ width: cardW, height: cardH }}>
-              <Animated.View
-                style={[
-                  styles.flipFace,
-                  {
-                    opacity: flip.interpolate({ inputRange: [0, 0.5, 0.501, 1], outputRange: [1, 1, 0, 0] }),
-                    transform: [
-                      { perspective: 1200 },
-                      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) },
-                    ],
-                  },
-                ]}
-              >
-              <AtelierCardVisual
-                art={draft}
-                width={cardW}
-                title={cardName}
-                last4={last4}
-                elevation="float"
-                sheenKey={sheen}
-                lightShift={lightShift}
-              >
-                {/* Deck face cross-fades into the atelier finish while the card lifts */}
-                {originColors && originColors.length >= 2 && flyFrom ? (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      StyleSheet.absoluteFill,
-                      { opacity: fly.interpolate({ inputRange: [0, 0.55], outputRange: [1, 0], extrapolate: 'clamp' }) },
-                    ]}
-                  >
-                    <LinearGradient
-                      colors={originColors as [string, string, ...string[]]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  </Animated.View>
-                ) : null}
-                {/* Dynamic pointer glare */}
                 <Animated.View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    width: glareSize,
-                    height: glareSize,
-                    left: -glareSize / 2,
-                    top: -glareSize / 2,
-                    opacity: glareOpacity,
-                    transform: [
-                      { translateX: glareX.interpolate({ inputRange: [0, 1], outputRange: [0, cardW] }) },
-                      { translateY: glareY.interpolate({ inputRange: [0, 1], outputRange: [0, cardH] }) },
-                    ],
-                  }}
+                  style={[
+                    styles.flipFace,
+                    {
+                      opacity: flip.interpolate({
+                        inputRange: [-720, -630.1, -630, -450.1, -450, -270.1, -270, -90.1, -90, 90, 90.1, 270, 270.1, 450, 450.1, 630, 630.1, 720],
+                        outputRange: [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+                        extrapolate: 'clamp',
+                      }),
+                      transform: [
+                        { perspective: 1200 },
+                        { rotateY: flip.interpolate({ inputRange: [-720, 720], outputRange: ['-720deg', '720deg'] }) },
+                      ],
+                    },
+                  ]}
                 >
-                  <Svg width={glareSize} height={glareSize}>
-                    <Defs>
-                      <RadialGradient id="atelierGlare" cx="50%" cy="50%" r="50%">
-                        <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.28} />
-                        <Stop offset="0.54" stopColor="#FFFFFF" stopOpacity={0.06} />
-                        <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-                      </RadialGradient>
-                    </Defs>
-                    <Rect width={glareSize} height={glareSize} fill="url(#atelierGlare)" />
-                  </Svg>
+                  <AtelierCardVisual
+                    art={draft}
+                    width={cardW}
+                    title={cardName}
+                    whiteText={useDefault && !!defaultArtId}
+                    last4={last4}
+                    elevation="float"
+                    sheenKey={sheen}
+                    lightShift={lightShift}
+                  >
+                    {useDefault && defaultArtId ? (
+                      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                        {CARD_ART_THUMBS[defaultArtId] ? (
+                          <Image source={CARD_ART_THUMBS[defaultArtId]} style={{ width: cardW, height: cardH }} resizeMode="cover" fadeDuration={0} />
+                        ) : (
+                          <CardArtLayer artId={defaultArtId} width={cardW} height={cardH} />
+                        )}
+                      </View>
+                    ) : null}
+                    {/* Deck face cross-fades into the atelier finish while the card lifts */}
+                    {originColors && originColors.length >= 2 && flyFrom && !closing ? (
+                      <Animated.View
+                        pointerEvents="none"
+                        style={[
+                          StyleSheet.absoluteFill,
+                          { opacity: fly.interpolate({ inputRange: [0, 0.55], outputRange: [1, 0], extrapolate: 'clamp' }) },
+                        ]}
+                      >
+                        <LinearGradient
+                          colors={originColors as [string, string, ...string[]]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      </Animated.View>
+                    ) : null}
+                    {/* Dynamic pointer glare */}
+                    <Animated.View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        width: glareSize,
+                        height: glareSize,
+                        left: -glareSize / 2,
+                        top: -glareSize / 2,
+                        opacity: glareOpacity,
+                        transform: [
+                          { translateX: glareX.interpolate({ inputRange: [0, 1], outputRange: [0, cardW] }) },
+                          { translateY: glareY.interpolate({ inputRange: [0, 1], outputRange: [0, cardH] }) },
+                        ],
+                      }}
+                    >
+                      <Svg width={glareSize} height={glareSize}>
+                        <Defs>
+                          <RadialGradient id="atelierGlare" cx="50%" cy="50%" r="50%">
+                            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.28} />
+                            <Stop offset="0.54" stopColor="#FFFFFF" stopOpacity={0.06} />
+                            <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+                          </RadialGradient>
+                        </Defs>
+                        <Rect width={glareSize} height={glareSize} fill="url(#atelierGlare)" />
+                      </Svg>
+                    </Animated.View>
+                  </AtelierCardVisual>
                 </Animated.View>
-              </AtelierCardVisual>
-              </Animated.View>
-              {/* Back of the card, same art — revealed by the flip */}
-              <Animated.View
-                style={[
-                  styles.flipFace,
-                  StyleSheet.absoluteFill,
-                  {
-                    opacity: flip.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: [0, 0, 1, 1] }),
-                    transform: [
-                      { perspective: 1200 },
-                      { rotateY: flip.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '360deg'] }) },
-                    ],
-                  },
-                ]}
-              >
-                <AtelierCardBack art={draft} width={cardW} last4={last4} elevation="float" lightShift={lightShift} />
-              </Animated.View>
+                {/* Back of the card, same art — revealed by the flip */}
+                <Animated.View
+                  style={[
+                    styles.flipFace,
+                    StyleSheet.absoluteFill,
+                    {
+                      opacity: flip.interpolate({
+                        inputRange: [-720, -630.1, -630, -450.1, -450, -270.1, -270, -90.1, -90, 90, 90.1, 270, 270.1, 450, 450.1, 630, 630.1, 720],
+                        outputRange: [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0],
+                        extrapolate: 'clamp',
+                      }),
+                      transform: [
+                        { perspective: 1200 },
+                        { rotateY: flip.interpolate({ inputRange: [-720, 720], outputRange: ['-540deg', '900deg'] }) },
+                      ],
+                    },
+                  ]}
+                >
+                  <AtelierCardBack art={draft} bankArtId={useDefault ? defaultArtId : undefined} width={cardW} last4={last4} elevation="float" lightShift={lightShift} />
+                </Animated.View>
               </View>
             </Animated.View>
           </View>
-
-          {/* ── Flip card ── */}
-          <Animated.View style={[styles.flipBtnRow, { opacity: dock }]}>
-            <Pressable
-              onPress={toggleFlip}
-              accessibilityRole="button"
-              accessibilityLabel={showBack ? 'Show front of card' : 'Show back of card'}
-              style={({ pressed }) => [styles.flipBtn, pressed && { backgroundColor: '#EAEAEE' }]}
-            >
-              <FlipHorizontal2 size={15} color={INK} strokeWidth={2.2} />
-              <Text style={styles.flipBtnText}>{showBack ? 'Show front' : 'Flip card'}</Text>
-            </Pressable>
-          </Animated.View>
 
           {/* ── Customize dock ── */}
           <Animated.View
@@ -446,126 +733,186 @@ export function CardAtelierStudio({
               },
             ]}
           >
-            {/* Minimal icon tabs */}
-            <View style={styles.tabTrack}>
-              <Animated.View
-                style={[
-                  styles.tabPill,
-                  {
-                    width: tabW,
-                    transform: [
+            {defaultArtId ? (
+                <View style={styles.modeTrack}>
+                  <Animated.View
+                    style={[
+                      styles.modePill,
                       {
-                        translateX: tabPill.interpolate({
-                          inputRange: [0, 3],
-                          outputRange: [0, tabW * 3],
-                        }),
+                        width: (contentW - 36 - 8) / 2,
+                        transform: [
+                          {
+                            translateX: modeAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [0, (contentW - 36 - 8) / 2],
+                            }),
+                          },
+                        ],
                       },
-                    ],
-                  },
-                ]}
-              />
-              {TABS.map(({ id, label, Icon }, i) => {
-                const active = tab === id;
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => selectTab(id, i)}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    style={styles.tabBtn}
-                  >
-                    <Icon size={14} color={active ? INK : MUTED_FG} strokeWidth={2.2} />
-                    <Text style={[styles.tabLabel, { color: active ? INK : MUTED_FG }]}>{label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Option controls */}
-            <View style={styles.options}>
-              {tab === 'color' ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.swatchRow}
-                >
-                  {CARD_PALETTES.map((p) => {
-                    const selected = draft.paletteId === p.id;
+                    ]}
+                  />
+                  {[
+                    { id: true, label: 'Card art' },
+                    { id: false, label: 'Custom design' },
+                  ].map((m) => {
+                    const active = useDefault === m.id;
                     return (
                       <Pressable
-                        key={p.id}
-                        onPress={() => update({ paletteId: p.id })}
-                        accessibilityLabel={p.label}
-                        accessibilityState={{ selected }}
-                        style={styles.swatchItem}
+                        key={m.label}
+                        onPress={() => switchMode(m.id)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                        style={styles.modeBtn}
                       >
-                        <View style={[styles.swatchRing, selected && styles.swatchRingActive]}>
-                          <LinearGradient
-                            colors={p.swatch}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={styles.swatch}
-                          >
-                            {selected ? (
-                              <Check size={16} strokeWidth={2.6} color={p.lightSurface ? '#1C1C1E' : '#FFFFFF'} />
-                            ) : null}
-                          </LinearGradient>
-                        </View>
-                        <Text style={styles.swatchLabel}>{p.label}</Text>
+                        <Text style={[styles.modeLabel, active && styles.modeLabelActive]}>{m.label}</Text>
                       </Pressable>
                     );
                   })}
-                </ScrollView>
-              ) : null}
-
-              {tab !== 'color' ? (
-                <View style={styles.grid}>
-                  {(tab === 'finish' ? FINISH_OPTIONS : tab === 'pattern' ? PATTERN_OPTIONS : EMBLEM_OPTIONS).map(
-                    (item) => {
-                      const key = tab === 'finish' ? 'finish' : tab === 'pattern' ? 'pattern' : 'emblem';
-                      const selected = (draft as unknown as Record<string, string>)[key] === item.id;
-                      return (
-                        <Pressable
-                          key={item.id}
-                          onPress={() => update({ [key]: item.id } as Partial<CardArtStyle>)}
-                          accessibilityState={{ selected }}
-                          style={({ pressed }) => [
-                            styles.chip,
-                            selected ? styles.chipActive : pressed && { backgroundColor: MUTED_BG },
-                          ]}
-                        >
-                          <Text style={[styles.chipLabel, selected && styles.chipLabelActive]}>{item.label}</Text>
-                        </Pressable>
-                      );
-                    },
-                  )}
                 </View>
-              ) : null}
-            </View>
+            ) : null}
+                {useDefault && defaultArtId ? (
+              <Animated.View
+                style={{
+                  opacity: modeAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
+                  transform: [{ translateY: modeAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) }],
+                }}
+              >
+                <Text style={styles.modeHint}>Original card art active. Switch to Custom design to personalize finish &amp; palette.</Text>
+              </Animated.View>
+                ) : (
+                    <Animated.View
+                      style={{
+                        opacity: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0.4, 1] }) : 1,
+                        transform: [
+                          { translateY: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) : 0 },
+                        ],
+                      }}
+                    >
+                      {/* Minimal icon tabs */}
+                      <View style={styles.tabTrack}>
+                        <Animated.View
+                          style={[
+                            styles.tabPill,
+                            {
+                              width: (contentW - 36 - 8) / 4,
+                              transform: [
+                                {
+                                  translateX: tabPill.interpolate({
+                                    inputRange: [0, 3],
+                                    outputRange: [0, ((contentW - 36 - 8) / 4) * 3],
+                                  }),
+                                },
+                              ],
+                            },
+                          ]}
+                        />
+                        {TABS.map(({ id, label, Icon }, i) => {
+                          const active = tab === id;
+                          return (
+                            <Pressable
+                              key={id}
+                              onPress={() => selectTab(id, i)}
+                              accessibilityRole="tab"
+                              accessibilityState={{ selected: active }}
+                              style={styles.tabBtn}
+                            >
+                              <Icon size={15} color={active ? INK : MUTED_FG} strokeWidth={2.2} />
+                              <Text style={[styles.tabLabel, { color: active ? INK : MUTED_FG }]}>{label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
 
-            {/* Bottom actions */}
-            <View style={styles.actions}>
-              <Pressable
-                onPress={reset}
-                disabled={!hasChanges}
-                accessibilityLabel="Reset changes"
-                style={({ pressed }) => [
-                  styles.resetBtn,
-                  !hasChanges && { opacity: 0.35 },
-                  pressed && { backgroundColor: MUTED_BG },
-                ]}
-              >
-                <RotateCcw size={16} color={INK} strokeWidth={2.2} />
-              </Pressable>
-              <Pressable
-                onPress={save}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.doneBtn, pressed && { transform: [{ scale: 0.98 }] }]}
-              >
-                <Text style={styles.doneLabel}>Done</Text>
-              </Pressable>
-            </View>
-          </Animated.View>
+                      {/* Option controls */}
+                      <View style={styles.options}>
+                        {tab === 'color' ? (
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.swatchRow}
+                          >
+                            {CARD_PALETTES.map((p) => {
+                              const selected = draft.paletteId === p.id;
+                              return (
+                                <Pressable
+                                  key={p.id}
+                                  onPress={() => update({ paletteId: p.id })}
+                                  accessibilityLabel={p.label}
+                                  accessibilityState={{ selected }}
+                                  style={styles.swatchItem}
+                                >
+                                  <View style={[styles.swatchRing, selected && styles.swatchRingActive]}>
+                                    <LinearGradient
+                                      colors={p.swatch}
+                                      start={{ x: 0, y: 0 }}
+                                      end={{ x: 1, y: 1 }}
+                                      style={styles.swatch}
+                                    >
+                                      {selected ? (
+                              <Check size={18} strokeWidth={2.6} color={p.lightSurface ? '#1C1C1E' : '#FFFFFF'} />
+                                      ) : null}
+                                    </LinearGradient>
+                                  </View>
+                                  <Text style={[styles.swatchLabel, selected && styles.swatchLabelActive]}>{p.label}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </ScrollView>
+                        ) : null}
+
+                        {tab !== 'color' ? (
+                          <View style={styles.grid}>
+                            {(tab === 'finish' ? FINISH_OPTIONS : tab === 'pattern' ? PATTERN_OPTIONS : EMBLEM_OPTIONS).map(
+                              (item) => {
+                                const key = tab === 'finish' ? 'finish' : tab === 'pattern' ? 'pattern' : 'emblem';
+                                const selected = (draft as unknown as Record<string, string>)[key] === item.id;
+                                return (
+                                  <Pressable
+                                    key={item.id}
+                                    onPress={() => update({ [key]: item.id } as Partial<CardArtStyle>)}
+                                    accessibilityState={{ selected }}
+                                    style={({ pressed }) => [
+                                      styles.chip,
+                                      selected ? styles.chipActive : pressed && { backgroundColor: '#EFEFF3' },
+                                    ]}
+                                  >
+                                    <Text style={[styles.chipLabel, selected && styles.chipLabelActive]} numberOfLines={1}>
+                                      {item.label}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              },
+                            )}
+                          </View>
+                        ) : null}
+                      </View>
+
+                  </Animated.View>
+            )}
+
+                {/* Bottom actions */}
+                <View style={styles.actions}>
+                  <Pressable
+                    onPress={reset}
+                    disabled={!hasChanges || useDefault}
+                    accessibilityLabel="Reset changes"
+                    style={({ pressed }) => [
+                      styles.resetBtn,
+                      (!hasChanges || useDefault) && { opacity: 0.35 },
+                      pressed && { backgroundColor: MUTED_BG },
+                    ]}
+                  >
+                    <RotateCcw size={16} color={INK} strokeWidth={2.2} />
+                  </Pressable>
+                  <Pressable
+                    onPress={save}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.doneBtn, pressed && { transform: [{ scale: 0.98 }] }]}
+                  >
+                    <Text style={styles.doneLabel}>Done</Text>
+                  </Pressable>
+                </View>
+              </Animated.View>
         </View>
       </View>
     </Modal>
@@ -578,7 +925,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backdrop: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAFAFB',
   },
   column: {
     flex: 1,
@@ -591,9 +938,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     zIndex: 20,
   },
-  flipFace: {
-    backfaceVisibility: 'hidden',
-  },
+  flipFace: {},
   flipBtnRow: {
     alignItems: 'center',
     marginBottom: 10,
@@ -634,23 +979,25 @@ const styles = StyleSheet.create({
   },
   dock: {
     width: '100%',
-    marginTop: 16,
-    borderRadius: 28,
+    marginTop: 14,
+    borderRadius: 30,
     borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    padding: 16,
+    borderColor: 'rgba(0,0,0,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.97)',
+    padding: 18,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -12 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -10 },
+    shadowOpacity: 0.07,
+    shadowRadius: 22,
     elevation: Platform.OS === 'android' ? 8 : 0,
   },
   tabTrack: {
     flexDirection: 'row',
-    backgroundColor: MUTED_BG,
+    backgroundColor: '#F2F2F5',
     borderRadius: 16,
     padding: 4,
+    height: 44,
+    alignItems: 'center',
   },
   tabPill: {
     position: 'absolute',
@@ -661,9 +1008,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   tabBtn: {
     flex: 1,
@@ -671,31 +1018,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
+    height: 36,
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   options: {
     marginTop: 16,
-    minHeight: 76,
+    minHeight: 92,
     justifyContent: 'center',
   },
   swatchRow: {
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     paddingHorizontal: 6,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   swatchItem: {
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   swatchRing: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -706,65 +1053,105 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.06 }],
   },
   swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.10)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchLabel: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: MUTED_FG,
-  },
-  grid: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  chip: {
-    flex: 1,
-    paddingHorizontal: 2,
-    paddingVertical: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-  },
-  chipActive: {
-    backgroundColor: INK,
-    borderColor: INK,
-  },
-  chipLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: INK,
-  },
-  chipLabelActive: {
-    color: '#FFFFFF',
-  },
-  actions: {
-    marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  resetBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(0,0,0,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: MUTED_FG,
+  },
+  swatchLabelActive: {
+    color: INK,
+    fontWeight: '700',
+  },
+  grid: {
+    flexDirection: 'row',
+    gap: 9,
+  },
+  chip: {
+    flex: 1,
+    minHeight: 58,
+    paddingHorizontal: 6,
+    paddingVertical: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E4E4E7',
+    backgroundColor: '#FAFAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: INK,
+    borderColor: INK,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  chipLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: INK,
+    letterSpacing: -0.1,
+  },
+  chipLabelActive: {
+    color: '#FFFFFF',
+  },
+  modeTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F1F4',
+    borderRadius: 22,
+    padding: 4,
+    height: 44,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.04)',
+    position: 'relative',
+  },
+  modePill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 18,
+    backgroundColor: '#18181B',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  modeBtn: { flex: 1, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  modeLabel: { fontSize: 13, fontWeight: '600', color: '#52525B' },
+  modeLabelActive: { color: '#FFFFFF', fontWeight: '700' },
+  modeHint: { fontSize: 13, lineHeight: 19, color: '#71717A', textAlign: 'center', paddingVertical: 20, paddingHorizontal: 10 },
+  actions: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  resetBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#E4E4E7',
+    backgroundColor: '#FAFAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   doneBtn: {
     flex: 1,
-    height: 44,
-    borderRadius: 22,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: INK,
     alignItems: 'center',
     justifyContent: 'center',

@@ -146,7 +146,7 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
   }
 
   const sellerBrand = raw.brandName || raw.seller?.businessName || 'Cikka Exclusive';
-  const isSpecial = Boolean(raw.seller?.isSpecialSeller || (raw as any).isSpecialSeller || raw.sellerTier === 'SPECIAL');
+  const isSpecial = Boolean(raw.seller?.isSpecialSeller || (raw as any).isSpecialSeller); // Normal / Special is the seller's tier
   const loyaltyPoints = raw.loyaltyPoints ?? 0;
   const multiplier = loyaltyPoints > 0 ? Math.max(1, Math.round(loyaltyPoints / 100)) : (isSpecial ? 15 : 5);
 

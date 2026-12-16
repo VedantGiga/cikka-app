@@ -56,22 +56,20 @@ export default function Index() {
       } catch {
         step = undefined;
       }
-      if (step === 'PAN_REQUIRED') {
-        router.replace('/(auth)/pan' as any);
-      } else if (step === 'CARD_REQUIRED') {
-        router.replace('/(auth)/first-card' as any);
-      } else if (!hasSecurityConfigured) {
-        router.replace('/(auth)/security-choice' as any);
-      } else {
-        // Authenticated with security configured -> main app (AppLockScreen overlay guards)
-        router.replace('/(main)/(tabs)/home' as any);
-      }
-    };
-    go().catch((err: any) => {
-      navigatedRef.current = false;
-      console.warn('[Index] Navigation deferred:', err?.message);
-    });
-  }, [minSplashDone, isAuthLoading, isLoadingSecurity, token, hasSecurityConfigured, router, rootNavigationState?.key]);
+        if (step === 'PAN_REQUIRED' || step === 'CARD_REQUIRED') {
+          router.replace('/(auth)/first-card' as any);
+        } else if (!hasSecurityConfigured) {
+          router.replace('/(auth)/security-choice' as any);
+        } else {
+          // Authenticated with security configured -> main app (AppLockScreen overlay guards)
+          router.replace('/(main)/(tabs)/home' as any);
+        }
+      };
+      go().catch((err: any) => {
+        navigatedRef.current = false;
+        console.warn('[Index] Navigation deferred:', err?.message);
+      });
+    }, [minSplashDone, isAuthLoading, isLoadingSecurity, token, hasSecurityConfigured, router, rootNavigationState?.key]);
 
   return <SplashScreen />;
 }

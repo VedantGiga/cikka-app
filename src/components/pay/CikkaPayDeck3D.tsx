@@ -61,7 +61,8 @@ interface CikkaPayDeck3DProps {
 
 // Sizing: Crisp card deck with clean separation and side peek matching reference image
 export const CARD_W = 280;
-export const CARD_H = 164;
+/** Real card proportions (ISO/IEC 7810 ID-1: 85.6 × 53.98 mm → 1.586). */
+export const CARD_H = 177;
 export const SPACING = 290;
 
 function getHexLuminance(hex: string): number | null {
@@ -120,7 +121,7 @@ export function CikkaPayCardFace({
   presetArtMap = {},
   cardW = CARD_W,
   cardH = CARD_H,
-  cardRadius = 22,
+  cardRadius = 11,
   isTablet = false,
   tScale = 1,
   renderOverlay,
@@ -176,7 +177,8 @@ export function CikkaPayCardFace({
 
   return (
     <LinearGradient
-      colors={cardGradientColors}
+      // A bank design covers the whole card: no coloured base under it (it bled at the edges).
+      colors={presetArt ? (['transparent', 'transparent'] as const) : cardGradientColors}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[
@@ -484,7 +486,7 @@ export function CikkaPayDeck3D({
     }))[0];
 
 
-  const cardRadius = isTablet ? Math.round(22 * tScale) : 22;
+  const cardRadius = isTablet ? Math.round(11 * tScale) : 11;
 
   /** Text colours for the card back so it stays readable on light card-art palettes. */
   const backInkFor = (card: CardItem) => {
@@ -647,7 +649,7 @@ export function CikkaPayDeck3D({
             collapsable={false}
             style={[
               styles.cardWrapper,
-              isTablet && { width: cardW, height: cardH, borderRadius: Math.round(22 * tScale) },
+              isTablet && { width: cardW, height: cardH, borderRadius: Math.round(11 * tScale) },
               isCurrentCenter && styles.centerCardWrapper,
               {
                 transform: [
@@ -711,7 +713,7 @@ export function CikkaPayDeck3D({
               }}
               style={[
                 styles.touchArea,
-                isTablet && { borderRadius: Math.round(22 * tScale) },
+                isTablet && { borderRadius: Math.round(11 * tScale) },
                 Platform.OS === 'web' && ({
                   cursor: isCurrentCenter ? 'pointer' : (isExpanded ? 'default' : 'pointer'),
                 } as any),
@@ -761,7 +763,7 @@ export function CikkaPayDeck3D({
                         isTablet && {
                           width: cardW,
                           height: cardH,
-                          borderRadius: Math.round(22 * tScale),
+                          borderRadius: Math.round(11 * tScale),
                           padding: Math.round(14 * tScale),
                         },
                       ]}
@@ -849,7 +851,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: CARD_W,
     height: CARD_H,
-    borderRadius: 22,
+    borderRadius: 11,
     backgroundColor: 'transparent',
   },
   centerCardWrapper: {
@@ -882,7 +884,7 @@ const styles = StyleSheet.create({
   touchArea: {
     width: '100%',
     height: '100%',
-    borderRadius: 22,
+    borderRadius: 11,
     ...(Platform.OS === 'web' && ({
       touchAction: 'none',
       userSelect: 'none',
@@ -898,7 +900,7 @@ const styles = StyleSheet.create({
   cardGradient: {
     width: CARD_W,
     height: CARD_H,
-    borderRadius: 22,
+    borderRadius: 11,
     padding: 16,
     justifyContent: 'space-between',
   },

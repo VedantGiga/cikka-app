@@ -18,6 +18,7 @@ interface CikkaPayFlightControlsProps {
   onCreditLimit?: () => void;
   onStatement: () => void;
   onCardArt: () => void;
+  cardArtLabel?: string;
   onRemoveCard?: () => void;
   canRemoveCard?: boolean;
   onClose?: () => void;
@@ -31,6 +32,7 @@ export function CikkaPayFlightControls({
   onCreditLimit,
   onStatement,
   onCardArt,
+  cardArtLabel = 'Add Card Art',
   onRemoveCard,
   canRemoveCard = true,
   onClose,
@@ -201,7 +203,7 @@ export function CikkaPayFlightControls({
               <Path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.92 0 1.7-.72 1.7-1.65 0-.43-.17-.83-.44-1.14-.28-.31-.44-.71-.44-1.15 0-.93.75-1.68 1.68-1.68h1.99c3.08 0 5.51-2.43 5.51-5.51 0-4.97-4.48-8.87-10-8.87z" />
             </Svg>
           </View>
-          <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Add Art</Text>
+          <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>{cardArtLabel}</Text>
         </TouchableOpacity>
 
         {/* 5. Remove Card (Hidden when only 1 card is saved in Cikka Pay) */}
@@ -253,9 +255,9 @@ const styles = StyleSheet.create({
     gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
+    // No Android elevation: its shadow ignores the parent's fade and pops in before the panel.
     shadowOpacity: 0.18,
     shadowRadius: 6,
-    elevation: 3,
   },
   payBillBtnText: {
     fontSize: 13.5,
@@ -343,6 +345,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
-    elevation: 4,
   },
 });

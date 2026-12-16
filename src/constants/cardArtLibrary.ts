@@ -7,6 +7,8 @@
  * `networks`: the networks this variant is issued on. Leave it out when unknown — the design is then
  * offered for every network of that bank. Add tags here as they are confirmed with the bank.
  */
+import { BANK_CARD_ARTS } from './bankCardArts.generated';
+
 export interface CardArtVariant {
   /** Key in CARD_ART_XML / CARD_ART_IMAGES (src/components/card/LifestyleCardArt.tsx). */
   artId: string;
@@ -31,6 +33,18 @@ export const CARD_ART_LIBRARY: CardArtVariant[] = [
   { artId: 'hdfc_pixel_ice_blue', bankId: 'hdfc', name: 'Pixel (Ice Blue)' },
   { artId: 'hdfc_marriott_bonvoy', bankId: 'hdfc', name: 'Marriott Bonvoy' },
   { artId: 'hdfc_bizblack', bankId: 'hdfc', name: 'BizBlack' },
+  { artId: 'hdfc_shoppers_stop_black', bankId: 'hdfc', name: 'Shoppers Stop Black HDFC Bank' },
+  { artId: 'hdfc_shoppers_stop', bankId: 'hdfc', name: 'Shoppers Stop HDFC Bank' },
+  { artId: 'hdfc_swiggy_ornge', bankId: 'hdfc', name: 'Swiggy ORNGE HDFC Bank' },
+  { artId: 'hdfc_swiggy_blck', bankId: 'hdfc', name: 'Swiggy BLCK HDFC Bank' },
+  { artId: 'hdfc_swiggy', bankId: 'hdfc', name: 'Swiggy HDFC Bank' },
+  { artId: 'hdfc_all_miles', bankId: 'hdfc', name: 'All Miles' },
+  { artId: 'hdfc_bharat', bankId: 'hdfc', name: 'Bharat' },
+  { artId: 'hdfc_diners_club_black', bankId: 'hdfc', name: 'Diners Club Black' },
+  { artId: 'hdfc_diners_club_rewardz', bankId: 'hdfc', name: 'Diners Club Rewardz' },
+  { artId: 'hdfc_other_cards', bankId: 'hdfc', name: 'HDFC Bank · Other cards' },
+  // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL and SBI official designs (from cardsfilesart/).
+  ...BANK_CARD_ARTS.map(({ artId, bankId, name }) => ({ artId, bankId, name })),
 ];
 
 const BANK_ALIASES: Record<string, string[]> = {
@@ -40,6 +54,9 @@ const BANK_ALIASES: Record<string, string[]> = {
   sbi: ['sbi', 'state bank'],
   kotak: ['kotak'],
   federal: ['federal'],
+  idfc: ['idfc'],
+  rbl: ['rbl', 'ratnakar'],
+  bob: ['bob', 'bank of baroda', 'baroda'],
 };
 
 /** Cikka bank id from a bank / issuer name (e.g. Razorpay issuer "HDFC" or "HDFC Bank"). */

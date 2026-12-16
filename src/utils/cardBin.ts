@@ -6,6 +6,7 @@
  * screen (exactly what the existing Setu fetch and /cards/save already use).
  */
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { BANK_CARD_ARTS } from '@/constants/bankCardArts.generated';
 
 export type CardNetwork = 'VISA' | 'MASTERCARD' | 'RUPAY' | 'AMEX';
 
@@ -98,7 +99,7 @@ export const NEUTRAL_CARD_GRADIENT: [string, string, string] = ['#1a1033', '#2a1
  * "card linked" screen. Checked on the device only — the number itself is never sent anywhere.
  */
 // Test cards → HDFC card art. Each shows "HDFC Bank" (text only, no logo, no network mark).
-const TEST_CARD_ART: Record<string, { art: string; bankName: string; cardName: string }> = {
+const TEST_CARD_ART: Record<string, TestCardArt> = {
   '5555510000081006': { art: 'hdfc_millennia', bankName: 'HDFC Bank', cardName: 'Millennia' },
   '4000000000000010': { art: 'hdfc_regalia_gold', bankName: 'HDFC Bank', cardName: 'Regalia Gold' },
   '4000000000000028': { art: 'hdfc_moneyback_plus', bankName: 'HDFC Bank', cardName: 'MoneyBack+' },
@@ -113,7 +114,35 @@ const TEST_CARD_ART: Record<string, { art: string; bankName: string; cardName: s
   '4000000000000119': { art: 'hdfc_pixel_ice_blue', bankName: 'HDFC Bank', cardName: 'Pixel (Ice Blue)' },
   '4000000000000127': { art: 'hdfc_marriott_bonvoy', bankName: 'HDFC Bank', cardName: 'Marriott Bonvoy' },
   '4000000000000135': { art: 'hdfc_bizblack', bankName: 'HDFC Bank', cardName: 'BizBlack' },
+  '4000000000000143': { art: 'hdfc_shoppers_stop_black', bankName: 'HDFC Bank', cardName: 'Shoppers Stop Black HDFC Bank' },
+  '4000000000000150': { art: 'hdfc_shoppers_stop', bankName: 'HDFC Bank', cardName: 'Shoppers Stop HDFC Bank' },
+  '4000000000000168': { art: 'hdfc_swiggy_ornge', bankName: 'HDFC Bank', cardName: 'Swiggy ORNGE HDFC Bank' },
+  '4000000000000176': { art: 'hdfc_swiggy_blck', bankName: 'HDFC Bank', cardName: 'Swiggy BLCK HDFC Bank' },
+  '4000000000000184': { art: 'hdfc_swiggy', bankName: 'HDFC Bank', cardName: 'Swiggy HDFC Bank' },
+  '4000000000000192': { art: 'hdfc_all_miles', bankName: 'HDFC Bank', cardName: 'All Miles' },
+  '4000000000000200': { art: 'hdfc_bharat', bankName: 'HDFC Bank', cardName: 'Bharat' },
+  '4000000000000218': { art: 'hdfc_diners_club_black', bankName: 'HDFC Bank', cardName: 'Diners Club Black' },
+  '4000000000000226': { art: 'hdfc_diners_club_rewardz', bankName: 'HDFC Bank', cardName: 'Diners Club Rewardz' },
+  '4000000000000234': { art: 'hdfc_other_cards', bankName: 'HDFC Bank', cardName: 'HDFC Bank · Other cards' },
+  // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL, SBI: 4000 01BB NNN0 000C (list: scripts/cardart/TEST_CARDS.md).
+  ...Object.fromEntries(
+    BANK_CARD_ARTS.map((e) => [
+      e.testCard,
+      { art: e.artId, bankName: CIKKA_BANKS.find((b) => b.id === e.bankId)?.name || e.bankId, cardName: e.name },
+    ])
+  ),
 };
+
+export interface TestCardArt {
+  art: string;
+  bankName: string;
+  cardName: string;
+}
+
+/** TEMPORARY: the test card behind this number, if any (skips tokenisation in Cikka Pay → Card Art). */
+export function testCardArtFor(input: string): TestCardArt | undefined {
+  return TEST_CARD_ART[digitsOnly(input)];
+}
 
 export function cardArtForNumber(input: string): string | undefined {
   return TEST_CARD_ART[digitsOnly(input)]?.art;
@@ -128,4 +157,20 @@ export function testCardBankName(input: string): string | undefined {
 export function cardArtForSavedCard(card: { artId?: string; bankName?: string; name?: string; last4?: string }): string | undefined {
   // Only the design the user picked (Card Art unlocks after Save Card for 1-Tap Payments).
   return card.artId || undefined;
+}
+
+const normBank = (v: string) => String(v || '').toLowerCase().replace(/bank|card|ltd|limited|[^a-z0-9]/g, '');
+
+/**
+ * TEMPORARY (test cards): Add Card only asks for the bank + last 4 digits. If they match a test card
+ * (scripts/cardart/TEST_CARDS.md), the card is added locally without the Setu bill fetch.
+ */
+export function testCardForBankLast4(bankName: string, last4: string): (TestCardArt & { number: string }) | undefined {
+  const l4 = digitsOnly(last4).slice(-4);
+  const bank = normBank(bankName);
+  if (l4.length !== 4 || !bank) return undefined;
+  for (const [number, t] of Object.entries(TEST_CARD_ART)) {
+    if (number.endsWith(l4) && normBank(t.bankName) === bank) return { ...t, number };
+  }
+  return undefined;
 }

@@ -29,13 +29,6 @@ export default function AuthLayout() {
           animation: 'none',
         }}
       />
-      <Stack.Screen name="pan" />
-      <Stack.Screen
-        name="profile-verified"
-        options={{
-          animation: 'fade',
-        }}
-      />
       <Stack.Screen name="first-card" />
       <Stack.Screen
         name="card-success"

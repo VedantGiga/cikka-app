@@ -34,15 +34,9 @@ export default function OtpRoute() {
         );
       }
 
-      // Single source of truth: the server's onboarding step (PAN → mandatory card → done).
+      // Single source of truth: the server's onboarding step (mandatory first card → done).
       // Works the same whether the user tapped "Sign in" or "Continue" (no warnings either way).
       const step = (res as any)?.onboardingStep || res?.user?.onboardingStep;
-
-      if (step === 'CARD_REQUIRED') {
-        // PAN saved earlier, card still missing: resume Mandatory Card Add.
-        router.replace({ pathname: '/(auth)/first-card', params: { phone } } as any);
-        return;
-      }
 
       if (step === 'DONE') {
         // Returning user with complete account: go directly to app
@@ -52,17 +46,11 @@ export default function OtpRoute() {
           router.replace('/(main)/(tabs)/home');
         }
       } else {
-        // New or unverified user: guide through the onboarding journey
-        // Step 1: PAN Card Verification
-        // Step 2: Add First Card
-        // Step 3: Card Added Celebration Splash
-        // Step 4: Security Setup (Device Lock or Cikka 6-digit PIN)
-        // Step 5: Cinematic Welcome Film
-        // Step 6: Home Screen
-        router.push({
-          pathname: '/(auth)/pan',
-          params: { phone },
-        });
+          // New user or card still missing: Phone → OTP → Add First Card → Card Splash → Security → Welcome Film → Home
+          router.replace({
+            pathname: '/(auth)/first-card',
+            params: { phone },
+        } as any);
       }
     }, async (err: any) => {
       alert(err.message || 'OTP verification failed. Please try again.');
@@ -76,10 +64,11 @@ export default function OtpRoute() {
       data={params}
       loading={loading}
       onNavigate={(screen, data) => {
-        if (screen === 'auth-pan') {
-          handleVerifyOtp(data?.phone || phoneParam, data?.otp || '');
+          if (screen === 'first-card' || screen === 'auth-pan') {
+            handleVerifyOtp(data?.phone || phoneParam, data?.otp || '');
+          }
         }
-      }}
+      }
       onBack={() => router.back()}
     />
   );
