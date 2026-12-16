@@ -1871,18 +1871,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </Svg>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.proBtn}
-            onPress={() => handleProfileItem('CompleteProfile')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.proBtnText}>{profileCompletion?.profileComplete ? 'View' : 'Complete'}</Text>
-            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points="9 18 15 12 9 6" />
-            </Svg>
-          </TouchableOpacity>
-        </View>
-          ) : null}
 
         {/* ─── SECTION 1: PAYMENTS & CARDS ─── */}
         <View style={styles.sectionHeader}>
