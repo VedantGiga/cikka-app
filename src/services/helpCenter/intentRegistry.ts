@@ -1215,7 +1215,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     ],
   },
 
-  // ── 6. ACCOUNT, KYC & SECURITY ──
+  // ── 6. ACCOUNT & SECURITY ──
   {
     id: 'account.security',
     category: 'security',
@@ -1242,7 +1242,7 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['tokenization', 'card security', 'cvv', 'fraud prevention', 'ssl'],
     suggestedQuestions: [
       'How does biometric app lock work?',
-      'Why is PAN verification required for KYC?',
+      'Is my personal and financial data safe?',
       'What happens if my payment fails?',
     ],
     actionHook: {
@@ -1357,7 +1357,8 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
     normalKeywords: ['otp', 'verification', 'sim', 'registered'],
     suggestedQuestions: [
       'How to update email address?',
-      'Why is PAN verification required?',
+      'How to enable biometric app lock?',
+      'How to update registered mobile number?',
       'How to enable biometric app lock?',
     ],
     actionHook: {
@@ -1388,32 +1389,6 @@ export const CIKKA_INTENT_REGISTRY: IntentDefinition[] = [
       type: 'navigate',
       screen: 'profile',
       label: 'Update Email in Profile →',
-    },
-  },
-  {
-    id: 'account.kyc_pan',
-    category: 'account',
-    priority: 90,
-    phrases: [
-      'why is pan card required for kyc',
-      'how to do kyc on cikka',
-      'pan card verification process',
-      'is pan card mandatory',
-      'kyc kaise complete kare',
-      'pan card kyu mangte hai',
-      'pmla guidelines kyc',
-    ],
-    strongKeywords: ['kyc', 'pan card', 'pan verification', 'kyc verification', 'pan kyu', 'is pan mandatory'],
-    normalKeywords: ['rbi', 'pmla', 'financial', 'compliance', 'limits'],
-    suggestedQuestions: [
-      'Is my personal and financial data safe?',
-      'What are my pending bills?',
-      'How do I use my cashback on Cikka Mall?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'profile',
-      label: 'Complete KYC →',
     },
   },
   {

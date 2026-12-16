@@ -17,7 +17,32 @@ export interface LedgerItem {
   order_id?: string;
   redemption_id?: string;
   description?: string;
+  /** WALLET (Rewards Wallet) or MAIN (Main Account). Older rows may omit it. */
+  pool?: 'WALLET' | 'MAIN' | string;
+  /** HOLD / RELEASED / REVERSED when the server provides it. */
+  status?: string;
   created_at: string;
+}
+
+/** Display-only pending reward (GET /wallet/ledger `holds`, first page only). */
+export interface LedgerHold {
+  id: string;
+  source?: 'BBPS' | 'REFERRAL' | string;
+  label?: string;
+  points: number;
+  cash_paise: number;
+  cash_rupees?: number;
+  status: 'HOLD' | string;
+  created_at?: string;
+}
+
+export interface WithdrawToMainResult {
+  success: boolean;
+  error?: string;
+  /** REWARD_LOCK_ACK_REQUIRED | INSUFFICIENT_BALANCE | ... */
+  code?: string;
+  affectedOrders?: { orderId?: string; orderNumber?: string; points?: number; cashPaise?: number }[];
+  data?: any;
 }
 
 export interface WalletState {
@@ -32,6 +57,12 @@ export interface WalletState {
   /** Rewards from payments Setu hasn't confirmed yet. Shown in the total, not withdrawable. */
   heldPoints: number;
   heldCashRupees: number;
+  /** Main Account (the only spendable balances). */
+  mainCiPoints: number;
+  mainCashRupees: number;
+  /** Part of the Rewards Wallet that can move to Main without locking any order. */
+  freeWithdrawablePoints: number;
+  freeWithdrawableCashRupees: number;
 }
 
 interface WalletContextType {
@@ -40,7 +71,10 @@ interface WalletContextType {
   isLoading: boolean;
   isRefreshing: boolean;
   refreshWallet: () => Promise<void>;
-  withdraw: (type: 'cashback' | 'points', amount: number) => Promise<{ success: boolean; error?: string; data?: any }>;
+  /** Withdraw from the Rewards Wallet. Points are whole points, cashback in rupees (up to 2 decimals). */
+  withdraw: (type: 'cashback' | 'points', amount: number, acknowledgeLock?: boolean) => Promise<WithdrawToMainResult>;
+  /** Cursor-paged ledger (used by the "See More" history). */
+  fetchLedgerPage: (limit: number, cursor?: string | null) => Promise<{ entries: LedgerItem[]; nextCursor: string | null; holds: LedgerHold[] }>;
   claimAppRatingReward: (rating?: number, feedback?: string) => Promise<{
     success: boolean;
     alreadyClaimed?: boolean;
@@ -82,6 +116,10 @@ const DEFAULT_WALLET: WalletState = {
   appRatingClaimed: false,
   heldPoints: 0,
   heldCashRupees: 0,
+  mainCiPoints: 0,
+  mainCashRupees: 0,
+  freeWithdrawablePoints: 0,
+  freeWithdrawableCashRupees: 0,
 };
 
 const BYPASS_DEFAULT_WALLET: WalletState = {
@@ -95,6 +133,10 @@ const BYPASS_DEFAULT_WALLET: WalletState = {
   appRatingClaimed: false,
   heldPoints: 0,
   heldCashRupees: 0,
+  mainCiPoints: 0,
+  mainCashRupees: 0,
+  freeWithdrawablePoints: 100000,
+  freeWithdrawableCashRupees: 10000,
 };
 
 const BYPASS_DEFAULT_LEDGER: LedgerItem[] = [
@@ -135,6 +177,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   const activeUserId = token && user?.id ? user.id : null;
+  const pendingWithdrawKeys = useRef<Map<string, string>>(new Map());
   const activeUserIdRef = useRef<string | null>(activeUserId);
   activeUserIdRef.current = activeUserId;
 
@@ -160,7 +203,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return await runTryAsync(async () => {
       setIsRefreshing(true);
       const [balRes, ledgerRes] = await Promise.all([
-        apiRequest<{ success: boolean; balance: any }>('/wallet/balance', { timeoutMs: 8000 }).catch((err) => {
+        apiRequest<{ success: boolean; balance: any; wallet?: any; main?: any; freeWithdrawable?: any }>('/wallet/balance', { timeoutMs: 8000 }).catch((err) => {
           if (!err?.message?.includes('token') && !err?.message?.includes('401')) {
             console.warn('[WalletContext] /wallet/balance failed:', err.message);
           }
@@ -198,6 +241,11 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           appRatingClaimed: Boolean(b.app_rating_claimed ?? (balRes as any)?.app_rating_claimed),
           heldPoints: Math.max(0, Number(b.held_points ?? 0) || 0),
           heldCashRupees: Math.max(0, Number(b.held_cash_rupees ?? (b.held_cash_paise ? b.held_cash_paise / 100 : 0)) || 0),
+          mainCiPoints: Math.max(0, Number(balRes.main?.ciPoints ?? 0) || 0),
+          mainCashRupees: Math.max(0, Number(balRes.main?.cashPaise ?? 0) || 0) / 100,
+          // If the server omits freeWithdrawable, fall back to the full (non-held) wallet balance.
+          freeWithdrawablePoints: Math.max(0, Number(balRes.freeWithdrawable?.ciPoints ?? b.ci_points ?? 0) || 0),
+          freeWithdrawableCashRupees: Math.max(0, Number(balRes.freeWithdrawable?.cashPaise ?? b.cash_paise ?? 0) || 0) / 100,
         };
         setWallet((prev) => {
           if (walletViewedKey && (newWallet.ciPoints > prev.ciPoints || newWallet.cashRupees > prev.cashRupees)) {
@@ -283,7 +331,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 lifetimeEarnedRupees: Math.max(parsed.lifetimeEarnedRupees ?? 0, 10000),
               });
             } else {
-              setWallet(parsed);
+              setWallet({ ...DEFAULT_WALLET, ...parsed });
             }
           } else if (currentIsBypass) {
             setWallet(BYPASS_DEFAULT_WALLET);
@@ -311,78 +359,84 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [token, activeUserId, walletCacheKey, ledgerCacheKey, fetchWallet, user]);
 
-  // 3. Withdraw funds (Cashback or CI Points)
+  // 3. Withdraw Rewards Wallet -> Main Account (server decides about order locks)
   const withdraw = useCallback(
-    async (type: 'cashback' | 'points', amount: number): Promise<{ success: boolean; error?: string; data?: any }> => {
+    async (type: 'cashback' | 'points', amount: number, acknowledgeLock = false): Promise<WithdrawToMainResult> => {
       if (!token) {
         return { success: false, error: 'Please log in to withdraw.' };
       }
-
-      const currentIsBypass = isBypassAccount(user);
-
-      // Pre-check client side before network call
-      if (type === 'cashback' && amount > wallet.cashRupees) {
-        return { success: false, error: `Insufficient cashback balance (Available: ₹${wallet.cashRupees.toFixed(2)})` };
+      // Points: whole points. Cashback: the backend accepts integer paise, so allow 2 decimals.
+      const units = type === 'cashback' ? Math.round((Number(amount) || 0) * 100) : Math.floor(Number(amount) || 0);
+      if (units <= 0) return { success: false, error: 'Please enter a valid amount.' };
+      const currency = type === 'cashback' ? 'CASH' : 'POINTS';
+      // Reuse the key for a still-pending attempt so a retry after a timeout cannot withdraw twice.
+      const pendingId = `${currency}:${units}`;
+      let idemKey = pendingWithdrawKeys.current.get(pendingId);
+      if (!idemKey) {
+        idemKey = `wd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+        pendingWithdrawKeys.current.set(pendingId, idemKey);
       }
-      if (type === 'points' && amount > wallet.ciPoints) {
-        return { success: false, error: `Insufficient CI Points (Available: ${wallet.ciPoints.toLocaleString()} pts)` };
-      }
-
       try {
-        const res = await apiRequest<{
-          success: boolean;
-          error?: string;
-          type: string;
-          balance_after_cash_rupees?: number;
-          balance_after_points?: number;
-        }>('/wallet/withdraw', {
+        const res = await apiRequest<any>('/wallet/withdraw-to-main', {
           method: 'POST',
-          timeoutMs: 8000,
+          timeoutMs: 10000,
           body: JSON.stringify({
-            type,
-            amount,
-            description: type === 'cashback' ? 'Cashback Withdrawal' : 'CI Points Redemption',
-            // Required by the backend: one unique key per withdrawal attempt so a retry can never debit twice.
-            idempotency_key: `wd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`,
+            amount: units, // cash is sent in paise
+            currency,
+            ...(acknowledgeLock ? { acknowledgeLock: true } : {}),
+            idempotencyKey: idemKey,
           }),
         });
-
-        if (res.success) {
-          // Immediately update authoritative balances
-          setWallet((prev) => ({
-            ...prev,
-            cashRupees: res.balance_after_cash_rupees ?? (type === 'cashback' ? Math.max(0, prev.cashRupees - amount) : prev.cashRupees),
-            ciPoints: res.balance_after_points ?? (type === 'points' ? Math.max(0, prev.ciPoints - amount) : prev.ciPoints),
-          }));
-          // Refresh full ledger in background
-          fetchWallet();
+        // A server response (success or not) is definitive.
+        pendingWithdrawKeys.current.delete(pendingId);
+        if (res?.success) {
+          await fetchWallet();
           return { success: true, data: res };
-        } else {
-          return { success: false, error: res.error || 'Withdrawal failed' };
         }
+        return { success: false, error: res?.error || 'Withdrawal failed', code: res?.code };
       } catch (err: any) {
-        if (currentIsBypass) {
-          // Built app standalone offline fallback for bypass user
-          const newRupees = type === 'cashback' ? Math.max(0, wallet.cashRupees - amount) : wallet.cashRupees;
-          const newPoints = type === 'points' ? Math.max(0, wallet.ciPoints - amount) : wallet.ciPoints;
-          const updated: WalletState = {
-            ...wallet,
-            cashRupees: newRupees,
-            cashPaise: Math.round(newRupees * 100),
-            ciPoints: newPoints,
-            lifetimeRedeemedPoints: wallet.lifetimeRedeemedPoints + (type === 'points' ? amount : 0),
-            lifetimeRedeemedRupees: wallet.lifetimeRedeemedRupees + (type === 'cashback' ? amount : 0),
-          };
-          setWallet(updated);
-          if (walletCacheKey) {
-            AsyncStorage.setItem(walletCacheKey, JSON.stringify(updated)).catch(() => {});
-          }
-          return { success: true, data: { balance_after_cash_rupees: newRupees, balance_after_points: newPoints } };
+        const body = err?.data ?? err?.body ?? err?.response ?? null;
+        const code = body?.code ?? err?.code;
+        const status = err?.status ?? err?.statusCode;
+        // Only a real HTTP response is definitive; timeouts/network errors keep the key for the retry.
+        if (typeof status === 'number' && status >= 400) {
+          pendingWithdrawKeys.current.delete(pendingId);
         }
-        return { success: false, error: err.message || 'Withdrawal request failed' };
+        if (code === 'REWARD_LOCK_ACK_REQUIRED' || (status === 409 && Array.isArray(body?.affectedOrders))) {
+          return {
+            success: false,
+            code: 'REWARD_LOCK_ACK_REQUIRED',
+            affectedOrders: Array.isArray(body?.affectedOrders) ? body.affectedOrders : [],
+            error: 'Confirmation required',
+          };
+        }
+        if (code === 'INSUFFICIENT_BALANCE' || status === 422) {
+          return { success: false, code: 'INSUFFICIENT_BALANCE', error: 'Not enough balance in your Rewards Wallet.' };
+        }
+        return { success: false, code, error: err?.message || 'Withdrawal request failed' };
       }
     },
-    [token, wallet, fetchWallet, user, walletCacheKey]
+    [token, fetchWallet]
+  );
+
+  const fetchLedgerPage = useCallback(
+    async (limit: number, cursor?: string | null) => {
+      try {
+        const qs = `limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+        const res = await apiRequest<{ success: boolean; entries: LedgerItem[]; holds?: LedgerHold[]; next_cursor?: string | null }>(
+          `/wallet/ledger?${qs}`,
+          { timeoutMs: 8000 }
+        );
+        return {
+          entries: Array.isArray(res?.entries) ? res.entries : [],
+          nextCursor: res?.next_cursor ?? null,
+          holds: Array.isArray(res?.holds) ? res.holds : [],
+        };
+      } catch {
+        return { entries: [], nextCursor: null, holds: [] as LedgerHold[] };
+      }
+    },
+    []
   );
 
   // 4. Earn points helper — refreshed from authoritative server ledger
@@ -543,11 +597,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isRefreshing,
       refreshWallet: fetchWallet,
       withdraw,
+      fetchLedgerPage,
       claimAppRatingReward,
       creditPoints,
       creditCashback,
     }),
-    [wallet, ledger, isLoading, isRefreshing, fetchWallet, withdraw, claimAppRatingReward, creditPoints, creditCashback]
+    [wallet, ledger, isLoading, isRefreshing, fetchWallet, withdraw, fetchLedgerPage, claimAppRatingReward, creditPoints, creditCashback]
   );
 
   return (

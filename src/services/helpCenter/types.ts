@@ -107,7 +107,6 @@ export interface UserLiveSnapshot {
     name?: string;
     phone?: string;
     email?: string;
-    kycStatus?: 'verified' | 'pending' | 'unverified' | string;
   };
   cards?: Array<{
     id: string;

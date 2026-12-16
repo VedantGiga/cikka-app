@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
-import { formatLedgerEntry } from '@/utils/ledgerDisplay';
+import { WalletHistoryRow, WalletHistorySheet, outgoingForTab } from '@/components/wallet/WalletHistory';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import {
   buildWithdrawalPresets,
@@ -337,6 +337,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [activeTab, setActiveTab] = useState<TabType>(initialTabFromRoute);
   // Active Protected Orders (in transit or within 7-day return window)
   const [activeProtectedOrders, setActiveProtectedOrders] = useState<ProtectedTransitOrder[]>([]);
+  const submitWithdrawRef = useRef<((ack: boolean) => Promise<void>) | null>(null);
   const [forceScenario, setForceScenario] = useState<'single' | 'multiple' | null>(null);
 
   // Hero Card 700ms dynamic color & gradient bloom crossfade
@@ -390,139 +391,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     }
   }, [data?.tab, data?.initialTab]);
 
-  // Fetch in-transit and 7-day return window orders silently in background on mount.
-  // CRITICAL: NEVER auto-trigger the caution sheet here. It MUST only appear when the user clicks "Withdraw!".
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const withdrawnKey = getUserScopedKey(STORAGE_BASE_KEYS.REWARD_WITHDRAWN_ORDERS, user?.id);
-        let withdrawnOrderIds: string[] = [];
-        if (withdrawnKey) {
-          const raw = await AsyncStorage.getItem(withdrawnKey);
-          if (raw) {
-            try {
-              const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed)) withdrawnOrderIds = parsed.map(String);
-            } catch {}
-          }
-        }
-
-        const ordRes = await apiRequest<{ orders?: any[]; data?: any[]; success?: boolean }>(
-          '/user/orders/my-orders?limit=20'
-        ).catch(() => null);
-        const list = ordRes?.orders || ordRes?.data || [];
-
-        if (Array.isArray(list) && list.length > 0) {
-          const inTransitStatuses = ['PENDING', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT'];
-          const matched: ProtectedTransitOrder[] = [];
-
-          for (const o of list) {
-            const rawId = String(o.id || o.internalId || o.orderNumber || '');
-            const rawOrderNum = String(o.orderNumber || o.id || '').replace(/^#/, '');
-
-            if (
-              o.rewardWithdrawn ||
-              withdrawnOrderIds.includes(rawId) ||
-              withdrawnOrderIds.includes(rawOrderNum)
-            ) {
-              continue;
-            }
-
-            const status = String(o.status || '').toUpperCase();
-            const isInTransit = inTransitStatuses.includes(status);
-            const isDelivered = status === 'DELIVERED';
-            const returnEnded = Boolean(o.returnWindowEnded);
-
-            if (isInTransit || (isDelivered && !returnEnded)) {
-              const firstItem = Array.isArray(o.items) ? o.items[0] : null;
-              const img =
-                o.image ||
-                firstItem?.product?.imageUrl ||
-                firstItem?.image ||
-                'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&q=80';
-              const title =
-                o.title ||
-                firstItem?.name ||
-                firstItem?.product?.name ||
-                o.productName ||
-                'Cikka Mall Product';
-              const statusLabel = isInTransit ? 'IN TRANSIT' : 'RETURN WINDOW';
-              const subtext = isInTransit
-                ? 'Active in delivery & exchange window'
-                : '7-day return & exchange window active';
-
-              matched.push({
-                id: rawId,
-                orderNumber: rawOrderNum || 'CK-89421',
-                title,
-                status,
-                statusLabel,
-                imageUrl: img,
-                subtext,
-              });
-            }
-          }
-
-          if (isMounted) {
-            setActiveProtectedOrders(matched);
-          }
-          return;
-        }
-
-        // Demo fallback if scenario was explicitly passed in route params
-        if (data?.inTransitScenario || data?.inTransitCount) {
-          const count = data?.inTransitCount || (data?.inTransitScenario === 'single' ? 1 : 4);
-          const demoOrders: ProtectedTransitOrder[] = [
-            {
-              id: 'ord-demo-1',
-              orderNumber: 'CK-89421',
-              title: 'Sony WH-1000XM5 Headphones',
-              status: 'IN_TRANSIT',
-              statusLabel: 'IN TRANSIT',
-              imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&q=80',
-              subtext: 'Estimated delivery 28 Sep',
-            },
-            {
-              id: 'ord-demo-2',
-              orderNumber: 'CK-89422',
-              title: 'Apple Watch Ultra 2',
-              status: 'IN_TRANSIT',
-              statusLabel: 'IN TRANSIT',
-              imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300&q=80',
-              subtext: 'Active in delivery & exchange window',
-            },
-            {
-              id: 'ord-demo-3',
-              orderNumber: 'CK-89423',
-              title: 'Nike Air Zoom Pegasus 40',
-              status: 'IN_TRANSIT',
-              statusLabel: 'IN TRANSIT',
-              imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&q=80',
-              subtext: 'Active in delivery & exchange window',
-            },
-            {
-              id: 'ord-demo-4',
-              orderNumber: 'CK-89424',
-              title: 'Dyson Airwrap Complete',
-              status: 'IN_TRANSIT',
-              statusLabel: 'IN TRANSIT',
-              imageUrl: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&q=80',
-              subtext: 'Active in delivery & exchange window',
-            },
-          ].slice(0, count);
-
-          if (isMounted) {
-            setActiveProtectedOrders(demoOrders);
-          }
-        }
-      } catch {}
-    })();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.id, data?.inTransitScenario, data?.inTransitCount]);
+  // Open the withdraw sheet directly when arriving from the Reward Store / Cart prompts.
+  const openWithdrawRequested = data?.openWithdraw === '1' || data?.openWithdraw === true;
 
   // Withdraw Sheet Modal State & Step
   const [withdrawVisible, setWithdrawVisible] = useState(false);
@@ -565,11 +435,16 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [confirmedAmount, setConfirmedAmount] = useState('');
   const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
 
+  const [historyOpen, setHistoryOpen] = useState(false);
   const heldForTab = (activeTab === 'cashback' ? wallet.heldCashRupees : wallet.heldPoints) || 0;
+
+  const freeForTab = Math.floor(
+    activeTab === 'cashback' ? wallet.freeWithdrawableCashRupees : wallet.freeWithdrawablePoints,
+  );
 
   const getTabWithdrawalConfig = useCallback(
     (tab: TabType) => {
-      const allowDecimals = tab === 'cashback';
+      const allowDecimals = tab === 'cashback'; // whole CI Points; cashback in rupees with paise (2 decimals)
       const maxCap = tab === 'cashback' ? 25000 : 100000;
       const available = normalizeAvailableBalance(
         tab === 'cashback' ? wallet.cashRupees : wallet.ciPoints,
@@ -613,10 +488,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     [activeTab, fadeAnim, textScaleAnim]
   );
 
-  const openWithdrawSheet = useCallback(() => {
+  const openWithdrawSheet = useCallback((tab: TabType = activeTab) => {
+    if (tab !== activeTab) handleTabSwitch(tab);
     setWithdrawStep(1);
     setWithdrawError(null);
-    const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(activeTab);
+    const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(tab);
     setWithdrawAmount(getDefaultWithdrawalAmount(available, { allowDecimals, maxCap }));
     sheetTranslateY.setValue(600);
     setWithdrawVisible(true);
@@ -626,7 +502,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       friction: 11,
       useNativeDriver: true,
     }).start();
-  }, [activeTab, getTabWithdrawalConfig, sheetTranslateY]);
+  }, [activeTab, handleTabSwitch, getTabWithdrawalConfig, sheetTranslateY]);
 
   const closeWithdrawSheet = useCallback(() => {
     Keyboard.dismiss();
@@ -641,31 +517,37 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     });
   }, [sheetTranslateY]);
 
-  // Main Withdraw Button Handler:
-  // ONLY if products are in transit or 7-day return window, show caution modal first.
-  // Otherwise, bypass caution completely and open withdrawal sheet immediately.
+  // The server decides whether the In-Transit Caution is needed (409 REWARD_LOCK_ACK_REQUIRED).
   const handleWithdrawButtonPress = useCallback(() => {
-    // Cashback can't be withdrawn as cash: it's used as a discount at checkout (Cart → "Use cashback").
-    if (activeTab === 'cashback') {
-      onNavigate?.('cart');
-      return;
-    }
-    if (activeProtectedOrders.length > 0) {
-      openCautionSheet();
-    } else {
-      openWithdrawSheet();
-    }
-  }, [activeTab, onNavigate, activeProtectedOrders.length, openCautionSheet, openWithdrawSheet]);
+    openWithdrawSheet(activeTab);
+  }, [openWithdrawSheet, activeTab]);
 
-  // Tapping "Got It" in Caution Sheet:
-  // Smoothly closes caution sheet and opens withdraw sheet.
-  const handleCautionAcknowledge = useCallback(() => {
+  useEffect(() => {
+    if (openWithdrawRequested) openWithdrawSheet(initialTabFromRoute);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openWithdrawRequested]);
+
+  const reopenWithdrawSheet = useCallback(() => {
+    sheetTranslateY.setValue(0);
+    setWithdrawVisible(true);
+  }, [sheetTranslateY]);
+
+  // Caution sheet: Confirm retries with acknowledgeLock:true, Cancel returns to the amount sheet.
+  const handleCautionConfirm = useCallback(() => {
     closeCautionSheet(() => {
-      openWithdrawSheet();
+      reopenWithdrawSheet();
+      submitWithdrawRef.current?.(true);
     });
-  }, [closeCautionSheet, openWithdrawSheet]);
+  }, [closeCautionSheet, reopenWithdrawSheet]);
 
-  const handleProceedWithdraw = async () => {
+  const handleCautionCancel = useCallback(() => {
+    closeCautionSheet(() => {
+      setActiveProtectedOrders([]);
+      reopenWithdrawSheet();
+    });
+  }, [closeCautionSheet, reopenWithdrawSheet]);
+
+  const handleProceedWithdraw = async (acknowledgeLock: boolean = false) => {
     Keyboard.dismiss();
     setWithdrawError(null);
     const cleanAmountStr = withdrawAmount.replace(/,/g, '').trim();
@@ -704,33 +586,37 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     }
 
     setIsSubmittingWithdraw(true);
-    const res = await withdraw(activeTab, numAmount);
+    const res = await withdraw(activeTab, numAmount, acknowledgeLock);
     setIsSubmittingWithdraw(false);
 
     if (!res.success) {
+      if (res.code === 'REWARD_LOCK_ACK_REQUIRED') {
+        const affected = Array.isArray(res.affectedOrders) ? res.affectedOrders : [];
+        setActiveProtectedOrders(
+          affected.map((o, i) => ({
+            id: String(o.orderId || o.orderNumber || i),
+            orderNumber: String(o.orderNumber || '').replace(/^#/, ''),
+            title: `Order #${String(o.orderNumber || '').replace(/^#/, '')}`,
+            status: 'LOCK',
+            statusLabel: 'RETURN LOCK',
+            imageUrl: '',
+            subtext:
+              typeof o.points === 'number'
+                ? `${o.points.toLocaleString('en-IN')} pts earned on this order`
+                : typeof o.cashPaise === 'number'
+                  ? `₹${(o.cashPaise / 100).toFixed(2)} earned on this order`
+                  : undefined,
+          })),
+        );
+        // Hide the amount sheet (keeps the entered amount) and show the caution.
+        setWithdrawVisible(false);
+        openCautionSheet();
+        return;
+      }
       setWithdrawError(res.error || 'Withdrawal failed. Please check your balance.');
       return;
     }
-
-    // Persist early withdrawal lock on in-transit / return window orders
-    if (activeProtectedOrders.length > 0) {
-      const withdrawnKey = getUserScopedKey(STORAGE_BASE_KEYS.REWARD_WITHDRAWN_ORDERS, user?.id);
-      if (withdrawnKey) {
-        try {
-          const raw = await AsyncStorage.getItem(withdrawnKey);
-          const existingIds: string[] = raw ? JSON.parse(raw) : [];
-          const newIds = Array.from(
-            new Set([
-              ...existingIds,
-              ...activeProtectedOrders.map((o) => o.id),
-              ...activeProtectedOrders.map((o) => o.orderNumber),
-            ])
-          );
-          await AsyncStorage.setItem(withdrawnKey, JSON.stringify(newIds));
-        } catch {}
-      }
-      setActiveProtectedOrders([]);
-    }
+    setActiveProtectedOrders([]);
 
     setConfirmedAmount(cleanAmountStr);
     setConfirmedMode(activeTab);
@@ -752,6 +638,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     });
   };
 
+  submitWithdrawRef.current = handleProceedWithdraw;
+
   const handlePresetSelect = (val: string) => {
     setWithdrawError(null);
     setWithdrawAmount(val);
@@ -765,28 +653,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     }
   };
 
-  // Separate recent activity history by active tab: Cashback vs CI Points
-  const filteredLedger = useMemo(() => {
-    if (!Array.isArray(ledger)) return [];
-    if (activeTab === 'cashback') {
-      return ledger.filter(
-        (item) =>
-          item.cash_paise_delta !== 0 ||
-          item.cash_rupees_delta !== 0 ||
-          (item.tx_type && item.tx_type.toUpperCase().includes('CASHBACK'))
-      );
-    } else {
-      return ledger.filter(
-        (item) =>
-          item.points_delta !== 0 ||
-          (item.tx_type &&
-            (item.tx_type.toUpperCase().includes('POINT') ||
-              item.tx_type.toUpperCase().includes('ORDER') ||
-              item.tx_type.toUpperCase().includes('REWARD') ||
-              item.tx_type.toUpperCase().includes('SIGNUP')))
-      );
-    }
-  }, [ledger, activeTab]);
+  // Only the last 5 outgoing entries are rendered on the main screen; See More shows the last 20.
+  const recentOutgoing = useMemo(() => outgoingForTab(ledger, activeTab, 5), [ledger, activeTab]);
 
   return (
     <View style={styles.container}>
@@ -915,9 +783,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             {/* 2. Main Balance Display: Subtitle + Hero Large Typography Value */}
             <View style={styles.balanceDisplayWrap}>
               <Text style={styles.balanceSubtitle}>
-                {heldForTab > 0
-                  ? activeTab === 'cashback' ? 'Total Cashback' : 'Total CI Points'
-                  : activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
+                {activeTab === 'cashback' ? 'Rewards Wallet · Cashback' : 'Rewards Wallet · CI Points'}
               </Text>
               <Animated.Text
                 style={[
@@ -939,7 +805,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     {activeTab === 'cashback'
                       ? `₹${wallet.heldCashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                       : `${wallet.heldPoints.toLocaleString('en-IN')} pts`}{' '}
-                    on hold · confirming payment
+                    Pending · Releases when your bill payment is confirmed
                   </Text>
                 </View>
               ) : null}
@@ -955,94 +821,25 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             activeOpacity={0.88}
           >
             <Text style={styles.withdrawMainBtnText}>
-              {activeTab === 'cashback' ? 'Use at Checkout' : 'Withdraw!'}
+              {activeTab === 'cashback' ? 'Withdraw Cashback' : 'Withdraw CI Points'}
             </Text>
           </TouchableOpacity>
         </View>
 
-        {/* ─── LOWER SECTION: RECENT REWARDS & DOUBLE-ENTRY LEDGER ─── */}
+        {/* ─── RECENT OUTGOING (last 5) ─── */}
         <View style={styles.historySection}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <Text style={styles.historySectionTitle}>Recent Activity</Text>
-            {isRefreshing && (
-              <ActivityIndicator size="small" color="#A78BFA" />
-            )}
+            <Text style={styles.historySectionTitle}>Recent Outgoing</Text>
+            <TouchableOpacity onPress={() => setHistoryOpen(true)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Text style={styles.seeMoreText}>See More &gt;</Text>
+            </TouchableOpacity>
           </View>
 
-          {filteredLedger && filteredLedger.length > 0 ? (
+          {recentOutgoing.length > 0 ? (
             <View style={styles.historyList}>
-              {filteredLedger.map((item, idx) => {
-                const isPoints = activeTab === 'points';
-                const delta = isPoints ? item.points_delta : item.cash_paise_delta;
-                const isCredit = delta > 0;
-                const isLast = idx === filteredLedger.length - 1;
-                const formattedDate = item.created_at
-                  ? new Date(item.created_at).toLocaleDateString('en-IN', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })
-                  : 'Recent';
-
-                const { title, subtitleType } = formatLedgerEntry(
-                  item.description,
-                  item.tx_type,
-                  isCredit
-                );
-
-                return (
-                  <View key={item.id || idx} style={[styles.historyRow, isLast && styles.historyRowLast]}>
-                    <View style={styles.historyLeft}>
-                      <View
-                        style={{
-                          width: 44,
-                          height: 44,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        {isPoints ? (
-                          <CiCoinIcon size={30} />
-                        ) : (
-                          <CashIcon size={26} color={isCredit ? '#10B981' : '#EF4444'} />
-                        )}
-                      </View>
-                      <View style={styles.historyInfo}>
-                        <Text style={styles.historyTitle} numberOfLines={1}>
-                          {title}
-                        </Text>
-                        <Text style={styles.historySubtitle} numberOfLines={1}>
-                          {formattedDate} • {subtitleType}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text
-                        style={[
-                          styles.historyAmount,
-                          {
-                            color: isPoints
-                              ? isCredit
-                                ? '#FFFFFF'
-                                : '#EF4444'
-                              : isCredit
-                                ? '#10B981'
-                                : '#EF4444',
-                          },
-                        ]}
-                      >
-                        {isCredit ? '+' : '-'}
-                        {isPoints
-                          ? `${Math.abs(item.points_delta).toLocaleString('en-IN')} pts`
-                          : `₹${(Math.abs(item.cash_paise_delta) / 100).toFixed(2)}`}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.36)', marginTop: 2 }}>
-                        Bal: {isPoints ? `${item.balance_after_points.toLocaleString('en-IN')} pts` : `₹${(item.balance_after_paise / 100).toFixed(2)}`}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
+              {recentOutgoing.map((item, idx) => (
+                <WalletHistoryRow key={item.id || String(idx)} item={item} tab={activeTab} />
+              ))}
             </View>
           ) : (
             <View
@@ -1063,7 +860,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 <Circle cx="16" cy="14" r="1.5" fill="#64748b" />
               </Svg>
               <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '700', marginTop: 12 }}>
-                {activeTab === 'cashback' ? 'No Cashback Activity Yet' : 'No CI Points Activity Yet'}
+                {activeTab === 'cashback' ? 'No Cashback Outgoing Yet' : 'No CI Points Outgoing Yet'}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12.5, textAlign: 'center', marginTop: 4, maxWidth: 280 }}>
                 {activeTab === 'cashback'
@@ -1073,6 +870,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             </View>
           )}
         </View>
+
 
         <View style={{ height: Math.max(insets.bottom + 40, 60) }} />
       </ScrollView>
@@ -1084,9 +882,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         statusBarTranslucent
         navigationBarTranslucent
         animationType="fade"
-        onRequestClose={() => closeCautionSheet()}
+        onRequestClose={handleCautionCancel}
       >
-        <CikkaBlurBackdrop onPress={() => closeCautionSheet()} />
+        <CikkaBlurBackdrop onPress={handleCautionCancel} />
 
         <Animated.View
           style={[
@@ -1103,7 +901,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             {/* Header with Title, Subtitle, and Close Button */}
             <View style={styles.cautionHeaderRow}>
               <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={styles.cautionHeaderTitle}>In-Transit Order Caution</Text>
+                <Text style={styles.cautionHeaderTitle}>In-Transit Caution</Text>
                 <Text style={styles.cautionHeaderSubtitle}>
                   {isMultipleTransit
                     ? 'Your multiple products are in transit & exchange window'
@@ -1111,7 +909,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => closeCautionSheet()}
+                onPress={handleCautionCancel}
                 style={styles.cautionCloseBtn}
                 activeOpacity={0.7}
                 accessibilityLabel="Close"
@@ -1123,92 +921,26 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               </TouchableOpacity>
             </View>
 
-            {/* Product Item Row */}
-            <View style={styles.cautionProductRow}>
-              {isMultipleTransit ? (
-                <>
-                  {/* Multiple Products: Card Stacking Animation (Pure Product Photos) */}
-                  <InTransitCardStack
-                    photos={
-                      activeProtectedOrders.length > 0
-                        ? activeProtectedOrders.map((o) => ({ id: o.id, image: o.imageUrl, name: o.title }))
-                        : undefined
-                    }
-                    cardSize={52}
-                    width={56}
-                    height={66}
-                  />
+            {/* Affected orders (server-driven) */}
+            <View style={{ marginBottom: 12, gap: 8 }}>
+              {activeProtectedOrders.map((o) => (
+                <View key={o.id} style={styles.cautionProductRow}>
                   <View style={styles.cautionProductInfo}>
                     <View style={styles.cautionStatusRow}>
                       <View style={styles.cautionLiveBadgeWrap}>
                         <View style={styles.cautionPulseGreenDot} />
-                        <Text style={styles.cautionStatusText}>IN TRANSIT</Text>
+                        <Text style={styles.cautionStatusText}>{o.statusLabel}</Text>
                       </View>
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={toggleTransitScenario}
-                        style={styles.orderIdBadge}
-                        accessibilityRole="button"
-                        accessibilityLabel="Toggle transit scenario view"
-                      >
-                        <Text style={styles.orderIdBadgeText}>
-                          {activeProtectedOrders.length > 0 ? `${activeProtectedOrders.length} Items` : '4 Items'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <Text style={styles.cautionItemName} numberOfLines={1}>
-                      Multiple Orders in Transit
-                    </Text>
-                    <Text style={styles.cautionDeliveryDate} numberOfLines={1}>
-                      Active in delivery &amp; exchange window
-                    </Text>
-                  </View>
-                </>
-              ) : (
-                <>
-                  {/* Single Product: Exact Original Image & Details */}
-                  <View style={styles.cautionProductImgWrap}>
-                    <Image
-                      source={{
-                        uri:
-                          activeProtectedOrders[0]?.imageUrl ||
-                          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&q=80',
-                      }}
-                      style={styles.cautionProductImg}
-                      contentFit="cover"
-                      cachePolicy="memory-disk"
-                      transition={0}
-                    />
-                  </View>
-                  <View style={styles.cautionProductInfo}>
-                    <View style={styles.cautionStatusRow}>
-                      <View style={styles.cautionLiveBadgeWrap}>
-                        <View style={styles.cautionPulseGreenDot} />
-                        <Text style={styles.cautionStatusText}>
-                          {activeProtectedOrders[0]?.statusLabel || 'IN TRANSIT'}
-                        </Text>
+                      <View style={styles.orderIdBadge}>
+                        <Text style={styles.orderIdBadgeText}>{`#${o.orderNumber}`}</Text>
                       </View>
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={toggleTransitScenario}
-                        style={styles.orderIdBadge}
-                        accessibilityRole="button"
-                        accessibilityLabel="Toggle transit scenario view"
-                      >
-                        <Text style={styles.orderIdBadgeText}>
-                          {`#${activeProtectedOrders[0]?.orderNumber || 'CK-89421'}`}
-                        </Text>
-                      </TouchableOpacity>
                     </View>
-                    <Text style={styles.cautionItemName} numberOfLines={1}>
-                      {activeProtectedOrders[0]?.title || 'Sony WH-1000XM5 Headphones'}
-                    </Text>
-                    <Text style={styles.cautionDeliveryDate}>
-                      {activeProtectedOrders[0]?.subtext || 'Estimated delivery 28 Sep'}
-                    </Text>
+                    {o.subtext ? (
+                      <Text style={styles.cautionDeliveryDate} numberOfLines={1}>{o.subtext}</Text>
+                    ) : null}
                   </View>
-                </>
-              )}
+                </View>
+              ))}
             </View>
 
             {/* Warm Cream Caution Card */}
@@ -1216,11 +948,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               <Text style={styles.creamCautionTitle}>Rewards &amp; withdrawal caution</Text>
               <Text style={styles.creamCautionBody}>
                 {isMultipleTransit
-                  ? 'Withdrawing rewards early while your items are in transit or within the return window will lock your return & cancellation rights for these items.'
-                  : 'Withdrawing rewards early while your item is in transit or within the return window will lock your return & cancellation rights for this item.'}
-              </Text>
-              <Text style={styles.creamCautionBodyLast}>
-                Exchange remains active. Wait until the return window closes to keep returns unlocked.
+                  ? 'Withdrawing rewards early while your items are in transit or within the return window will lock your return & cancellation rights for these items. Item exchange window remains active.'
+                  : 'Withdrawing rewards early while your item is in transit or within the return window will lock your return & cancellation rights for this item. Item exchange window remains active.'}
               </Text>
             </View>
 
@@ -1229,13 +958,22 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               <TouchableOpacity
                 style={styles.cautionPrimaryBtn}
                 activeOpacity={0.88}
-                onPress={handleCautionAcknowledge}
+                onPress={handleCautionConfirm}
               >
-                <Text style={styles.cautionPrimaryBtnText}>Got It</Text>
+                <Text style={styles.cautionPrimaryBtnText}>Confirm &amp; Withdraw</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ alignItems: 'center', paddingVertical: 14 }}
+                activeOpacity={0.7}
+                onPress={handleCautionCancel}
+              >
+                <Text style={{ color: '#64748b', fontSize: 14, fontWeight: '700' }}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </Animated.View>
       </Modal>
+
+      <WalletHistorySheet visible={historyOpen} tab={activeTab} onClose={() => setHistoryOpen(false)} />
 
       {/* ─── 2. EXACT WITHDRAW MODAL (MATCHING SCREENS.HTML & REFS 4, 5) ─── */}
       <Modal
@@ -1313,9 +1051,19 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                   </Text>
                   <Text style={styles.withdrawAvailableText}>
                     {activeTab === 'cashback'
-                      ? `Available balance: ₹${formatWithdrawalValue(available, true)}`
-                      : `Available balance: ${available.toLocaleString('en-IN')} pts`}
+                      ? `Rewards Wallet: ₹${formatWithdrawalValue(available, false)}`
+                      : `Rewards Wallet: ${available.toLocaleString('en-IN')} pts`}
+                    {freeForTab < available
+                      ? activeTab === 'cashback'
+                        ? ` • ₹${freeForTab.toLocaleString('en-IN')} free to withdraw`
+                        : ` • ${freeForTab.toLocaleString('en-IN')} pts free to withdraw`
+                      : ''}
                   </Text>
+                  {freeForTab < available ? (
+                    <Text style={[styles.withdrawAvailableText, { fontSize: 12, opacity: 0.75 }]}>
+                      Withdrawing more than the free amount locks return &amp; cancellation on in-transit orders.
+                    </Text>
+                  ) : null}
 
                   {/* Amount Input Box */}
                   <View style={styles.exactInputContainer}>
@@ -1329,7 +1077,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                         if (withdrawError) setWithdrawError(null);
                         setWithdrawAmount(text);
                       }}
-                      keyboardType={activeTab === 'cashback' ? 'decimal-pad' : 'numeric'}
+                      keyboardType="number-pad"
                       placeholder="0"
                       placeholderTextColor="rgba(255, 255, 255, 0.3)"
                       selectionColor="#A78BFA"
@@ -1382,7 +1130,10 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                       <Text style={styles.transferNoteTitle}>Withdrawal Transfer Note</Text>
                     </View>
                     <Text style={styles.transferNoteBody}>
-                      Transfers directly to your Cikka Account. Early withdrawal locks return/cancellation for in-transit items.
+                      {confirmedMode === 'cashback' || activeTab === 'cashback'
+                        ? 'Withdrawn cashback becomes available as Apply Cashback in Mall checkout. '
+                        : 'Withdrawn CI Points show up as your CI Points balance in the Reward Store. '}
+                      Early withdrawal can lock return/cancellation for in-transit items.
                     </Text>
                   </View>
 
@@ -1401,7 +1152,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                       styles.exactWithdrawPrimaryBtn,
                       isWithdrawDisabled && { opacity: 0.45 },
                     ]}
-                    onPress={handleProceedWithdraw}
+                    onPress={() => handleProceedWithdraw(false)}
                     activeOpacity={0.88}
                     disabled={isWithdrawDisabled}
                   >
@@ -1428,7 +1179,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 />
               </Svg>
 
-              <Text style={styles.successStepTitle}>{confirmedMode === 'cashback' ? 'Withdrawal Successful!' : 'Redeemed Successfully!'}</Text>
+              <Text style={styles.successStepTitle}>Withdrawal successful!</Text>
 
               <Text style={styles.successStepDesc}>
                 <Text style={styles.successStepDescBold}>
@@ -1442,11 +1193,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     })()
                     : `${confirmedAmount} CI Points`}
                 </Text>
-                {confirmedMode === 'cashback' ? ' successfully withdrawn from your wallet.' : ' redeemed from your wallet.'}
+                {' withdrawn from your Rewards Wallet.'}
               </Text>
 
               <Text style={styles.successStepSubDesc}>
-                Your updated balance is shown in your Rewards Wallet.
+                {confirmedMode === 'cashback' ? 'Use it in Mall checkout under Apply Cashback.' : 'It now shows as your CI Points balance in the Reward Store.'}
               </Text>
 
               <TouchableOpacity
@@ -1467,6 +1218,25 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 // ─── STYLESHEET (PIXEL-PERFECT AS PER SCREENS.HTML) ───
 
 const styles = StyleSheet.create({
+  mainAccountCard: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    padding: 16,
+  },
+  mainAccountHint: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 4, marginBottom: 8 },
+  mainAccountRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  mainAccountLabel: { color: 'rgba(255,255,255,0.55)', fontSize: 12.5, fontWeight: '600' },
+  mainAccountValue: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', marginTop: 2 },
+  mainWithdrawBtn: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  mainWithdrawBtnText: { color: '#09090b', fontSize: 13.5, fontWeight: '800' },
+  seeMoreText: { color: '#A78BFA', fontSize: 13.5, fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: '#000000',

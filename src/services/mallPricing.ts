@@ -186,10 +186,9 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   const userCashback = typeof request.availableCashback === 'number'
     ? Math.max(0, request.availableCashback)
     : 0;
-  const maxCashbackUsable = Math.min(Math.floor(userCashback), 200);
-  const cashbackDiscount = (request.useCashback && maxCashbackUsable > 0)
-    ? Math.min(Math.round(subtotal * 0.2), maxCashbackUsable)
-    : 0;
+  // The client-supplied cashback figure is untrusted: it is shown as the balance (display only)
+  // and never reduces the amount charged. The server applies cashback from its own DB balance.
+  const cashbackDiscount = 0;
   const couponDiscount = 0;
   const ciPointsDiscount = 0;
   const totalDiscount = cashbackDiscount + couponDiscount + ciPointsDiscount;
@@ -237,7 +236,6 @@ export const fetchMallQuote = async (request: QuoteRequest): Promise<MallQuote> 
         useCashback: Boolean(request.useCashback),
         couponCode: request.couponCode || null,
         useCiPoints: Boolean(request.useCiPoints),
-        availableCashback: request.availableCashback ?? 0,
         ...(request.pincode ? { pincode: request.pincode } : {}),
         ...(request.exchange ? { exchange: request.exchange } : {}),
       }),
@@ -298,6 +296,15 @@ export const describeQuoteError = (err: unknown, fallback = 'Could not price you
         return 'There is nothing to pay for this order.';
       case 'AMOUNT_TOO_SMALL':
         return 'The minimum payable amount is ₹1.';
+      case 'UNDERPAID':
+        return 'The amount paid was less than the order total, so the order was not placed. If money was debited it will be refunded.';
+      case 'QUOTE_MISMATCH':
+      case 'AMOUNT_QUOTE_MISMATCH':
+      case 'QUOTE_EXPIRED':
+        return 'The price changed while you were checking out. Please review the updated total and try again.';
+      case 'ITEMS_REQUIRED':
+      case 'CART_REQUIRED':
+        return 'We could not read the items in your bag. Please go back and try again.';
       default:
         break;
     }

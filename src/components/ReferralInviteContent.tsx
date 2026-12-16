@@ -1,13 +1,62 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { apiRequest } from '@/api/client';
+
+export interface ReferralSummary {
+  code?: string;
+  totalReferrals?: number;
+  successful?: number;
+  pendingHold?: { refereeMasked?: string; points?: number; status?: string; triggerType?: string }[];
+  /** PENDING_HOLD / RELEASED / REVERSED rows (VOID is hidden by the server). */
+  referrals?: { refereeMasked?: string; points?: number; status?: string; triggerType?: string; createdAt?: string }[];
+  nextSlotPoints?: number;
+  tiers?: { slot: number; points: number }[];
+  minBillAmount?: number;
+}
+
+const DEFAULT_TIERS = [
+  { slot: 1, points: 300 },
+  { slot: 2, points: 200 },
+  { slot: 3, points: 50 },
+];
+
+const escapeHtml = (v: unknown): string =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
+function buildSummaryHtml(summary?: ReferralSummary | null): string {
+  const tiers = summary?.tiers?.length ? summary.tiers : DEFAULT_TIERS;
+  const minBill = Number(summary?.minBillAmount) || 250;
+  const label = (t: { slot: number; points: number }, idx: number) =>
+    idx === tiers.length - 1 && t.slot >= 3
+      ? `${t.slot}rd+ referral`
+      : `${t.slot}${t.slot === 1 ? 'st' : t.slot === 2 ? 'nd' : 'rd'} referral`;
+  const ladder = tiers
+    .map((t, i) => `<div class="tier"><span>${label(t, i)}</span><strong>${Number(t.points)} pts${i === tiers.length - 1 ? ' each' : ''}</strong></div>`)
+    .join('');
+  const list = (summary?.referrals || summary?.pendingHold || [])
+    .filter((r) => String(r.status || '').toUpperCase() !== 'VOID')
+    .map((r) => {
+      const st = String(r.status || 'HOLD').toUpperCase();
+      const cls = st === 'RELEASED' ? 'ok' : st === 'REVERSED' ? 'bad' : 'hold';
+      const shown = st === 'PENDING_HOLD' ? 'HOLD' : st;
+      return `<div class="ref-row"><span>${escapeHtml(r.refereeMasked || 'Friend')}</span><span>${Number(r.points) || 0} pts</span><em class="chip ${cls}">${escapeHtml(shown)}</em></div>`;
+    })
+    .join('');
+  return `
+    <div class="invite-extra">
+      <div class="tier-card">${ladder}<div class="tier-note">Unlimited referrals.</div></div>
+      <p class="rule">A referral counts when your friend completes their profile and makes a first bill payment of &#8377;${minBill} or more, or a Mall order. C-Cart (&#8377;11.79) orders don't count. Points stay on HOLD until the payment or order is confirmed, then are released to your Rewards Wallet.</p>
+      ${list ? `<div class="ref-list"><div class="ref-title">Your referrals${summary?.successful != null ? ` &middot; ${Number(summary.successful)} released` : ''}</div>${list}</div>` : ''}
+    </div>`;
+}
 
 interface ReferralInviteContentProps {
   referralCode: string;
   onAction: (rawData: string) => void;
 }
 
-export function buildReferralInviteHtml(referralCode: string): string {
+export function buildReferralInviteHtml(referralCode: string, summary?: ReferralSummary | null): string {
   const safeCode = referralCode.replace(/[<>&"']/g, '');
 
   return `<!DOCTYPE html>
@@ -59,7 +108,8 @@ export function buildReferralInviteHtml(referralCode: string): string {
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
+      overflow-y: auto;
       padding: 10px 20px 18px;
       border: 1px solid oklch(0.28 0.004 285 / 48%);
       border-radius: 30px;
@@ -90,9 +140,9 @@ export function buildReferralInviteHtml(referralCode: string): string {
     .invite-artwork-frame {
       position: relative;
       width: min(100%, 340px);
-      min-height: 190px;
-      max-height: 265px;
-      flex: 1 1 auto;
+      min-height: 150px;
+      max-height: 170px;
+      flex: 0 0 auto;
       margin: 2px 0 4px;
       display: flex;
       align-items: center;
@@ -165,6 +215,19 @@ export function buildReferralInviteHtml(referralCode: string): string {
       text-align: center;
     }
 
+    .invite-extra { width: 100%; flex: 0 0 auto; margin-bottom: 14px; }
+    .tier-card { background: var(--invite-row); border-radius: 18px; padding: 8px 16px; }
+    .tier { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; color: var(--invite-copy); }
+    .tier strong { color: var(--foreground); font-weight: 600; }
+    .tier-note { font-size: 12px; color: var(--invite-copy); padding: 2px 0 6px; }
+    .rule { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--invite-copy); }
+    .ref-list { margin-top: 12px; }
+    .ref-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .ref-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; margin-bottom: 6px; border-radius: 12px; background: var(--invite-row); font-size: 13px; color: var(--invite-copy); }
+    .chip { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; letter-spacing: 0.4px; }
+    .chip.hold { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .chip.ok { background: rgba(16,185,129,0.16); color: #34d399; }
+    .chip.bad { background: rgba(239,68,68,0.16); color: #f87171; }
     .invite-count-row {
       width: 100%;
       min-height: 56px;
@@ -353,8 +416,9 @@ export function buildReferralInviteHtml(referralCode: string): string {
       </div>
     </div>
     <p class="invite-description">
-      Share your referral code with friends. You earn 300 CI Points on their first bill pay/shop &amp; KYC verified.
+      Share your referral code with friends and earn CI Points when they complete their first qualifying bill or Mall order.
     </p>
+    ${buildSummaryHtml(summary)}
     <div class="invite-count-row">
       <span>Your Referral Code</span>
       <strong>${safeCode}</strong>
@@ -387,7 +451,19 @@ export const ReferralInviteContent: React.FC<ReferralInviteContentProps> = ({
   referralCode,
   onAction,
 }) => {
-  const html = useMemo(() => buildReferralInviteHtml(referralCode), [referralCode]);
+  const [summary, setSummary] = useState<ReferralSummary | null>(null);
+  useEffect(() => {
+    let alive = true;
+    apiRequest<{ success?: boolean } & ReferralSummary>('/referral/summary', { timeoutMs: 8000 })
+      .then((res) => {
+        if (alive && res && (res.success === undefined || res.success)) setSummary(res);
+      })
+      .catch(() => { /* endpoint optional: the static ladder still renders */ });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const html = useMemo(() => buildReferralInviteHtml(referralCode, summary), [referralCode, summary]);
 
   if (Platform.OS === 'web') {
     return (
@@ -411,7 +487,7 @@ export const ReferralInviteContent: React.FC<ReferralInviteContentProps> = ({
       source={{ html }}
       onMessage={(event: WebViewMessageEvent) => onAction(event.nativeEvent.data)}
       style={styles.webview}
-      scrollEnabled={false}
+      scrollEnabled
       bounces={false}
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}

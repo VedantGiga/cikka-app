@@ -134,7 +134,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'AI Ambassador Capabilities',
     shortTitle: 'Bot Capabilities',
     responses: [
-      'I am your personal Cikka AI Ambassador! Here is everything I can do for you right now:\n\n1. **Cikka Pay Assistance**: Check pending dues across your cards, explain statement timelines, guide instant zero-fee bill payments, and investigate transactions.\n2. **Cikka Mall Intelligence**: Track your active orders with live updates, cancel orders before dispatch, and explain our 7-day return policy.\n3. **Rewards Management**: Show your CI Points and cashback balance, and explain how to use them on Cikka Mall to save more.\n4. **Security & Account**: Help you enable Biometric App Lock, update account details, verify KYC, and protect your privacy.\n5. **Instant Dispute Resolution**: Guide you through RBI-mandated auto-reversals and escalate urgent tickets directly to human specialists.',
+      'I am your personal Cikka AI Ambassador! Here is everything I can do for you right now:\n\n1. **Cikka Pay Assistance**: Check pending dues across your cards, explain statement timelines, guide instant zero-fee bill payments, and investigate transactions.\n2. **Cikka Mall Intelligence**: Track your active orders with live updates, cancel orders before dispatch, and explain our 7-day return policy.\n3. **Rewards Management**: Show your CI Points and cashback balance, and explain how to use them on Cikka Mall to save more.\n4. **Security & Account**: Help you enable Biometric App Lock, update account details, and protect your privacy.\n5. **Instant Dispute Resolution**: Guide you through RBI-mandated auto-reversals and escalate urgent tickets directly to human specialists.',
     ],
     suggestedQuestions: [
       'What are my pending bills?',
@@ -793,7 +793,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Rewards Wallet Cashback & CI Points Explained',
     shortTitle: 'Rewards Wallet',
     responses: [
-      'Whatever **Cashback** and **CI Points** Cikka offers on any transaction over **Cikka Pay** and **Cikka Mall** are credited directly into your **Rewards Wallet**:\n\n• **Cashback Usage**: Cashback is redeemable **only for Cikka Mall product purchases** (not on any bill payments and cannot be withdrawn to a bank account).\n• **CI Points Usage**: CI Points can be used to get **products free of cost on Cikka Mall** and to unlock **brand coupons & vouchers on the Rewards Store**.\n• **Claiming to Main Cikka Account**: Eligible rewards from your Rewards Wallet can be claimed into your **main Cikka account** based on order return and cancellation parameters.',
+      'Whatever **Cashback** and **CI Points** Cikka offers on any transaction over **Cikka Pay** and **Cikka Mall** are credited directly into your **Rewards Wallet**:\n\n• **Cashback Usage**: Cashback is redeemable **only for Cikka Mall product purchases** (not on any bill payments and cannot be withdrawn to a bank account).\n• **CI Points Usage**: CI Points can be used to get **products free of cost on Cikka Mall** and to unlock **brand coupons & vouchers on the Rewards Store**.\n• **Withdrawing from your Rewards Wallet**: Withdraw cashback to use it as **Apply Cashback** in Mall checkout, or withdraw CI Points to spend them in the Reward Store (subject to order return and cancellation rules).',
     ],
     suggestedQuestions: [
       'How do I claim rewards to my main Cikka account?',
@@ -812,10 +812,10 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     id: 'kb_cashback_withdrawal',
     intentId: 'rewards.cashback_withdrawal',
     category: 'rewards',
-    title: 'Claiming Rewards to Your Main Cikka Account',
-    shortTitle: 'Claim Rewards',
+    title: 'Withdrawing Rewards from Your Rewards Wallet',
+    shortTitle: 'Withdraw Rewards',
     responses: [
-      'All rewards (Cashback & CI Points) earned on Cikka Pay and Cikka Mall go directly into your **Rewards Wallet**. You can claim them into your **main Cikka account** (not to a bank account) subject to return and cancellation rules:\n\n1. Open the **Rewards Wallet** tab.\n2. Select eligible rewards once the order return/cancellation window clears.\n3. Tap **Claim to Cikka Account**.\n\n• **Cashback** can only be redeemed on **Cikka Mall** product purchases (not on bill payments).\n• **CI Points** can be redeemed for **free-of-cost products on Cikka Mall** and **brand coupons & vouchers on the Rewards Store**.',
+      'All rewards (Cashback & CI Points) earned on Cikka Pay and Cikka Mall go directly into your **Rewards Wallet**. You can withdraw them from the Rewards Wallet (not to a bank account) to use them: cashback appears as **Apply Cashback** in Mall checkout and CI Points appear as your CI Points balance in the Reward Store, subject to return and cancellation rules:\n\n1. Open the **Rewards Wallet** tab.\n2. Select eligible rewards once the order return/cancellation window clears.\n3. Tap **Withdraw** for Cashback or CI Points.\n\n• **Cashback** can only be redeemed on **Cikka Mall** product purchases (not on bill payments).\n• **CI Points** can be redeemed for **free-of-cost products on Cikka Mall** and **brand coupons & vouchers on the Rewards Store**.',
     ],
     suggestedQuestions: [
       'When are cashback and CI Points credited?',
@@ -935,7 +935,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     metadata: { verified: true, module: 'Rewards' },
   },
 
-  // ── 6. ACCOUNT, KYC & SECURITY ──
+  // ── 6. ACCOUNT & SECURITY ──
   'account.security': {
     id: 'kb_security',
     intentId: 'account.security',
@@ -947,7 +947,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     suggestedQuestions: [
       'How does biometric app lock work?',
-      'Why is PAN verification required for KYC?',
+      'Is my personal and financial data safe?',
       'What happens if my payment fails?',
     ],
     actionHook: {
@@ -1026,11 +1026,12 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     title: 'Changing Registered Mobile Number',
     shortTitle: 'Change Mobile Number',
     responses: [
-      'Changing your registered mobile number is **not possible** once your account is created.\n\nBecause your mobile number is permanently tied to your financial identity, KYC/PAN verification, and BBPS card linking, it cannot be updated or transferred to a new number.\n\nIf you need to use a new mobile number, please create a new Cikka account with that number or raise a support ticket below for assistance.',
+      'Changing your registered mobile number is **not possible** once your account is created.\n\nBecause your mobile number is permanently tied to your financial identity, account identity, and BBPS card linking, it cannot be updated or transferred to a new number.\n\nIf you need to use a new mobile number, please create a new Cikka account with that number or raise a support ticket below for assistance.',
     ],
     suggestedQuestions: [
       'How to update email address?',
-      'Why is PAN verification required?',
+      'How to enable biometric app lock?',
+      'How to update registered mobile number?',
       'How to enable biometric app lock?',
     ],
     actionHook: {
@@ -1059,28 +1060,6 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
       type: 'navigate',
       screen: 'profile',
       label: 'Update Email in Profile →',
-    },
-    metadata: { verified: true, module: 'Account' },
-  },
-
-  'account.kyc_pan': {
-    id: 'kb_kyc_pan',
-    intentId: 'account.kyc_pan',
-    category: 'account',
-    title: 'PAN Card Verification & KYC Compliance',
-    shortTitle: 'KYC & PAN Verification',
-    responses: [
-      'Why is PAN verification needed on Cikka?\n\n• **Regulatory Compliance**: As an RBI-regulated fintech ecosystem, financial platforms are mandated under Prevention of Money Laundering (PMLA) norms to verify identity for high-value credit card bill payments.\n• **Higher Limits**: Completing your PAN verification unlocks unlimited monthly bill payments and instantaneous bank withdrawals for your cashback balance.\n• **100% Secure**: Your PAN data is encrypted and validated directly against the NSDL / Income Tax database. It is never shared or misused.',
-    ],
-    suggestedQuestions: [
-      'Is my personal and financial data safe?',
-      'What are my pending bills?',
-      'How do I claim rewards to my main Cikka account?',
-    ],
-    actionHook: {
-      type: 'navigate',
-      screen: 'profile',
-      label: 'Complete KYC →',
     },
     metadata: { verified: true, module: 'Account' },
   },

@@ -64,7 +64,7 @@ export default function OtpRoute() {
       data={params}
       loading={loading}
       onNavigate={(screen, data) => {
-          if (screen === 'first-card' || screen === 'auth-pan') {
+          if (screen === 'first-card') {
             handleVerifyOtp(data?.phone || phoneParam, data?.otp || '');
           }
         }

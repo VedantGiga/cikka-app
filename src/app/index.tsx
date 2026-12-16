@@ -47,7 +47,7 @@ export default function Index() {
         router.replace('/(auth)/onboarding');
         return;
       }
-      // Enforce mandatory onboarding after a cold start too (PAN → first card).
+      // Enforce mandatory onboarding after a cold start too (first card).
       // If the server can't be reached, fall back to the normal app entry.
       let step: string | undefined;
       try {
@@ -56,7 +56,7 @@ export default function Index() {
       } catch {
         step = undefined;
       }
-        if (step === 'PAN_REQUIRED' || step === 'CARD_REQUIRED') {
+        if (step === 'CARD_REQUIRED') {
           router.replace('/(auth)/first-card' as any);
         } else if (!hasSecurityConfigured) {
           router.replace('/(auth)/security-choice' as any);

@@ -98,12 +98,10 @@ const HINGLISH_PHRASE_MAP: [RegExp, string][] = [
   [/bank\s+me\s+kaise\s+transfer\s+kare/gi, 'how to withdraw wallet cashback to upi'],
   [/cashback\s+kab\s+aayega/gi, 'when are cashback and ci points credited'],
 
-  // Account / KYC / Security
+  // Account / Security
   [/phone\s+number\s+change/gi, 'how to change registered mobile number'],
   [/mobile\s+number\s+badalna/gi, 'how to change registered mobile number'],
   [/email\s+change\s+karna/gi, 'how to change email address'],
-  [/kyc\s+kaise\s+kare/gi, 'kyc pan card verification'],
-  [/pan\s+card\s+kyu/gi, 'kyc pan card verification'],
   [/app\s+lock\s+kaise/gi, 'how does biometric app lock work'],
   [/fingerprint\s+kaise\s+lagaye/gi, 'how does biometric app lock work'],
   [/account\s+delete\s+kaise/gi, 'how to delete cikka account'],

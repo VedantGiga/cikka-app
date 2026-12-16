@@ -130,6 +130,30 @@ interface UserOrderItem {
   date: string;
   deliveredDate?: string;
   returnWindowEnded?: boolean;
+  returnWindowEndsAt?: string | null;
+  /** Policy label from the server, e.g. "7-day return", "Non-returnable". */
+  returnPolicy?: string;
+  returnedSummary?: { returnedQty: number; totalQty: number };
+  exchangesLeft?: number;
+  /** Server-driven action flags (undefined when the backend did not send them). */
+  canCancel?: boolean;
+  canReturn?: boolean;
+  canExchange?: boolean;
+  /** Line items from GET /user/orders/my-orders. */
+  items?: {
+    id?: string;
+    productId: string;
+    variantId?: string;
+    name: string;
+    quantity: number;
+    returnedQty?: number;
+    returnableQty?: number;
+    hasActiveReturn?: boolean;
+    canReturn?: boolean;
+    canExchange?: boolean;
+    returnWindowEnded?: boolean;
+    returnPolicy?: string;
+  }[];
   status: 'IN_TRANSIT' | 'DELIVERED' | 'EXCHANGE_IN_PROGRESS' | 'CANCELLED' | 'SUCCESS';
   statusText: string;
   statusSubtext: string;
@@ -746,20 +770,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
 
     try {
-      const withdrawnOrdersKey = getUserScopedKey(STORAGE_BASE_KEYS.REWARD_WITHDRAWN_ORDERS, requestUserId);
-      let withdrawnOrderIds: string[] = [];
-      if (withdrawnOrdersKey) {
-        try {
-          const rawWithdrawn = await AsyncStorage.getItem(withdrawnOrdersKey);
-          if (rawWithdrawn) {
-            const parsed = JSON.parse(rawWithdrawn);
-            if (Array.isArray(parsed)) {
-              withdrawnOrderIds = parsed.map(String);
-            }
-          }
-        } catch { }
-      }
-
       const res = await apiRequest<{ success: boolean; orders?: any[]; data?: { orders?: any[] }; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
       if (activeUserIdRef.current !== requestUserId) {
         return;
@@ -806,7 +816,38 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             }
             return o.deliveredDate;
           })(),
-          returnWindowEnded: o.returnWindowEnded ?? false,
+          // Server-driven (per-item policy windows); no local estimate
+          returnWindowEnded: Boolean(o.returnWindowEnded),
+          returnWindowEndsAt: o.returnWindowEndsAt || null,
+          returnPolicy: typeof o.returnPolicy === 'string' ? o.returnPolicy : undefined,
+          returnedSummary: o.returnedSummary && typeof o.returnedSummary === 'object'
+            ? {
+              returnedQty: Number(o.returnedSummary.returnedQty) || 0,
+              totalQty: Number(o.returnedSummary.totalQty) || 0,
+            }
+            : undefined,
+          exchangesLeft: Number.isFinite(Number(o.exchangesLeft)) ? Number(o.exchangesLeft) : undefined,
+          canCancel: typeof o.canCancel === 'boolean' ? o.canCancel : undefined,
+          canReturn: typeof o.canReturn === 'boolean' ? o.canReturn : undefined,
+          canExchange: typeof o.canExchange === 'boolean' ? o.canExchange : undefined,
+          items: Array.isArray(o.items)
+            ? o.items
+              .filter((it: any) => it && it.productId)
+              .map((it: any) => ({
+                id: it.id,
+                productId: String(it.productId),
+                ...(it.variantId ? { variantId: String(it.variantId) } : {}),
+                name: String(it.name || 'Product'),
+                quantity: Number(it.quantity) || 1,
+                returnedQty: Number(it.returnedQty) || 0,
+                returnableQty: Number.isFinite(Number(it.returnableQty)) ? Number(it.returnableQty) : undefined,
+                hasActiveReturn: Boolean(it.hasActiveReturn),
+                canReturn: typeof it.canReturn === 'boolean' ? it.canReturn : undefined,
+                canExchange: typeof it.canExchange === 'boolean' ? it.canExchange : undefined,
+                returnWindowEnded: typeof it.returnWindowEnded === 'boolean' ? it.returnWindowEnded : undefined,
+                returnPolicy: typeof it.returnPolicy === 'string' ? it.returnPolicy : undefined,
+              }))
+            : undefined,
           status: (o.status === 'DELIVERED'
             ? 'DELIVERED'
             : o.status === 'CANCELLED' || o.status === 'RETURNED'
@@ -816,12 +857,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 : 'IN_TRANSIT') as UserOrderItem['status'],
           statusText: o.statusText || 'In transit',
           statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
-          rewardWithdrawn: Boolean(
-            o.rewardWithdrawn ||
-            withdrawnOrderIds.includes(String(o.id)) ||
-            (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
-            withdrawnOrderIds.includes(String(o.orderNumber || ''))
-          ),
+          // Server-driven only (order.rewardLockedAt)
+          rewardWithdrawn: Boolean(o.rewardWithdrawn),
           courier: cleanCourierDisplay(o.courier),
           trackingNumber: o.trackingNumber || null,
           shipwayOrderId: o.shipwayOrderId || o.id || null,
@@ -847,7 +884,119 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   /** Only live orders that have not been dispatched yet (PENDING / PACKED) can be cancelled in-app. */
   const canCancelOrder = (order: UserOrderItem) =>
-    Boolean(order.isLive) && (order.backendStatus === 'PENDING' || order.backendStatus === 'PACKED');
+    Boolean(order.isLive) &&
+    (typeof order.canCancel === 'boolean'
+      ? order.canCancel || Boolean(order.rewardWithdrawn) // locked orders still show the explanatory sheet
+      : order.backendStatus === 'PENDING' || order.backendStatus === 'PACKED');
+
+  const describeReturnApiError = (err: any, kind: 'return' | 'exchange'): string => {
+    const code: string | undefined = isApiError(err) ? err.code || err.body?.code : err?.code;
+    const status = isApiError(err) ? err.status : undefined;
+    const serverMsg = isApiError(err) ? err.body?.error || err.message : err?.message;
+    if (status === 401 || code === 'AUTH_REQUIRED') return 'Please sign in again to continue.';
+    switch (code) {
+      case 'REWARD_LOCKED':
+        return 'You withdrew rewards earned on this order early, so return and cancellation are locked for it.';
+      case 'RETURN_WINDOW_CLOSED':
+        return 'The return window for this order has closed.';
+      case 'RETURN_ALREADY_OPEN':
+        return 'A return is already open for this item.';
+      case 'RETURN_ALREADY_RETURNED':
+        return 'This item has already been returned.';
+      case 'RETURN_QTY_INVALID':
+        return 'Please choose a valid quantity to return.';
+      case 'RETURN_QTY_EXCEEDED':
+        return 'You are trying to return more units than are still returnable.';
+      case 'PRODUCT_REQUIRED':
+        return 'Please choose which item you are returning.';
+      case 'VARIANT_REQUIRED':
+        return 'Please choose which variant you are returning.';
+      case 'ORDER_NOT_FOUND':
+        return 'We could not find this order.';
+      case 'DELIVERY_DATE_MISSING':
+        return 'We could not confirm the delivery date yet. Please try again later or contact support.';
+      case 'RETURN_NOT_ALLOWED':
+        return 'This order cannot be returned.';
+      case 'RETURN_NOT_DELIVERED':
+        return 'You can request a return only after the order is delivered.';
+      case 'RETURN_USE_CANCEL':
+        return 'This order has not been dispatched yet. Please cancel it instead.';
+      case 'C_CART_NO_RETURN':
+        return 'C-Cart (CI Points) products cannot be returned or exchanged.';
+      case 'NO_PRODUCT':
+        return 'That product is not part of this order.';
+      case 'EXCHANGE_LIMIT_REACHED':
+        return 'You have reached the exchange limit for this order.';
+      case 'EXCHANGE_NOT_ALLOWED':
+        return 'This order cannot be exchanged.';
+      case 'EXCHANGE_WINDOW_CLOSED':
+        return 'The exchange window for this order has closed.';
+      case 'EXCHANGE_NOT_DELIVERED':
+        return 'You can request an exchange only after the order is delivered.';
+      default:
+        return serverMsg || `Could not submit your ${kind} request. Please try again.`;
+    }
+  };
+
+  const [returnItemId, setReturnItemId] = useState<string | null>(null);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [returnError, setReturnError] = useState<string | null>(null);
+  const [returnQty, setReturnQty] = useState(1);
+  const returnableOf = (it?: { quantity: number; returnedQty?: number; returnableQty?: number } | null) =>
+    it ? Math.max(0, it.returnableQty ?? it.quantity - (it.returnedQty || 0)) : 0;
+  const canReturnItem = (it: NonNullable<UserOrderItem['items']>[number]) =>
+    it.canReturn !== false && !it.hasActiveReturn && !it.returnWindowEnded && returnableOf(it) > 0;
+  useEffect(() => {
+    const list = selectedOrder?.items || [];
+    const first = list.find(canReturnItem) || list[0];
+    setReturnItemId(first?.productId ?? null);
+    setReturnQty(Math.max(1, returnableOf(first)));
+    setReturnError(null);
+  }, [selectedOrder?.id, activeDrawer === 'returnOrder']);
+
+  const handleSubmitReturn = useCallback(async () => {
+    const order = selectedOrder;
+    if (!order || isSubmittingReturn) return;
+    if (!order.isLive) {
+      showToast('Returns are available for Cikka Mall orders placed in the app.');
+      return;
+    }
+    const chosen = order.items?.find((it) => it.productId === returnItemId) || order.items?.[0];
+    const productId = chosen?.productId;
+    const qty = chosen ? Math.min(Math.max(1, returnQty), Math.max(1, returnableOf(chosen))) : undefined;
+    setIsSubmittingReturn(true);
+    setReturnError(null);
+    try {
+      const res = await apiRequest<{ success?: boolean; error?: string; code?: string }>('/returns/request', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId: order.internalId || order.id,
+          ...(productId ? { productId } : {}),
+          ...(chosen?.variantId ? { variantId: chosen.variantId } : {}),
+          ...(qty ? { quantity: qty } : {}),
+          reason: returnReason,
+        }),
+      });
+      if (res?.success === false) {
+        const e: any = new Error(res.error || 'Return request failed');
+        e.code = res.code;
+        throw e;
+      }
+      // Partial returns leave the order DELIVERED; the refetch below brings the real status.
+      showToast('Return requested. Your refund is issued once the seller receives your item.');
+      setActiveDrawer('orders');
+      fetchBackendOrders();
+    } catch (err: any) {
+      const code = isApiError(err) ? err.code || err.body?.code : err?.code;
+      if (code === 'RETURN_WINDOW_CLOSED' || code === 'REWARD_LOCKED' || code === 'RETURN_ALREADY_OPEN') {
+        fetchBackendOrders();
+      }
+      setReturnError(describeReturnApiError(err, 'return'));
+    } finally {
+      setIsSubmittingReturn(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedOrder, isSubmittingReturn, returnItemId, returnQty, returnReason, fetchBackendOrders]);
 
   const handleConfirmCancelOrder = useCallback(async () => {
     const order = selectedOrder;
@@ -873,9 +1022,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       fetchBackendOrders();
     } catch (err: any) {
       const code = isApiError(err) ? err.code || err.body?.code : undefined;
-      if (code === 'ORDER_ALREADY_DISPATCHED') fetchBackendOrders();
+      if (code === 'ORDER_ALREADY_DISPATCHED' || code === 'REWARD_LOCKED') fetchBackendOrders();
       setCancelOrderError(
-        (isApiError(err) && (err.body?.error || err.message)) ||
+        code === 'REWARD_LOCKED'
+          ? 'You withdrew rewards earned on this order early, so cancellation is locked for it.'
+          : code === 'ORDER_ALREADY_DISPATCHED'
+            ? 'This order has already been dispatched, so it can no longer be cancelled. You can request a return after delivery.'
+            : (isApiError(err) && (err.body?.error || err.message)) ||
         err?.message ||
         'Could not cancel this order. Please try again.'
       );
@@ -2979,7 +3132,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
                               {canCancelOrder(order) && (
                                 <TouchableOpacity
-                                  style={styles.orderCancelLightBtn}
+                                  style={[styles.orderCancelLightBtn, order.rewardWithdrawn && { opacity: 0.5 }]}
+                                  accessibilityState={{ disabled: Boolean(order.rewardWithdrawn) }}
                                   activeOpacity={0.8}
                                   onPress={() => {
                                     setSelectedOrder(order);
@@ -3002,13 +3156,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                             </View>
                           )}
 
+                          {isDelivered && order.returnedSummary && order.returnedSummary.returnedQty > 0 ? (
+                            <Text style={{ marginTop: 8, fontSize: 12, color: '#475569', fontWeight: '600' }}>
+                              {order.returnedSummary.returnedQty} of {order.returnedSummary.totalQty} items returned
+                              {' · '}refund is issued once the seller receives your item
+                            </Text>
+                          ) : null}
                           {isDelivered && (
                             <View style={{ marginTop: 12 }}>
                               {order.returnWindowEnded ? (
                                 /* Window Ended Layout (Matching Reference Photo 3) */
                                 <View style={styles.exactOrderActionsRow}>
                                   <View style={styles.orderWindowEndedBtn}>
-                                    <Text style={styles.orderWindowEndedBtnText}>7-Day Window Ended</Text>
+                                    <Text style={styles.orderWindowEndedBtnText}>{order.returnPolicy && /non|exchange only/i.test(order.returnPolicy) ? order.returnPolicy : 'Return Window Ended'}</Text>
                                   </View>
 
                                   <TouchableOpacity
@@ -3041,6 +3201,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                     style={styles.orderLavenderBtn}
                                     activeOpacity={0.8}
                                     onPress={() => {
+                                      if (order.canExchange === false) {
+                                        showToast('This order cannot be exchanged.');
+                                        return;
+                                      }
                                       setSelectedOrder(order);
                                       setActiveDrawer('exchangeOrder');
                                     }}
@@ -3055,12 +3219,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   </TouchableOpacity>
 
                                   <TouchableOpacity
-                                    style={styles.orderLightBtn}
+                                    style={[styles.orderLightBtn, (order.rewardWithdrawn || order.canReturn === false) && { opacity: 0.5 }]}
+                                    accessibilityState={{ disabled: Boolean(order.rewardWithdrawn) || order.canReturn === false }}
                                     activeOpacity={0.8}
                                     onPress={() => {
                                       setSelectedOrder(order);
                                       if (order.rewardWithdrawn) {
                                         setActiveDrawer('rewardLockInfo');
+                                        return;
+                                      }
+                                      if (order.canReturn === false) {
+                                        showToast('This order cannot be returned.');
                                         return;
                                       }
                                       setActiveDrawer('returnOrder');
@@ -3351,9 +3520,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             {/* Refund Box */}
             <View style={styles.dialogCourierCard}>
-              <Text style={styles.dialogCourierHeaderText}>INSTANT REFUND TO REWARDS WALLET</Text>
+              <Text style={styles.dialogCourierHeaderText}>INSTANT REFUND</Text>
               <Text style={styles.dialogCourierAddressText}>
-                All CI Points used for this order go back to your Rewards Wallet instantly.
+                CI Points used for this order go back to your CI Points balance, and cashback used goes back to your Apply Cashback balance, instantly.
               </Text>
               <Text style={styles.dialogCourierNoteText}>
                 Any fee paid by UPI or card is refunded to the same account within 2 to 4 business days. You can cancel only until the order is dispatched.
@@ -3487,6 +3656,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             }
             // Pick the replacement in Cikka Mall; checkout checks eligibility with the server
             // (GET /returns/exchange/eligibility) and charges or refunds only the difference.
+            const exItem = selectedOrder.items?.find((it) => it.canExchange !== false) || selectedOrder.items?.[0];
             setActiveDrawer('none');
             onNavigate?.('mall', {
               exchangeContext: JSON.stringify({
@@ -3494,6 +3664,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 originalOrderNumber: selectedOrder.id,
                 originalOrderPrice: selectedOrder.totalAmount ?? 0,
                 originalTitle: selectedOrder.title,
+                ...(exItem ? { originalProductId: exItem.productId } : {}),
+                ...(exItem?.variantId ? { originalVariantId: exItem.variantId } : {}),
               }),
             });
           }}
@@ -3542,6 +3714,77 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </View>
             </View>
 
+            {/* Item picker + quantity stepper (partial returns) */}
+            {selectedOrder.items && selectedOrder.items.length > 0 ? (
+              <>
+                <Text style={styles.dialogSectionLabel}>
+                  {selectedOrder.items.length > 1 ? 'WHICH ITEM ARE YOU RETURNING?' : 'ITEM TO RETURN'}
+                </Text>
+                {selectedOrder.items.map((it) => {
+                  const isSel = returnItemId === it.productId;
+                  const maxQty = returnableOf(it);
+                  const eligible = canReturnItem(it);
+                  const statusLabel = it.hasActiveReturn
+                    ? 'Return requested'
+                    : (it.returnedQty || 0) >= it.quantity
+                      ? 'Return approved - refund issued once the seller receives your item'
+                      : (it.returnedQty || 0) > 0
+                        ? `${it.returnedQty} of ${it.quantity} returned`
+                        : '';
+                  return (
+                    <View key={`${it.id || it.productId}_${it.variantId || ''}`}>
+                      <TouchableOpacity
+                        style={[styles.luxurySelectCard, isSel && styles.luxurySelectCardActive, !eligible && { opacity: 0.6 }]}
+                        activeOpacity={0.82}
+                        disabled={!eligible}
+                        onPress={() => {
+                          setReturnItemId(it.productId);
+                          setReturnQty(Math.max(1, maxQty));
+                        }}
+                      >
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={[styles.luxurySelectTitle, isSel && styles.luxurySelectTitleActive]} numberOfLines={2}>{it.name}</Text>
+                          <Text style={styles.luxurySelectSub}>
+                            Qty {it.quantity}
+                            {it.returnPolicy ? ` · ${it.returnPolicy}` : ''}
+                            {statusLabel ? ` · ${statusLabel}` : ''}
+                            {!eligible && !statusLabel && it.returnWindowEnded ? ' · Return window ended' : ''}
+                          </Text>
+                        </View>
+                        <View style={[styles.luxurySelectCheckWrap, isSel && styles.luxurySelectCheckWrapActive]}>
+                          {isSel && <View style={styles.luxurySelectDot} />}
+                        </View>
+                      </TouchableOpacity>
+                      {isSel && eligible && it.quantity > 1 ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 8 }}>
+                          <Text style={styles.luxurySelectSub}>Units to return (max {maxQty})</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                            <TouchableOpacity
+                              onPress={() => setReturnQty((q) => Math.max(1, q - 1))}
+                              disabled={returnQty <= 1}
+                              style={{ opacity: returnQty <= 1 ? 0.4 : 1, padding: 6 }}
+                              accessibilityLabel="Decrease quantity"
+                            >
+                              <Text style={styles.luxurySelectTitle}>-</Text>
+                            </TouchableOpacity>
+                            <Text style={styles.luxurySelectTitle}>{Math.min(returnQty, maxQty)}</Text>
+                            <TouchableOpacity
+                              onPress={() => setReturnQty((q) => Math.min(maxQty, q + 1))}
+                              disabled={returnQty >= maxQty}
+                              style={{ opacity: returnQty >= maxQty ? 0.4 : 1, padding: 6 }}
+                              accessibilityLabel="Increase quantity"
+                            >
+                              <Text style={styles.luxurySelectTitle}>+</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </>
+            ) : null}
+
             {/* Return Policy Notice — Minimal & Premium (No Red, No Border) */}
             <View style={styles.returnWarningCard}>
               <View style={styles.returnWarningIconWrap}>
@@ -3552,7 +3795,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               <View style={{ flex: 1 }}>
                 <Text style={styles.returnWarningTitle}>Return &amp; Verification Policy</Text>
                 <Text style={styles.returnWarningDesc}>
-                  Please ensure original luxury packaging, warranty card, security tags, and bundled accessories are intact. The pickup agent will perform a physical verification before authorizing your instant 100% CI Points restoration.
+                  Please ensure original luxury packaging, warranty card, security tags, and bundled accessories are intact. Your refund is issued once the seller receives your item. Any cashback you used on this order is returned to your Apply Cashback balance.
                 </Text>
               </View>
             </View>
@@ -3588,7 +3831,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             {/* Courier Pickup & Refund Card */}
             <View style={styles.dialogCourierCard}>
               <View style={styles.dialogCourierHeaderRow}>
-                <Text style={styles.dialogCourierHeaderText}>PICKUP &amp; POINT REFUND</Text>
+                <Text style={styles.dialogCourierHeaderText}>PICKUP &amp; REFUND</Text>
                 <TouchableOpacity
                   style={styles.dialogEditBtn}
                   activeOpacity={0.7}
@@ -3606,30 +3849,30 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 {customExchangeAddr || selectedOrder?.shippingAddress || 'Tap Edit to choose a saved address'}
               </Text>
               <Text style={styles.dialogCourierNoteText}>
-                Full {selectedOrder.price} will be credited instantly upon pickup.
+                Refund is issued once the seller receives your item. Cashback used is returned to your Apply Cashback balance.
               </Text>
             </View>
           </ScrollView>
         )}
 
+        {returnError ? (
+          <Text style={{ color: '#e11d48', fontSize: 13, fontWeight: '600', marginBottom: 10, lineHeight: 18 }}>
+            {returnError}
+          </Text>
+        ) : null}
         <TouchableOpacity
-          style={styles.dialogPrimaryBtn}
+          style={[styles.dialogPrimaryBtn, (isSubmittingReturn || selectedOrder?.returnWindowEnded) && { opacity: 0.6 }]}
           activeOpacity={0.88}
-          onPress={() => {
-            if (selectedOrder) {
-              setUserOrders((prev) =>
-                prev.map((o) =>
-                  o.id === selectedOrder.id
-                    ? { ...o, status: 'EXCHANGE_IN_PROGRESS', statusText: 'Return Pending', statusSubtext: 'Return requested • Pickup scheduled for tomorrow' }
-                    : o
-                )
-              );
-            }
-            showToast(`🔄 Return scheduled! ${selectedOrder?.price} will be refunded upon pickup.`);
-            setActiveDrawer('orders');
-          }}
+          disabled={isSubmittingReturn || Boolean(selectedOrder?.returnWindowEnded)}
+          onPress={handleSubmitReturn}
         >
-          <Text style={styles.dialogPrimaryBtnText}>Submit Return &amp; Refund Request</Text>
+          {isSubmittingReturn ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <Text style={styles.dialogPrimaryBtnText}>
+              {selectedOrder?.returnWindowEnded ? 'Return window ended' : 'Submit Return Request'}
+            </Text>
+          )}
         </TouchableOpacity>
       </SmoothDrawerModal>
 

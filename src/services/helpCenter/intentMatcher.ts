@@ -506,9 +506,6 @@ export function matchUserIntent(
   if (cleaned.includes('change email') || cleaned.includes('update email') || cleaned.includes('email badalna')) {
     return { intentId: 'account.change_email', category: 'account', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['change_email'] };
   }
-  if (cleaned.includes('kyc') || cleaned.includes('pan card') || cleaned.includes('pan verification')) {
-    return { intentId: 'account.kyc_pan', category: 'account', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['kyc_pan'] };
-  }
   if (cleaned.includes('app lock') || cleaned.includes('biometric') || cleaned.includes('fingerprint') || cleaned.includes('face id')) {
     return { intentId: 'account.biometric_lock', category: 'security', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['biometric_lock'] };
   }
