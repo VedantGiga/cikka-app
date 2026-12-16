@@ -128,7 +128,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
       return;
     }
     Keyboard.dismiss();
-    onNavigate?.('auth-pan', { phone, otp });
+    onNavigate?.('first-card', { phone, otp });
   };
 
   // Format countdown into MM:SS (e.g. 02:00, 01:59)

@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     fontSize: 12,
     fontWeight: '700',
-    color: '#C084FC',
+    color: 'rgba(255,255,255,0.85)',
     letterSpacing: 0.3,
   },
   folioVolumeLabel: {
@@ -728,8 +728,8 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   bentoCardActive: {
-    borderColor: '#6D28D9',
-    backgroundColor: '#FAF5FF',
+    borderColor: '#09090B',
+    backgroundColor: '#F4F4F5',
   },
   bentoLabel: {
     fontFamily: 'Inter_600SemiBold',
@@ -739,7 +739,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   bentoLabelActive: {
-    color: '#6D28D9',
+    color: '#09090B',
   },
   bentoAmount: {
     fontFamily: 'Inter_700Bold',
@@ -891,7 +891,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_600SemiBold',
     fontSize: 11,
     fontWeight: '600',
-    color: '#6D28D9',
+    color: '#374151',
     letterSpacing: 0.6,
   },
   modalTitle: {

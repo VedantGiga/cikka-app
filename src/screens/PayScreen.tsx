@@ -462,6 +462,12 @@ export default function PayScreen({
   // The card form sits inside this screen, so hide the floating tab nav while it is open.
   const { setForceHideNav } = useNavScrollHandlers();
   useEffect(() => () => setForceHideNav(false), [setForceHideNav]);
+  // A tapped (expanded) card hides the bottom nav; it slides back when the card closes.
+  const isExpandedRef = useRef(isExpanded);
+  isExpandedRef.current = isExpanded;
+  useEffect(() => {
+    setForceHideNav(isExpanded && isActive !== false);
+  }, [isExpanded, isActive, setForceHideNav]);
   const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
   /** Razorpay key: fetched up front, and again on demand if that first fetch failed (offline / backend slow). */
   const fetchRzpKey = React.useCallback(async (): Promise<string> => {
@@ -567,7 +573,7 @@ export default function PayScreen({
 
   const handleTokenizeSuccess = async (result: { rawResponse?: any }) => {
     const target = tokenizeCardRef.current;
-    setForceHideNav(false);
+    setForceHideNav(isExpandedRef.current);
     const card = result?.rawResponse?.card;
     if (!target || !card?.tokenId) return;
     const net = normalizeCardNetwork(card.cardNetwork);
@@ -584,7 +590,7 @@ export default function PayScreen({
   };
 
   const handleTokenizeFailure = (message: string) => {
-    setForceHideNav(false);
+    setForceHideNav(isExpandedRef.current);
     setSaveError(message || 'Card could not be saved. Please try again.');
     setSaveSheetVisible(true);
   };
@@ -631,7 +637,7 @@ export default function PayScreen({
   } | null>(null);
   const handleTestCardArt = async (testCard: TestCardArt) => {
     const target = tokenizeCardRef.current;
-    setForceHideNav(false);
+    setForceHideNav(isExpandedRef.current);
     if (!target) return;
     // Unlock Card Art for this card, then let the user choose from the variants for it.
     await updateGlobalCard(target.id, { testCardArt: true });
@@ -972,15 +978,15 @@ export default function PayScreen({
                 },
                 {
                   opacity: expandProgress.interpolate({
-                    inputRange: [0, 0.25, 1],
-                    outputRange: [0, 0.45, 1],
+                    inputRange: [0, 0.2, 0.7],
+                    outputRange: [0, 0, 1],
                     extrapolate: 'clamp',
                   }),
                   transform: [
                     {
                       translateY: expandProgress.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [32, 0],
+                        outputRange: [44, 0],
                         extrapolate: 'clamp',
                       }),
                     },
@@ -1424,7 +1430,7 @@ export default function PayScreen({
           verifyEndpoint="/cards/tokenize/complete"
           onSuccess={handleTokenizeSuccess}
           onFailure={handleTokenizeFailure}
-          onCancel={() => setForceHideNav(false)}
+          onCancel={() => setForceHideNav(isExpandedRef.current)}
         />
       ) : null}
       {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
@@ -1600,6 +1606,13 @@ export default function PayScreen({
         last4={currentCard?.last4}
         initialArt={currentCard ? cardArtMap[currentCard.id] : null}
         originRect={atelierOrigin}
+        measureOrigin={() =>
+          new Promise((res) => {
+            const node = activeDeckCardRef.current;
+            if (!node) return res(null);
+            node.measureInWindow((x, y, width, height) => res(width > 0 ? { x, y, width, height } : null));
+          })
+        }
         originColors={currentCard && !cardArtMap[currentCard.id] ? resolveBankGradient(currentCard) : undefined}
         onLiftChange={setIsCardLifted}
         defaultArtId={currentGlobalCard?.artId}
