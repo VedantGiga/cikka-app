@@ -364,8 +364,7 @@ export function buildReferralInviteHtml(referralCode: string): string {
       </div>
     </div>
     <p class="invite-description">
-      Share your referral code with friends. They get ₹50 cashback + 300 CI Points after completing their profile, and you earn up to 300 CI Points once their first bill payment (₹250+) or Cikka Mall order is complete.
-      <button class="invite-terms" type="button" onclick="sendAction('terms')">Terms apply</button>
+      Refer friends &amp; earn up to 300 CI Points.
     </p>
     <div class="invite-count-row">
       <span>Your Referral Code</span>

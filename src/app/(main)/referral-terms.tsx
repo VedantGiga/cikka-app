@@ -13,8 +13,8 @@ const SECTIONS: { title: string; bullets: string[] }[] = [
   {
     title: 'Eligibility (new users only)',
     bullets: [
-      'Referral rewards apply only when your invited friend is a brand-new user who joins Cikka using your referral link or code before updating their profile, paying a bill on Cikka Pay, or placing an order on Cikka Mall.',
-      'A referral code cannot be added once an account has already updated its profile or made any transaction.',
+      'Referral rewards apply only when your invited friend is a brand-new user who joins Cikka by opening your referral link and signing up with a mobile number that has never been registered on Cikka before.',
+      'Referrals work only through your referral link, and only at sign-up. A mobile number that is already registered with Cikka cannot be referred, even if that account has not yet updated its profile, paid a bill or placed an order. A referral cannot be added later.',
       'Each mobile number can qualify for a referral reward only once.',
     ],
   },

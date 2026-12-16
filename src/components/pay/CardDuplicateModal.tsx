@@ -398,26 +398,34 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
                     },
                   ]}
                 >
-                  <LinearGradient
-                    colors={['#FF453A', '#EF4444', '#B91C1C']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.cardErrorBadgeGradient, isTablet && styles.cardErrorBadgeGradientTablet]}
+                  <TouchableOpacity
+                    onPress={onClose}
+                    activeOpacity={0.8}
+                    hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
                   >
-                    <Svg
-                      width={isTablet ? 26 : 20}
-                      height={isTablet ? 26 : 20}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth={3.4}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                    <LinearGradient
+                      colors={['#FF453A', '#EF4444', '#B91C1C']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.cardErrorBadgeGradient, isTablet && styles.cardErrorBadgeGradientTablet]}
                     >
-                      <Path d="M18 6L6 18" />
-                      <Path d="M6 6l12 12" />
-                    </Svg>
-                  </LinearGradient>
+                      <Svg
+                        width={isTablet ? 26 : 20}
+                        height={isTablet ? 26 : 20}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth={3.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <Path d="M18 6L6 18" />
+                        <Path d="M6 6l12 12" />
+                      </Svg>
+                    </LinearGradient>
+                  </TouchableOpacity>
                 </Animated.View>
               </Animated.View>
             )}
