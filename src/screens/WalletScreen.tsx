@@ -939,7 +939,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     {activeTab === 'cashback'
                       ? `₹${wallet.heldCashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                       : `${wallet.heldPoints.toLocaleString('en-IN')} pts`}{' '}
-                    on hold · confirming payment
+                    {activeTab === 'cashback' ? 'on hold · confirming payment' : 'on hold · unlocks automatically'}
                   </Text>
                 </View>
               ) : null}

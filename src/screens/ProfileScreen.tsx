@@ -3820,6 +3820,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           onClose={() => setActiveDrawer('none')}
           onCopyInvite={handleCopyReferralLink}
           onShare={handleShareReferral}
+          onOpenTerms={() => {
+            setActiveDrawer('none');
+            onNavigate?.('referral-terms');
+          }}
         />
 
         {/* ── LUXURY REFERRAL INVITE CARD VIEWSHOT CANVAS (Offscreen for PNG generation) ── */}

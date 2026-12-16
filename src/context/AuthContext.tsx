@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (res.token && res.user) {
       await clearPendingInviteCode();
-      if (pendingReferralCode && res.isExistingUser) {
+      if (pendingReferralCode && res.referralStatus === 'NOT_ELIGIBLE') {
         setOfferNotApplicablePending(true);
       }
       let previousUserId = userIdRef.current;

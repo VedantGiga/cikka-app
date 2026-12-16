@@ -25,7 +25,7 @@ export default function OtpRoute() {
       if (res?.referralStatus === 'APPLIED') {
         Alert.alert(
           'Referral applied 🎉',
-          'Make your first bill payment or Cikka Mall order to get 100 CI Points as a welcome bonus.',
+          'Complete your profile (email, address & alternate number) to get ₹50 cashback + 300 CI Points.',
         );
       } else if (res?.referralStatus === 'INVALID') {
         Alert.alert(

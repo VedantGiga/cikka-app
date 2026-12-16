@@ -90,6 +90,7 @@ export function UnlockCardArt3D() {
 
 // Preload so the first open doesn't decode images mid-animation.
 export function preloadUnlockCardArt() {
+  if (typeof Image?.resolveAssetSource !== 'function' || typeof Image?.prefetch !== 'function') return;
   [GLOW, FAN, HERO, TILE, SPARKLE].forEach((src) => {
     const uri = Image.resolveAssetSource(src)?.uri;
     if (uri) Image.prefetch(uri).catch(() => { });

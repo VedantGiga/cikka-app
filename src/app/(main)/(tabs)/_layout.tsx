@@ -70,10 +70,10 @@ const PauseWhenHidden = React.memo<{ hidden: boolean; children: React.ReactNode 
  * right after launch, before background pre-warm reached it). Cheap to render, so the tab appears in the
  * same frame as the nav pill; the real screen is then built as low-priority work and swapped in.
  */
-const MallPlaceholder = React.memo(() => {
+const MallPlaceholder = React.memo(({ animate }: { animate: boolean }) => {
   const insets = useSafeAreaInsets();
-  markMallPlaceholderShown();
-  return <MallSkeleton topInset={insets.top || 24} isActive />;
+  if (animate) markMallPlaceholderShown();
+  return <MallSkeleton topInset={insets.top || 24} isActive={animate} />;
 });
 
 const LAYER_INDEX: Record<MainTabName, number> = { home: 0, pay: 1, mall: 2, rewards: 3, profile: 4 };
@@ -166,17 +166,25 @@ function TabsLayoutInner() {
     return {
       home: initialTab === 'home',
       pay: initialTab === 'pay',
-      mall: initialTab === 'mall',
+      // PERF: the Mall LAYER exists from launch, showing only its cheap skeleton (the real 4.7k-line
+      // screen is built later — see readyTabs). So a Mall tap right after launch is switched on the
+      // UI thread in the same frame as the nav pill, even while JS is still busy loading Home.
+      mall: true,
       rewards: initialTab === 'rewards',
       profile: initialTab === 'profile',
     };
   });
 
-  // Cikka Mall only: when first mounted it shows <MallPlaceholder>, then its heavy screen is built one
-  // frame later as an interruptible transition (keeps the Mall tap instant).
-  const [readyTabs, setReadyTabs] = useState<Record<string, boolean>>(() => ({ mall: Boolean(mountedTabs.mall) }));
+  // Cikka Mall only: its layer shows <MallPlaceholder> until the heavy screen is built, one frame after a
+  // build is requested, as an interruptible transition (keeps the Mall tap instant).
+  const [readyTabs, setReadyTabs] = useState<Record<string, boolean>>(() => ({ mall: activeTab === 'mall' }));
+  // Build the real Mall screen when the user opens Mall, or when background warm-up reaches it.
+  const [mallBuildRequested, setMallBuildRequested] = useState(() => activeTab === 'mall');
   React.useEffect(() => {
-    const pending = mountedTabs.mall && !readyTabs.mall ? ['mall'] : [];
+    if (activeTab === 'mall') setMallBuildRequested(true);
+  }, [activeTab]);
+  React.useEffect(() => {
+    const pending = mallBuildRequested && !readyTabs.mall ? ['mall'] : [];
     if (!pending.length) return;
     const id = requestAnimationFrame(() => {
       React.startTransition(() => {
@@ -188,7 +196,7 @@ function TabsLayoutInner() {
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [mountedTabs, readyTabs]);
+  }, [mallBuildRequested, readyTabs]);
 
   // Pre-warm remaining tab layers in the background so every tab switch is instant.
   // PERF: these screens are huge (Profile ~8k lines, Mall ~4.7k); mounting them all within
@@ -217,6 +225,7 @@ function TabsLayoutInner() {
       whenIdle(() => {
         if (cancelled) return;
         const tab = order[i];
+        if (tab === 'mall') setMallBuildRequested(true);
         setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
         timer = setTimeout(() => mountNext(i + 1), 350);
       });
@@ -545,6 +554,23 @@ function TabsLayoutInner() {
   // screen re-render runs as interruptible low-priority work right after the frame paints.
   const contentTab = React.useDeferredValue(activeTab);
 
+  // PERF: Keep the outgoing screen's `isActive` true for 400ms after switching so only the
+  // incoming screen re-renders during the tab transition (instead of two heavy screens at once).
+  const [leavingTab, setLeavingTab] = React.useState<MainTabName | null>(null);
+  const prevActiveTabRef = React.useRef<MainTabName>(activeTab);
+  React.useEffect(() => {
+    const prev = prevActiveTabRef.current;
+    if (prev !== activeTab) {
+      prevActiveTabRef.current = activeTab;
+      setLeavingTab(prev);
+      const timer = setTimeout(() => {
+        setLeavingTab((curr) => (curr === prev ? null : curr));
+      }, 400);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab]);
+  const isTabActive = (tab: MainTabName) => contentTab === tab || leavingTab === tab;
+
   // Keep the UI-thread layer switch in sync with React for non-tap switches (deep links, back,
   // profile, programmatic). Runs before paint, so there's never a frame with the wrong layer.
   const layerDriver = useNavAnimDriver();
@@ -559,9 +585,10 @@ function TabsLayoutInner() {
     });
     layerDriver.mountedMask.value = mask;
   }, [layerDriver, mountedTabs]);
-  // A layer stays unfrozen until BOTH the visual tab and the deferred tab have left it, so the
-  // outgoing screen still receives isActive=false (stopping its timers/animations) before freezing.
-  const isLayerHidden = (tab: MainTabName) => activeTab !== tab && contentTab !== tab;
+  // A layer stays unfrozen until the visual tab, deferred tab, and leaving grace window have left it,
+  // so the outgoing screen still receives isActive=false (stopping its timers/animations) before freezing.
+  const isLayerHidden = (tab: MainTabName) =>
+    activeTab !== tab && contentTab !== tab && leavingTab !== tab;
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
@@ -616,7 +643,7 @@ function TabsLayoutInner() {
             <PauseWhenHidden hidden={!isHomeVisible && contentTab !== 'home' && contentTab !== 'profile'}>
               <HomeRoute
                 onSelectTab={handleTabPress}
-                isActive={contentTab === 'home'}
+                isActive={isTabActive('home')}
                 isAddCardOpen={isAddCardOpen}
                 onToggleAddCard={handleToggleAddCard}
                 fromWelcome={isFromWelcome}
@@ -639,7 +666,7 @@ function TabsLayoutInner() {
             <PauseWhenHidden hidden={isLayerHidden('pay')}>
               <PayRoute
                 onSelectTab={handleTabPress}
-                isActive={contentTab === 'pay'}
+                isActive={isTabActive('pay')}
                 action={payInitialAction}
                 onClearAction={handleClearPayAction}
                 onToggleAddCard={handleToggleAddCard}
@@ -663,12 +690,12 @@ function TabsLayoutInner() {
               {readyTabs.mall ? (
                 <MallRoute
                   onSelectTab={handleTabPress}
-                  isActive={contentTab === 'mall'}
+                  isActive={isTabActive('mall')}
                   routeData={mallRouteData}
                   onClearRouteData={handleClearMallRouteData}
                 />
               ) : (
-                <MallPlaceholder />
+                <MallPlaceholder animate={activeTab === 'mall'} />
               )}
             </PauseWhenHidden>
           </StageLayer>
@@ -688,7 +715,7 @@ function TabsLayoutInner() {
             <PauseWhenHidden hidden={isLayerHidden('rewards')}>
               <RewardsRoute
                 onSelectTab={handleTabPress}
-                isActive={contentTab === 'rewards'}
+                isActive={isTabActive('rewards')}
                 action={rewardsInitialAction}
                 onClearAction={handleClearRewardsAction}
                 routeData={rewardsRouteData}
@@ -711,7 +738,7 @@ function TabsLayoutInner() {
           >
             <PauseWhenHidden hidden={isLayerHidden('profile')}>
               <ProfileRoute
-                isActive={contentTab === 'profile'}
+                isActive={isTabActive('profile')}
                 data={profileRouteData}
                 onNavigate={handleProfileNavigate}
                 onBack={handleProfileBack}

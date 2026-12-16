@@ -154,6 +154,17 @@ export function buildReferralInviteHtml(referralCode: string): string {
 
     .ticket-emboss { pointer-events: none; }
 
+    .invite-terms {
+      appearance: none;
+      border: 0;
+      background: none;
+      padding: 0 0 0 4px;
+      font: inherit;
+      color: #a78bfa;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
     .invite-description {
       width: 100%;
       max-width: 340px;
@@ -353,7 +364,8 @@ export function buildReferralInviteHtml(referralCode: string): string {
       </div>
     </div>
     <p class="invite-description">
-      Share your referral code with friends. You earn 300 CI Points on their first bill pay/shop &amp; KYC verified.
+      Share your referral code with friends. They get ₹50 cashback + 300 CI Points after completing their profile, and you earn up to 300 CI Points once their first bill payment (₹250+) or Cikka Mall order is complete.
+      <button class="invite-terms" type="button" onclick="sendAction('terms')">Terms apply</button>
     </p>
     <div class="invite-count-row">
       <span>Your Referral Code</span>
