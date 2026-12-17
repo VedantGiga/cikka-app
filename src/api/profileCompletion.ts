@@ -6,7 +6,6 @@ export interface ProfileCompletionStatus {
   items: {
     name: { state: ProfileItemState; label: string; value: string | null };
     email: { state: ProfileItemState; value: string | null };
-    aadhaar: { state: ProfileItemState; value: string | null };
     address: { state: ProfileItemState; count: number };
     alternatePhone: { state: ProfileItemState; value: string | null; phone?: string | null; optional: true };
   };
@@ -26,7 +25,7 @@ export async function getProfileCompletion(): Promise<ProfileCompletionStatus> {
   return unwrap(await apiRequest(BASE, { method: 'GET' }));
 }
 
-export async function saveProfileDetails(input: { email?: string; aadhaar?: string }): Promise<ProfileCompletionStatus> {
+export async function saveProfileDetails(input: { email?: string }): Promise<ProfileCompletionStatus> {
   return unwrap(await apiRequest(BASE, { method: 'PATCH', body: JSON.stringify(input) }));
 }
 
