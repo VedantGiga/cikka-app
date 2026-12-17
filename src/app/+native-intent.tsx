@@ -1,4 +1,4 @@
-import { parseCikkaDeepLink, savePendingInviteCode } from '../utils/deepLinks';
+import { parseCikkaDeepLink } from '../utils/deepLinks';
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   try {
@@ -8,8 +8,10 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
       return path;
     }
 
+    // Referral invites (cold or warm start) → invite-gate decides by login state:
+    // logged out → sign-up with the code saved; logged in → "offer not applicable" (code not saved).
     if (parsed.inviteCode) {
-      savePendingInviteCode(parsed.inviteCode).catch(() => {});
+      return `/invite-gate?code=${encodeURIComponent(parsed.inviteCode)}`;
     }
 
     // On cold start, route through index.tsx so splash, auth, and security lock run first;

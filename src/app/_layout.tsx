@@ -19,7 +19,7 @@ import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from
 import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
 import '../utils/applyGlobalModalTranslucent';
-import { parseCikkaDeepLink, ParsedDeepLink, savePendingInviteCode } from '../utils/deepLinks';
+import { parseCikkaDeepLink, ParsedDeepLink } from '../utils/deepLinks';
 
 import { AddressProvider } from '../context/AddressContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
@@ -30,7 +30,6 @@ import { RewardCartProvider } from '../context/RewardCartContext';
 import { SecurityProvider, useSecurity } from '../context/SecurityContext';
 import { WalletProvider } from '../context/WalletContext';
 import { WishlistProvider } from '../context/WishlistContext';
-import { GlobalCardRefetchHost } from '../components/pay/GlobalCardRefetchHost';
 import AppLockScreen from '../screens/AppLockScreen';
 import { trackUserActivity } from '../utils/activityTracker';
 import { startRewardsConfigSync } from '../services/rewardsConfig';
@@ -99,12 +98,9 @@ function RootSecurityWrapper() {
     const parsed = parseCikkaDeepLink(rawUrl);
     if (!parsed) return;
     lastHandledUrlRef.current = rawUrl;
+    // Referral invites are routed by app/+native-intent.tsx → /invite-gate (handles both
+    // logged-in and logged-out users). Nothing to do here, so they're never handled twice.
     if (parsed.inviteCode) {
-      if (!tokenRef.current) {
-        savePendingInviteCode(parsed.inviteCode).catch(() => { });
-        return;
-      }
-      setPendingDeepLink({ pathname: '/offer-not-applicable', params: {} });
       return;
     }
     setPendingDeepLink(parsed);
@@ -213,7 +209,6 @@ function RootSecurityWrapper() {
       {showLockScreen && <AppLockScreen />}
 
       {/* App-triggered Setu card bill refetch & due reminder host */}
-      <GlobalCardRefetchHost />
 
       {/* App Switcher Privacy Curtain */}
       {isBackgrounded && !showLockScreen && !isPrompting && (

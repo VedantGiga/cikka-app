@@ -1,202 +1,293 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fetchCardBill, type FetchCardBillResponse } from '@/api/billpay';
+import {
+  fetchCardBill,
+  type CardBill,
+  type CardFetchEligibility,
+  type CardFetchReason,
+  type FetchCardBillResponse,
+} from '@/api/billpay';
+import { isApiError } from '@/api/client';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import type { AppCardItem } from '@/context/CardContext';
-import { parseIndianBankDate } from '@/utils/dateParser';
 
-export type CardRefetchReason =
-  | 'MALL_PURCHASE'
-  | 'REWARD_REDEMPTION'
-  | 'REMINDER_MILESTONE'
-  | 'APP_OPEN';
+/**
+ * Cikka Pay card bill cache helpers.
+ *
+ * A Setu bill fetch can ONLY start from (a) adding a card (reason ADD_CARD, done by the add-card flow)
+ * or (b) the user tapping "Fetch Due" (reason MANUAL).
+ * Nothing here runs on app open, foreground, tab switch, due reminders or purchases.
+ */
 
-export interface CardRefetchTarget {
-  cardId?: string;
-  last4?: string;
-  bankName?: string;
-  reason: CardRefetchReason;
+export const FETCH_LOCK_MS = 30 * 60 * 1000;
+
+const fmtRupees = (n: number): string =>
+  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** `${billerId}:${last4}` used by the backend to identify a card. */
+export function cardKeyForCard(card: Pick<AppCardItem, 'last4' | 'bankType' | 'bankName' | 'name' | 'id'>): string | null {
+  const last4 = (card.last4 || '').replace(/\D/g, '').slice(-4);
+  if (!last4) return null;
+  const biller = getBillerForBank(String(card.bankType || card.bankName || card.name || card.id));
+  if (!biller?.billerId) return null;
+  return `${biller.billerId}:${last4}`;
 }
 
-const REFETCH_META_KEY = '@cikka_card_refetch_meta_v1';
-const REMINDER_SENT_KEY = '@cikka_due_reminders_sent_v1';
-const APP_OPEN_COOLDOWN_MS = 15 * 60 * 1000;
-const REMINDER_MILESTONES = new Set([7, 4, 1, 0]);
-
-type RefetchListener = (target: CardRefetchTarget) => void;
-const listeners = new Set<RefetchListener>();
-
-export function requestCardRefetch(target: CardRefetchTarget): void {
-  listeners.forEach((fn) => {
-    try {
-      fn(target);
-    } catch {}
-  });
+/** Parse an ISO (or date-only) string as a LOCAL calendar date (no timezone drift on date-only values). */
+function parseIsoLocalDate(iso?: string | null): Date | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function subscribeCardRefetchRequests(fn: RefetchListener): () => void {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
+/** Whole days from today to the card's due date (negative = overdue); null when unknown. */
+export function daysUntilDue(card: Pick<AppCardItem, 'dueDateIso' | 'dueDay' | 'dueMonthIdx' | 'dueYear'>): number | null {
+  let target: Date | null = parseIsoLocalDate(card.dueDateIso);
+  if (!target && typeof card.dueYear === 'number' && typeof card.dueMonthIdx === 'number' && typeof card.dueDay === 'number') {
+    target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+  }
+  if (!target) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const t = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+  return Math.round((t.getTime() - today.getTime()) / 86400000);
+}
+
+/** Map a server CardBill to the fields stored on AppCardItem (incl. the legacy formatted strings). */
+export function billToCardUpdates(bill: CardBill): Partial<AppCardItem> {
+  const billAmount = Math.max(0, Number(bill.billAmount) || 0);
+  const minDue = Math.max(0, Number(bill.minDue) || 0);
+  const due = parseIsoLocalDate(bill.dueDate);
+  const tmp: Pick<AppCardItem, 'dueDateIso' | 'dueDay' | 'dueMonthIdx' | 'dueYear'> = {
+    dueDateIso: bill.dueDate || undefined,
+    dueDay: due ? due.getDate() : undefined,
+    dueMonthIdx: due ? due.getMonth() : undefined,
+    dueYear: due ? due.getFullYear() : undefined,
   };
-}
-
-export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Partial<AppCardItem> | null {
-  if (res.status === 'NO_BILL_DUE') {
-    return {
-      dueAmount: '₹0.00',
-      balance: '₹0.00',
-      minDue: '₹0.00',
-      dueDate: '',
-      dueText: 'No dues pending',
-      dueDay: undefined,
-      dueMonthIdx: undefined,
-      dueYear: undefined,
-    };
+  const diff = daysUntilDue(tmp);
+  let dueText = '';
+  if (billAmount === 0) dueText = 'No dues pending';
+  else if (diff !== null) {
+    if (diff > 1) dueText = `in ${diff} days`;
+    else if (diff === 1) dueText = 'Due tomorrow';
+    else if (diff === 0) dueText = 'Due today';
+    else dueText = `${Math.abs(diff)} days overdue`;
   }
-  if (res.status !== 'SUCCESS' || !res.billAmount) return null;
-
-  let cleanAmt = String(res.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
-  let numAmt = parseFloat(cleanAmt);
-  if (/^[0-9]+$/.test(cleanAmt) && !cleanAmt.includes('.') && numAmt > 10000) {
-    numAmt = numAmt / 100;
-  }
-  const formattedDue =
-    !Number.isNaN(numAmt) && numAmt >= 0
-      ? `₹${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      : cleanAmt.startsWith('₹')
-        ? cleanAmt
-        : `₹${cleanAmt}`;
-
-  let formattedMinDue = '₹0.00';
-  if (res.minDue) {
-    let cleanMin = String(res.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
-    let numMin = parseFloat(cleanMin);
-    if (!Number.isNaN(numMin) && !Number.isNaN(numAmt) && numMin > numAmt && /^[0-9]+$/.test(cleanMin)) {
-      numMin = numMin / 100;
-    }
-    if (!Number.isNaN(numMin) && numMin > 0) {
-      formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
-        minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
-        maximumFractionDigits: 2,
-      })}`;
-    }
-  }
-
-  let parsedDueDate: Date | null = null;
-  let dueText = numAmt === 0 ? 'No dues pending' : '';
-
-  if (res.dueDate) {
-    const d = parseIndianBankDate(res.dueDate);
-    if (d) {
-      parsedDueDate = d;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(d);
-      target.setHours(0, 0, 0, 0);
-      const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-      if (numAmt === 0) dueText = 'No dues pending';
-      else if (diffDays > 1) dueText = `in ${diffDays} days`;
-      else if (diffDays === 1) dueText = 'Due tomorrow';
-      else if (diffDays === 0) dueText = 'Due today';
-      else dueText = `${Math.abs(diffDays)} days overdue`;
-    }
-  }
-  // Amount but no due date from the biller: leave the date unknown (never invent one).
-
+  const formatted = fmtRupees(billAmount);
   return {
-    ...(res.customerName ? { cardholder: res.customerName.toUpperCase() } : {}),
-    dueAmount: formattedDue,
-    balance: formattedDue,
-    minDue: formattedMinDue,
-    dueDate: parsedDueDate
-      ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      : '',
+    ...(bill.customerName ? { cardholder: bill.customerName.toUpperCase(), customerName: bill.customerName } : {}),
+    billAmount,
+    minDueAmount: minDue,
+    dueAmount: formatted,
+    balance: formatted,
+    minDue: fmtRupees(minDue),
+    dueDateIso: tmp.dueDateIso,
+    dueDate: due ? due.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '',
+    dueDay: tmp.dueDay,
+    dueMonthIdx: tmp.dueMonthIdx,
+    dueYear: tmp.dueYear,
     dueText,
-    dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
-    dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
-    dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
+    billDate: bill.billDate || undefined,
+    billNumber: bill.billNumber || undefined,
+    lastFetchedAt: bill.lastFetchedAt,
+    ...(bill.lastPaidAt ? { lastPaidAt: bill.lastPaidAt } : {}),
   };
 }
 
-export async function shouldRefetchCard(cardId: string, reason: CardRefetchReason): Promise<boolean> {
-  if (reason !== 'APP_OPEN') return true;
+export function eligibilityToCardUpdates(e?: CardFetchEligibility | null): Partial<AppCardItem> {
+  if (!e) return {};
+  return {
+    canFetch: e.canFetch,
+    fetchBlockReason: e.reason ?? undefined,
+    lockedUntil: e.lockedUntil || undefined,
+    nextFetchAt: e.nextFetchAt || undefined,
+    fetchCount: e.fetchCount,
+    fetchStep: e.step,
+  };
+}
+
+export type CardFetchUiState = 'eligible' | 'locked' | 'cooldown' | 'exhausted' | 'dead';
+
+/** What the Fetch Due control should show for a card right now (server fields + local lock). */
+export function getCardFetchUi(card: AppCardItem, nowMs: number = Date.now()): { state: CardFetchUiState; until?: string } {
+  const lockedMs = card.lockedUntil ? new Date(card.lockedUntil).getTime() : 0;
+  if (lockedMs > nowMs) return { state: 'locked', until: card.lockedUntil };
+  if (card.fetchBlockReason === 'LADDER_EXHAUSTED') return { state: 'exhausted' };
+  if (card.fetchBlockReason === 'DEAD_CARD') return { state: 'dead' };
+  const nextMs = card.nextFetchAt ? new Date(card.nextFetchAt).getTime() : 0;
+  if (nextMs > nowMs) return { state: 'cooldown', until: card.nextFetchAt };
+  if (card.canFetch === false && card.fetchBlockReason === 'COOLDOWN') return { state: 'cooldown', until: card.nextFetchAt };
+  return { state: 'eligible' };
+}
+
+/** "Updated 3 hrs ago" style label from lastFetchedAt. */
+export function formatUpdatedAgo(iso?: string | null, nowMs: number = Date.now()): string {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t)) return '';
+  const mins = Math.max(0, Math.floor((nowMs - t) / 60000));
+  if (mins < 1) return 'Updated just now';
+  if (mins < 60) return `Updated ${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Updated ${hrs} hr${hrs === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hrs / 24);
+  return `Updated ${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+/** "2 days 4 hrs" / "35 min" until a future ISO time. */
+export function formatTimeUntil(iso?: string | null, nowMs: number = Date.now()): string {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t) || t <= nowMs) return '';
+  const mins = Math.ceil((t - nowMs) / 60000);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hr${hrs === 1 ? '' : 's'}`;
+  const days = Math.floor(hrs / 24);
+  const remH = hrs % 24;
+  return remH ? `${days} day${days === 1 ? '' : 's'} ${remH} hr${remH === 1 ? '' : 's'}` : `${days} day${days === 1 ? '' : 's'}`;
+}
+
+/**
+ * Fields to store for a bill that was just fetched by the add-card Setu flow (no server eligibility
+ * available): numeric values + a local 30-minute lock. Server state is merged on the next card-bills read.
+ */
+export function fetchedBillMeta(
+  bill: { customerName?: string; billNumber?: string; billDate?: string } | undefined,
+  amounts: { billAmount: number; minDue: number; dueDateIso?: string }
+): Partial<AppCardItem> {
+  const now = Date.now();
+  return {
+    billAmount: amounts.billAmount,
+    minDueAmount: amounts.minDue,
+    ...(amounts.dueDateIso ? { dueDateIso: amounts.dueDateIso } : {}),
+    ...(bill?.customerName ? { customerName: bill.customerName } : {}),
+    ...(bill?.billNumber ? { billNumber: bill.billNumber } : {}),
+    ...(bill?.billDate ? { billDate: bill.billDate } : {}),
+    lastFetchedAt: new Date(now).toISOString(),
+    lockedUntil: new Date(now + FETCH_LOCK_MS).toISOString(),
+    fetchCount: 1,
+  };
+}
+
+export type ManualFetchOutcome =
+  | { ok: true; updates: Partial<AppCardItem>; cached: boolean }
+  | { ok: false; updates: Partial<AppCardItem>; code: string; message: string };
+
+/**
+ * "Fetch Due" tap: fetches ONE card (reason MANUAL). 429 (cooldown / exhausted) is not an error screen:
+ * the cached bill + eligibility are returned as updates.
+ */
+export async function fetchDueForCard(card: AppCardItem, mobileNumber: string): Promise<ManualFetchOutcome> {
+  const last4 = (card.last4 || '').replace(/\D/g, '').slice(-4);
+  const biller = getBillerForBank(String(card.bankType || card.bankName || card.name || card.id));
+  if (!last4 || !biller?.billerId) {
+    return { ok: false, updates: {}, code: 'UNSUPPORTED_CARD', message: 'This card cannot be fetched.' };
+  }
+  const cardKey = `${biller.billerId}:${last4}`;
+  const fromResponse = (res: Partial<FetchCardBillResponse> | undefined): Partial<AppCardItem> => ({
+    ...(res?.bill ? billToCardUpdates(res.bill) : {}),
+    ...eligibilityToCardUpdates(res?.eligibility),
+  });
   try {
-    const raw = await AsyncStorage.getItem(REFETCH_META_KEY);
-    const meta: Record<string, number> = raw ? JSON.parse(raw) : {};
-    const lastAt = Number(meta[cardId] || 0);
-    return Date.now() - lastAt >= APP_OPEN_COOLDOWN_MS;
-  } catch {
-    return true;
+    const reason: CardFetchReason = 'MANUAL';
+    const res = await fetchCardBill({
+      billerId: biller.billerId,
+      last4,
+      mobileNumber: mobileNumber || undefined,
+      reason,
+      cardKey,
+      cardId: card.id,
+    });
+    if (res.bill) return { ok: true, updates: fromResponse(res), cached: !!res.cached };
+    if (res.status === 'NO_BILL_DUE') {
+      const now = Date.now();
+      return {
+        ok: true,
+        cached: false,
+        updates: {
+          ...billToCardUpdates({
+            billAmount: 0, minDue: 0, dueDate: null, billDate: null, billNumber: null,
+            customerName: null, lastFetchedAt: new Date(now).toISOString(), lastPaidAt: null,
+          }),
+          ...eligibilityToCardUpdates(res.eligibility),
+        },
+      };
+    }
+    return { ok: false, updates: eligibilityToCardUpdates(res.eligibility), code: res.code || res.status || 'FAILED', message: res.message || 'Could not fetch the bill right now.' };
+  } catch (err: any) {
+    if (isApiError(err) && err.status === 429) {
+      const body = err.body || {};
+      return {
+        ok: false,
+        updates: fromResponse(body),
+        code: body.code || 'FETCH_COOLDOWN',
+        message: body.code === 'LADDER_EXHAUSTED' ? 'Fetch limit reached. Use Pay Now to see your live due.' : 'Fetch is on cooldown.',
+      };
+    }
+    return { ok: false, updates: {}, code: (isApiError(err) && err.code) || 'ERROR', message: err?.message || 'Could not fetch the bill right now.' };
   }
 }
 
-async function markCardRefetched(cardId: string): Promise<void> {
-  try {
-    const raw = await AsyncStorage.getItem(REFETCH_META_KEY);
-    const meta: Record<string, number> = raw ? JSON.parse(raw) : {};
-    meta[cardId] = Date.now();
-    await AsyncStorage.setItem(REFETCH_META_KEY, JSON.stringify(meta));
-  } catch {}
+export interface NewCardBillData {
+  billAmount: string;
+  minDue?: string;
+  dueDate?: string;
+  customerName?: string;
+  billNumber?: string;
+  billDate?: string;
 }
 
-export async function refetchCardFromSetu(
-  card: AppCardItem,
-  mobileNumber: string,
-  reason: CardRefetchReason
-): Promise<Partial<AppCardItem> | null> {
-  const allowed = await shouldRefetchCard(card.id, reason);
-  if (!allowed) return null;
+export type AddCardFetchOutcome =
+  /** `billData` undefined = the server has no bill for this card yet (e.g. cooldown after a failed earlier attempt). */
+  | { ok: true; billData?: NewCardBillData; extra: Partial<AppCardItem>; cached: boolean }
+  | { ok: false; reason: string; extra: Partial<AppCardItem> };
 
-  const cleanLast4 = (card.last4 || '').replace(/\D/g, '').slice(-4);
-  if (!cleanLast4) return null;
-
-  const bankMeta = getBillerForBank(String(card.bankType || card.bankName || card.name || card.id));
-  if (!bankMeta?.billerId) return null;
-
-  await markCardRefetched(card.id);
+/**
+ * Add-card bill fetch (reason ADD_CARD) through the counted server path: the backend enforces
+ * lock / ladder, logs the Setu call (5:1 monitor) and caches the bill. Re-adding a card whose cache row
+ * exists is treated like MANUAL by the server (lock/ladder), so remove + re-add cannot bypass the ladder.
+ * `extra` carries the exact app card fields Fetch Due would set (amounts, due date, lastFetchedAt,
+ * lockedUntil, eligibility ...) and is spread into addCard().
+ */
+export async function fetchBillForNewCard(params: {
+  billerId: string;
+  last4: string;
+  mobileNumber?: string;
+}): Promise<AddCardFetchOutcome> {
+  const last4 = (params.last4 || '').replace(/\D/g, '').slice(-4);
+  const cardKey = `${params.billerId}:${last4}`;
+  const fromBill = (bill: CardBill, e: CardFetchEligibility | undefined, cached: boolean): AddCardFetchOutcome => {
+    const extra: Partial<AppCardItem> = { ...billToCardUpdates(bill), ...eligibilityToCardUpdates(e) };
+    if (!extra.lockedUntil) extra.lockedUntil = new Date(new Date(bill.lastFetchedAt).getTime() + FETCH_LOCK_MS).toISOString();
+    return {
+      ok: true,
+      cached,
+      extra,
+      billData: {
+        billAmount: Number(bill.billAmount || 0).toFixed(2),
+        minDue: Number(bill.minDue || 0).toFixed(2),
+        dueDate: bill.dueDate || undefined,
+        customerName: bill.customerName || undefined,
+        billNumber: bill.billNumber || undefined,
+        billDate: bill.billDate || undefined,
+      },
+    };
+  };
   try {
     const res = await fetchCardBill({
-      billerId: bankMeta.billerId,
-      last4: cleanLast4,
-      mobileNumber: mobileNumber || undefined,
+      billerId: params.billerId,
+      last4,
+      mobileNumber: params.mobileNumber || undefined,
+      reason: 'ADD_CARD',
+      cardKey,
     });
-    return formatBillResponseToCardUpdates(res);
-  } catch {
-    return null;
-  }
-}
-
-export function computeRemainingDaysForCard(card: AppCardItem): number | null {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (card.dueDate) {
-    const d = parseIndianBankDate(card.dueDate);
-    if (d) {
-      d.setHours(0, 0, 0, 0);
-      return Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (res.bill) return fromBill(res.bill, res.eligibility, !!res.cached);
+    return { ok: false, reason: res.code || res.message || res.status || 'FAILED', extra: eligibilityToCardUpdates(res.eligibility) };
+  } catch (err: any) {
+    if (isApiError(err) && err.status === 429) {
+      const body = (err.body || {}) as Partial<FetchCardBillResponse>;
+      if (body.bill) return fromBill(body.bill, body.eligibility, true);
+      return { ok: true, cached: false, extra: eligibilityToCardUpdates(body.eligibility) };
     }
-  }
-  if (typeof card.dueDay === 'number' && typeof card.dueMonthIdx === 'number' && typeof card.dueYear === 'number') {
-    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
-    d.setHours(0, 0, 0, 0);
-    return Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  }
-  return null;
-}
-
-export async function claimDueReminderMilestone(card: AppCardItem, remainingDays: number): Promise<boolean> {
-  if (!REMINDER_MILESTONES.has(remainingDays)) return false;
-  try {
-    const raw = await AsyncStorage.getItem(REMINDER_SENT_KEY);
-    const sent: Record<string, boolean> = raw ? JSON.parse(raw) : {};
-    const cycleKey = `${card.id}_${card.dueDate || `${card.dueDay}-${card.dueMonthIdx}-${card.dueYear}`}_d${remainingDays}`;
-    if (sent[cycleKey]) return false;
-    sent[cycleKey] = true;
-    await AsyncStorage.setItem(REMINDER_SENT_KEY, JSON.stringify(sent));
-    return true;
-  } catch {
-    return false;
+    return { ok: false, reason: (isApiError(err) && err.code) || err?.message || 'ERROR', extra: {} };
   }
 }
-

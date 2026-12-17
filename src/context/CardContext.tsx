@@ -2,8 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { apiRequest } from '../api/client';
+import { getServerCardBills, type ServerCardBillEntry } from '../api/billpay';
+import {
+  billToCardUpdates,
+  cardKeyForCard,
+  eligibilityToCardUpdates,
+  fetchDueForCard as fetchDueForCardService,
+  FETCH_LOCK_MS,
+  type ManualFetchOutcome,
+} from '../services/cardRefetch.service';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
-import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
+import { cancelCardDueReminders, scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { parseIndianBankDate } from '../utils/dateParser';
 import { useAuth } from './AuthContext';
@@ -37,6 +46,30 @@ export interface AppCardItem {
   tokenNetwork?: string;
   /** TEMPORARY: Card Art was unlocked with a test card number (tokenisation skipped, no Razorpay token). */
   testCardArt?: boolean;
+  // ── Cached Setu bill (numeric source of truth; dueAmount/minDue/dueDate strings above are derived) ──
+  billAmount?: number;
+  /** Numeric minimum due (the `minDue` string above is its formatted form). */
+  minDueAmount?: number;
+  /** Due date as ISO (the `dueDate` string above is its display form). */
+  dueDateIso?: string;
+  billDate?: string;
+  billNumber?: string;
+  customerName?: string;
+  lastFetchedAt?: string;
+  /** Fetch Due is hidden until this time (30-minute lock after a fetch). */
+  lockedUntil?: string;
+  nextFetchAt?: string;
+  fetchCount?: number;
+  fetchStep?: number;
+  /** Last server eligibility (canFetch / reason) for the Fetch Due control. */
+  canFetch?: boolean;
+  fetchBlockReason?: 'OK' | 'LOCKED_30_MIN' | 'COOLDOWN' | 'LADDER_EXHAUSTED' | 'DEAD_CARD';
+  isPrimary?: boolean;
+  streakCount?: number;
+  /** Last confirmed card-bill payment (server). A payment after lastFetchedAt means the fetched bill is paid. */
+  lastPaidAt?: string;
+  /** Set when the app subtracted a bill payment locally (guards against a stale server read). */
+  localPaidAt?: string;
 }
 
 /** A real Razorpay token (not a local placeholder such as token_hq_*). */
@@ -78,6 +111,10 @@ interface CardContextType {
     paidAmount: number
   ) => Promise<void>;
   resetCards: () => Promise<void>;
+  /** "Fetch Due" tap: fetches ONLY this card (reason MANUAL). */
+  fetchDueForCard: (cardId: string) => Promise<ManualFetchOutcome | null>;
+  /** Read-only GET card-bills merge (never a Setu fetch). */
+  syncServerBills: () => Promise<void>;
 }
 
 const CardContext = createContext<CardContextType>({
@@ -89,6 +126,8 @@ const CardContext = createContext<CardContextType>({
   recordCardBillPayment: async () => null,
   deductCardBalance: async () => { },
   resetCards: async () => { },
+  fetchDueForCard: async () => null,
+  syncServerBills: async () => { },
 });
 
 export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthIdx' | 'dueYear' | 'dueDate' | 'dueText'>): {
@@ -203,6 +242,26 @@ export const isDuplicateCard = (
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
   const [cards, setCards] = useState<AppCardItem[]>([]);
+
+  // Due reminders (10/7/5/3/2/1 days before due, 09:00 local): re-planned whenever a card's bill or paid state
+  // changes (fetch, server sync, payment) and cancelled when the card is gone. Local only; never fetches.
+  const reminderSigRef = useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    const seen = new Set<string>();
+    for (const c of cards) {
+      seen.add(c.id);
+      const sig = [c.dueDateIso, c.dueYear, c.dueMonthIdx, c.dueDay, c.billAmount, c.dueAmount, c.lastFetchedAt, c.lastPaidAt, c.localPaidAt, c.last4, c.bankName].join('|');
+      if (reminderSigRef.current.get(c.id) === sig) continue;
+      reminderSigRef.current.set(c.id, sig);
+      void scheduleCardDueReminders(c);
+    }
+    for (const id of Array.from(reminderSigRef.current.keys())) {
+      if (!seen.has(id)) {
+        reminderSigRef.current.delete(id);
+        void cancelCardDueReminders(id);
+      }
+    }
+  }, [cards]);
 
   const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.CARDS, user.id) : null;
   const activeStorageKeyRef = useRef<string | null>(storageKey);
@@ -353,14 +412,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 : bankMatch
                   ? [bankMatch.bgGradient[0], bankMatch.bgGradient[2]]
                   : ['#1e1b4b', '#0f172a'];
-              const expMonth = bc.expiryMonth || '12';
-              const expYear = bc.expiryYear || '28';
+              const expMonth = bc.expiryMonth || '';
+              const expYear = bc.expiryYear || '';
               merged.push({
                 id: bc.id,
                 name: bcBankName,
                 bankName: bcBankName,
                 last4: cleanLast4,
-                expiry: `${expMonth}/${expYear}`,
+                expiry: expMonth && expYear ? `${expMonth}/${expYear}` : '',
                 cardholder: (bc.cardholderName || user.name || 'CIKKA MEMBER').toUpperCase(),
                 dueText: '',
                 balance: '₹0.00',
@@ -394,9 +453,90 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [token, user?.id, user?.phone, storageKey]);
 
+  // ── Server bill cache merge (GET card-bills: DB read only, never a Setu fetch) ──
+  const mergeServerBills = (entries: ServerCardBillEntry[]) => {
+    if (!entries.length) return;
+    setCards((prev) => {
+      let changed = false;
+      const next = prev.map((c) => {
+        const key = cardKeyForCard(c);
+        const entry = entries.find((e) => (key && e.cardKey === key) || (e.cardId && e.cardId === c.id));
+        if (!entry) return c;
+        let updates: Partial<AppCardItem> = {
+          ...eligibilityToCardUpdates(entry.eligibility),
+          isPrimary: !!entry.isPrimary,
+          streakCount: entry.streakCount || 0,
+        };
+        if (entry.bill) {
+          const serverUpdates = billToCardUpdates(entry.bill);
+          // A payment we just subtracted locally may not have reached the server cache yet: never go back up.
+          const paidRecently = c.localPaidAt && Date.now() - new Date(c.localPaidAt).getTime() < 10 * 60 * 1000;
+          const serverPaidAfter = entry.bill.lastPaidAt && c.localPaidAt && new Date(entry.bill.lastPaidAt).getTime() >= new Date(c.localPaidAt).getTime() - 60000;
+          if (paidRecently && !serverPaidAfter && typeof c.billAmount === 'number' && (serverUpdates.billAmount ?? 0) > c.billAmount) {
+            // keep local (lower) amounts, still refresh metadata
+            delete serverUpdates.billAmount;
+            delete serverUpdates.minDueAmount;
+            delete serverUpdates.dueAmount;
+            delete serverUpdates.balance;
+            delete serverUpdates.minDue;
+            delete serverUpdates.dueText;
+          }
+          updates = { ...updates, ...serverUpdates };
+        }
+        changed = true;
+        return { ...c, ...updates };
+      });
+      if (!changed) return prev;
+      const key = activeStorageKeyRef.current;
+      if (key) AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => { });
+      return next;
+    });
+  };
+
+  const syncServerBills = async () => {
+    if (!token) return;
+    try {
+      mergeServerBills(await getServerCardBills());
+    } catch (err) {
+      console.warn('[CardContext] card-bills sync notice:', err);
+    }
+  };
+
+  // Once per login session (and per user), as soon as cards exist: restore cached bills (survives reinstall).
+  const billsSyncedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!token || !user?.id || cards.length === 0) return;
+    if (billsSyncedForRef.current === user.id) return;
+    billsSyncedForRef.current = user.id;
+    void syncServerBills();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.id, cards.length]);
+  useEffect(() => {
+    if (!token) billsSyncedForRef.current = null;
+  }, [token]);
+
+  const fetchInFlightRef = useRef<Set<string>>(new Set());
+  const fetchDueForCard = async (cardId: string): Promise<ManualFetchOutcome | null> => {
+    const card = cards.find((c) => c.id === cardId);
+    if (!card || !token || fetchInFlightRef.current.has(cardId)) return null;
+    fetchInFlightRef.current.add(cardId);
+    try {
+      const phone = (user?.phone || '').replace(/\D/g, '').slice(-10);
+      const outcome = await fetchDueForCardService(card, phone);
+      let updates = outcome.updates;
+      if (outcome.ok && !updates.lockedUntil) {
+        updates = { ...updates, lockedUntil: new Date(Date.now() + FETCH_LOCK_MS).toISOString() };
+      }
+      if (Object.keys(updates).length > 0) await updateCard(cardId, updates);
+      return outcome;
+    } finally {
+      fetchInFlightRef.current.delete(cardId);
+    }
+  };
+
   const addCard = async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
     const bankName = newCard.bankName || newCard.name || 'HDFC Bank';
-    const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '4820';
+    const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '';
     const cleanNetwork = (newCard.network?.toLowerCase() as any) || 'visa';
 
     let bankType: AppCardItem['bankType'] = 'other';
@@ -426,7 +566,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       name: newCard.name || `${bankName} Credit Card`,
       bankName,
       last4: cleanLast4,
-      expiry: newCard.expiry || '12/28',
+      expiry: newCard.expiry || '',
       cardholder: (newCard.cardholder || 'CIKKA MEMBER').toUpperCase(),
       dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : '',
       balance: newCard.balance || '₹0.00',
@@ -449,6 +589,16 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       fullCard.color = '#0d9488';
       fullCard.bankType = 'federal';
     }
+    if (fullCard.lastFetchedAt) {
+      // Bill fetched by the add-card flow (reason ADD_CARD): store numerics + start the 30-min lock.
+      if (typeof fullCard.billAmount !== 'number') fullCard.billAmount = parseRupees(fullCard.dueAmount);
+      if (typeof fullCard.minDueAmount !== 'number') fullCard.minDueAmount = parseRupees(fullCard.minDue);
+      if (!fullCard.dueDateIso && typeof fullCard.dueYear === 'number' && typeof fullCard.dueMonthIdx === 'number' && typeof fullCard.dueDay === 'number') {
+        fullCard.dueDateIso = `${fullCard.dueYear}-${String(fullCard.dueMonthIdx + 1).padStart(2, '0')}-${String(fullCard.dueDay).padStart(2, '0')}`;
+      }
+      if (!fullCard.lockedUntil) fullCard.lockedUntil = new Date(new Date(fullCard.lastFetchedAt).getTime() + FETCH_LOCK_MS).toISOString();
+      if (!fullCard.fetchCount) fullCard.fetchCount = 1;
+    }
 
     const isMockCard = (c: AppCardItem) =>
       c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
@@ -464,8 +614,9 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await saveCards(updated);
 
     // Persist Setu-fetched non-sensitive card details + last4 to user's backend account
-    if (token && user?.id) {
-      const [expM, expY] = (fullCard.expiry || '12/28').split('/');
+    // Never invent card data: only sync when the real last4 is known.
+    if (token && user?.id && /^\d{4}$/.test(fullCard.last4)) {
+      const [expM, expY] = (fullCard.expiry || '').split('/');
       apiRequest<{ success: boolean; card?: { id?: string } }>('/cards/save', {
         method: 'POST',
         body: JSON.stringify({
@@ -474,8 +625,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           cardType: 'credit',
           last4: fullCard.last4,
           cardholderName: fullCard.cardholder,
-          expiryMonth: expM || '12',
-          expiryYear: expY || '28',
+          ...(/^\d{2}$/.test(expM || '') && /^\d{2}$/.test(expY || '') ? { expiryMonth: expM, expiryYear: expY } : {}),
           ...(user.phone ? { phone: user.phone } : {}),
           isDefault: realCards.length === 0,
         }),
@@ -507,6 +657,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const removed = cards.find((c) => c.id === id);
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
+    void cancelCardDueReminders(id);
     if (token && user?.id && id) {
       const last4 = String(removed?.last4 || '').replace(/\D/g, '').slice(-4);
       // Backend revokes the card and deletes its Razorpay token.
@@ -559,19 +710,12 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return Number.isFinite(num) ? num : 0;
       };
 
-      const currentDue = parseRupees(c.dueAmount || c.balance);
-      const nextDue = Math.round((currentDue + addAmt) * 100) / 100;
-      const formattedDue = `₹${nextDue.toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
+      // Mall / Reward purchases never change the unpaid bill (billAmount / minDue / dueAmount).
       const currentUsed = parseRupees(c.used);
       const nextUsed = Math.round((currentUsed + addAmt) * 100) / 100;
 
       return {
         ...c,
-        dueAmount: formattedDue,
-        balance: formattedDue,
         used: nextUsed.toLocaleString('en-IN', { maximumFractionDigits: 2 }),
       };
     });
@@ -633,14 +777,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return Number.isFinite(num) ? num : 0;
       };
 
-      const previousDue = parseRupees(c.dueAmount || c.balance);
+      const previousDue = typeof c.billAmount === 'number' ? c.billAmount : parseRupees(c.dueAmount || c.balance);
       const nextDue = Math.max(0, Math.round((previousDue - paidAmt) * 100) / 100);
       const formattedDue = `₹${nextDue.toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;
-      const currentMinDue = parseRupees(c.minDue);
-      const nextMinDue = nextDue === 0 ? 0 : Math.min(currentMinDue, nextDue);
+      const currentMinDue = typeof c.minDueAmount === 'number' ? c.minDueAmount : parseRupees(c.minDue);
+      const nextMinDue = Math.max(0, Math.round((currentMinDue - paidAmt) * 100) / 100);
       const formattedMinDue = `₹${nextMinDue.toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -657,6 +801,9 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dueAmount: formattedDue,
         balance: formattedDue,
         minDue: formattedMinDue,
+        billAmount: nextDue,
+        minDueAmount: nextMinDue,
+        localPaidAt: new Date().toISOString(),
         ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
       };
     });
@@ -676,6 +823,8 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void sendLocalCardNotification('Bill Payment Recorded', body);
         void scheduleCardDueReminders(targetCard);
       }
+      // The server subtracts the payment on the SUCCESS webhook; re-read the cache once (DB read, no Setu fetch).
+      setTimeout(() => { void syncServerBills(); }, 6000);
     }
     return result;
   };
@@ -694,6 +843,8 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       recordCardBillPayment,
       deductCardBalance,
       resetCards,
+      fetchDueForCard,
+      syncServerBills,
     }),
     [cards]
   );

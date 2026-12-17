@@ -15,7 +15,6 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { lookupPincode } from '@/services/pincodeLookup';
 import {
   buildQuoteItems,
@@ -342,49 +341,6 @@ export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) =
   );
 };
 
-// ── Card Network Mini Badge (Visa, Mastercard, RuPay, Amex) ──
-const NetworkBadge = ({ network }: { network?: string }) => {
-  const net = (network || 'visa').toLowerCase();
-  if (net === 'mastercard') {
-    return (
-      <View style={styles.networkBadgeWrap}>
-        <Svg width={22} height={14} viewBox="0 0 28 16">
-          <Circle cx="9" cy="8" r="7" fill="#eb001b" opacity={0.95} />
-          <Circle cx="19" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
-        </Svg>
-      </View>
-    );
-  }
-  if (net === 'visa') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#1e1b4b', paddingHorizontal: 5, paddingVertical: 1.5 }]}>
-        <Text style={styles.visaBadgeText}>
-          VISA
-        </Text>
-      </View>
-    );
-  }
-  if (net === 'rupay') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#064e3b', paddingHorizontal: 4, paddingVertical: 1.5 }]}>
-        <Text style={styles.rupayBadgeText}>
-          RuPay
-        </Text>
-      </View>
-    );
-  }
-  if (net === 'amex') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#002663', paddingHorizontal: 4, paddingVertical: 1.5 }]}>
-        <Text style={styles.amexBadgeText}>
-          AMEX
-        </Text>
-      </View>
-    );
-  }
-  return null;
-};
-
 export interface AddressItem {
   id?: string;
   name: string;
@@ -413,9 +369,33 @@ export interface CardItem {
   expiryYear?: string;
 }
 
+/** Friendly message for an exchange eligibility / request error code. */
+const EXCHANGE_CODE_MESSAGES: Record<string, string> = {
+  C_CART_NO_RETURN: 'Reward Store (C-Cart) orders cannot be exchanged.',
+  EXCHANGE_NOT_DELIVERED: 'This order can be exchanged only after it has been delivered.',
+  EXCHANGE_LIMIT_REACHED: 'You have used both exchanges (maximum 2) for this order.',
+  EXCHANGE_NOT_ALLOWED: 'This item is not eligible for exchange.',
+  EXCHANGE_WINDOW_CLOSED: 'The exchange window for this order has ended.',
+  DELIVERY_DATE_MISSING: 'We could not confirm the delivery date yet. Please try again later or contact support.',
+  ORDER_REQUIRED: 'We could not find the original order for this exchange.',
+  NO_PRODUCT: 'We could not find the item to exchange.',
+  PRODUCT_REQUIRED: 'Please choose which item of the order to exchange.',
+  VARIANT_REQUIRED: 'Please choose which variant of the item to exchange.',
+  NEW_PRODUCT_REQUIRED: 'Please choose the replacement item.',
+  NEW_PRODUCT_NOT_FOUND: 'The replacement item is no longer available.',
+  NEW_VARIANT_NOT_FOUND: 'That size or colour of the replacement is no longer available.',
+  EXCHANGE_PAYMENT_INVALID: 'We could not verify your payment for the price difference. If money was debited it will be refunded.',
+  EXCHANGE_PAYMENT_ALREADY_USED: 'This payment was already used for an exchange.',
+  EXCHANGE_PAYMENT_ORDER_FAILED: 'We could not start the payment for the price difference. Please try again.',
+  EXCHANGE_REFUND_FAILED: 'We could not refund the price difference, so nothing was changed. Please try again.',
+  EXCHANGE_REFUND_PENDING: 'Your refund for the price difference is in progress. Please try again in a moment.',
+  ORDER_NOT_FOUND: 'We could not find the original order for this exchange.',
+};
+
 /** Friendly message for a failed exchange/return request (401, 403, 409 from /returns/*). */
 const describeReturnError = (err: unknown): string => {
   if (isApiError(err)) {
+    if (err.code && EXCHANGE_CODE_MESSAGES[err.code]) return EXCHANGE_CODE_MESSAGES[err.code];
     if (err.status === 401) return 'Please sign in to exchange or return this order.';
     if (err.status === 403) return 'This order belongs to another account, so it cannot be exchanged here.';
     if (err.status === 409) return err.message || 'A return or exchange already exists for this order.';
@@ -455,7 +435,39 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Set after 409 PRICE_CHANGED: the buyer must confirm the new total before paying again
   const [priceChangedTotal, setPriceChangedTotal] = useState<number | null>(null);
 
-  const fullCardNumbersRef = useRef<Record<string, string>>({});
+
+  // Razorpay order created by create-order that has not been captured yet. Its cashback
+  // reservation is released with POST /payment/cancel-order when the buyer backs out.
+  const openOrderRef = useRef<string | null>(null);
+  const trackOpenOrder = (orderId?: string | null) => {
+    const prev = openOrderRef.current;
+    if (prev && prev !== orderId) cancelOpenOrder(prev);
+    openOrderRef.current = orderId || null;
+  };
+  /** Idempotent, fire-and-forget: restores reserved cashback of a never-captured order. */
+  const cancelOpenOrder = (orderId?: string | null) => {
+    const id = orderId ?? openOrderRef.current;
+    if (!id) return;
+    if (openOrderRef.current === id) openOrderRef.current = null;
+    apiRequest('/payment/cancel-order', {
+      method: 'POST',
+      body: JSON.stringify({ razorpay_order_id: id }),
+    }).catch(() => { });
+  };
+  // The checkout screen closing before capture also releases the reservation.
+  useEffect(() => () => {
+    const id = openOrderRef.current;
+    if (id) {
+      openOrderRef.current = null;
+      apiRequest('/payment/cancel-order', {
+        method: 'POST',
+        body: JSON.stringify({ razorpay_order_id: id }),
+      }).catch(() => { });
+    }
+  }, []);
+
+  // Paid exchange upgrade: Razorpay order for the price difference (from POST /returns/exchange 402)
+  const [exchangePayOrder, setExchangePayOrder] = useState<RazorpayOrderInfo | null>(null);
 
   // Rewards Reveal Staggered Entrance & Float Animations
   const rewardLeftAnim = useState(() => new Animated.Value(0))[0];
@@ -626,7 +638,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
-  // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
+  // Dynamic authenticated user profile (profile name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
@@ -690,7 +702,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const addressSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const [addrSheetKbHeight, setAddrSheetKbHeight] = useState(0);
 
-  // New address form fields (prefilled with genuine PAN verified name & phone)
+  // New address form fields (prefilled with profile name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
   const [addrFormPhone, setAddrFormPhone] = useState(welcomePhone);
   const [flatNo, setFlatNo] = useState('');
@@ -746,7 +758,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
-      setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
+      setAddrFormPhone((prev) => (!prev ? welcomePhone : prev));
     }
   }, [panName, welcomePhone]);
 
@@ -807,9 +819,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const cardExpiryRef = useRef<TextInput>(null);
   const cardCvvRef = useRef<TextInput>(null);
   const cardHolderRef = useRef<TextInput>(null);
-  const pendingCardDetailsRef = useRef<
-    Record<string, { number: string; expiry_month: string; expiry_year: string; cvv: string; name: string; saveCard: boolean }>
-  >({});
   const cardSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
 
@@ -948,7 +957,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   }, [exchangeContext]);
 
   // Cashback is chosen on the cart screen (router params arrive as strings)
-  const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
+  const realCashbackBalance = Math.max(0, wallet?.mainCashRupees ?? 0); // MAIN cash is the spendable cashback
   const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true') && realCashbackBalance > 0;
 
   // ── SERVER PRICING (POST /mall/quote) ──
@@ -961,11 +970,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       items: quoteItems,
       deliveryOption,
       useCashback,
-      availableCashback: realCashbackBalance,
       pincode: quotePincode,
       ...(exchangeRef ? { exchange: exchangeRef } : {}),
     };
-  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef, addressesList, selectedAddressIdx]);
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, exchangeContext, exchangeRef, addressesList, selectedAddressIdx]);
 
   const initialQuote = React.useMemo<MallQuote | null>(() => {
     try {
@@ -994,6 +1002,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     amount_due: number;
     refund_due: number;
     requires_payment: boolean;
+    exchangesUsed: number;
+    exchangesLeft: number;
+    windowEndsAt: string | null;
   } | null>(null);
   const [eligibilityLoading, setEligibilityLoading] = useState(false);
   const [eligibilityError, setEligibilityError] = useState('');
@@ -1005,19 +1016,33 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     setEligibilityError('');
     try {
       const params = new URLSearchParams();
-      if (exchangeRef.orderNumber) params.set('orderNumber', exchangeRef.orderNumber);
       if (exchangeRef.orderId) params.set('orderId', exchangeRef.orderId);
+      else if (exchangeRef.orderNumber) params.set('orderId', exchangeRef.orderNumber);
+      if (exchangeContext?.originalProductId) params.set('productId', String(exchangeContext.originalProductId));
+      if (exchangeContext?.originalVariantId) params.set('variantId', String(exchangeContext.originalVariantId));
       params.set('newProductId', exchangeNewItem.productId);
       if (exchangeNewItem.variantId) params.set('newVariantId', exchangeNewItem.variantId);
       const res = await apiRequest<any>(`/returns/exchange/eligibility?${params.toString()}`);
+      const delta = Number(res?.priceDelta);
+      const hasDelta = Number.isFinite(delta);
+      const eligible = Boolean(res?.eligible);
+      const reasonCode: string | null = res?.code || null;
       const next = {
-        eligible: Boolean(res?.eligible),
-        reasons: Array.isArray(res?.reasons) ? res.reasons : [],
-        credit: Number(res?.credit) || 0,
-        new_price: Number(res?.new_price) || 0,
-        amount_due: Number(res?.amount_due) || 0,
-        refund_due: Number(res?.refund_due) || 0,
-        requires_payment: Boolean(res?.requires_payment),
+        eligible,
+        reasons: eligible
+          ? []
+          : [{
+              code: reasonCode || 'EXCHANGE_NOT_ALLOWED',
+              message: (reasonCode && EXCHANGE_CODE_MESSAGES[reasonCode]) || res?.reason || 'This order cannot be exchanged.',
+            }],
+        credit: Number(res?.currentItemTotal) || 0,
+        new_price: Number(res?.newItemPrice) || 0,
+        amount_due: hasDelta && delta > 0 ? delta : 0,
+        refund_due: hasDelta && delta < 0 ? -delta : 0,
+        requires_payment: hasDelta && delta > 0,
+        exchangesUsed: Number(res?.exchangesUsed) || 0,
+        exchangesLeft: Number.isFinite(Number(res?.exchangesLeft)) ? Number(res.exchangesLeft) : 2,
+        windowEndsAt: res?.windowEndsAt || null,
       };
       setEligibility(next);
       return next;
@@ -1030,7 +1055,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
     // Primitive deps: router params may be a new object on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exchangeRef, exchangeNewItem?.productId, exchangeNewItem?.variantId]);
+  }, [exchangeRef, exchangeContext?.originalProductId, exchangeContext?.originalVariantId, exchangeNewItem?.productId, exchangeNewItem?.variantId]);
 
   useEffect(() => {
     if (exchangeContext) checkExchangeEligibility();
@@ -1226,15 +1251,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
       setCardsNotice('');
       setPaymentMode('saved_card');
-      fullCardNumbersRef.current[createdCard.id] = formatCardNumberInput(cleanDigits);
-      pendingCardDetailsRef.current[createdCard.id] = {
-        number: cleanDigits,
-        expiry_month: expiryMatch[1],
-        expiry_year: expiryMatch[2],
-        cvv: cleanCvv,
-        name: cleanHolder,
-        saveCard: customSaveCard,
-      };
+      // PCI: card number / CVV are never cached. The buyer re-enters them (incl. CVV) on every card payment.
 
       setAddCardLast4('');
       setAddCardExpiry('');
@@ -1243,6 +1260,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     } catch (err) {
       setAddCardError(describeCardError(err, 'Could not save card. Please try again.'));
     } finally {
+      setAddCardCvv('');
       setAddCardSaving(false);
     }
   };
@@ -1517,6 +1535,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeCardSheet = () => {
     Keyboard.dismiss();
+    setAddCardCvv('');
     cardSheetAnim.stopAnimation();
     keyboardShiftAnim.stopAnimation();
     Animated.parallel([
@@ -1565,13 +1584,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       card?.expiryMonth && card?.expiryYear
         ? `${String(card.expiryMonth).padStart(2, '0')}/${String(card.expiryYear).slice(-2)}`
         : '';
-    const savedFull = card?.id ? (fullCardNumbersRef.current[card.id] || '') : '';
-    const savedDigits = savedFull.replace(/\D/g, '');
-    setVerifyCardNumber(
-      card?.last
-        ? (savedDigits.length === 16 ? formatCardFirst12Input(savedDigits.slice(0, 12)) : '')
-        : savedFull
-    );
+    setVerifyCardNumber('');
     setVerifyCardExpiry(prefilledExpiry);
     setVerifyCardCvv('');
     setVerifyCardConsent(false);
@@ -1587,6 +1600,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       stiffness: 200,
       useNativeDriver: true,
     }).start();
+  };
+
+  /** Wipe card number / expiry / CVV typed in the verify sheet (never kept past the payment attempt). */
+  const clearVerifyCardSecrets = () => {
+    setVerifyCardNumber('');
+    setVerifyCardExpiry('');
+    setVerifyCardCvv('');
+    setVerifyCardConsent(false);
   };
 
   const closeCardVerifyModal = (keepSliderPosition = false) => {
@@ -1607,6 +1628,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         easing: Easing.bezier(0.4, 0, 1, 1),
       }),
     ]).start(() => {
+      clearVerifyCardSecrets();
       setCardVerifyModalVisible(false);
       if (!keepSliderPosition) {
         resetSlider();
@@ -1688,6 +1710,20 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       carrier_name: carrierLabel,
     });
 
+  /**
+   * The server's quoted total for a created Razorpay order (rupees). When it differs from the
+   * local estimate the buyer is told the new total before paying.
+   */
+  const resolveServerTotal = (orderRes: any, localTotal: number): number => {
+    const paise = Number(orderRes?.amount ?? orderRes?.amount_in_paise);
+    if (!Number.isFinite(paise) || paise <= 0) return orderRes?.quote?.total ?? localTotal;
+    const serverTotal = paise / 100;
+    if (Math.abs(serverTotal - localTotal) >= 0.01) {
+      setInfoMsg(`Your total has been updated to ${formatRupees(serverTotal)} (price and cashback confirmed by Cikka).`);
+    }
+    return serverTotal;
+  };
+
   /** create-order / pay-with-card body: the quote request + quote_id + exact server total. */
   const buildCheckoutBody = (q: MallQuote) => {
     const resolvedPaise =
@@ -1696,6 +1732,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         : Math.round((Number(q.total) || finalTotal || 0) * 100);
     return {
       ...(quoteRequest || {}),
+      // The server prices these items itself; `amount` is only a hint and is ignored.
+      items: (quoteRequest?.items || []).map((it) => ({
+        productId: it.productId,
+        ...(it.variantId ? { variantId: it.variantId } : {}),
+        quantity: it.qty,
+        qty: it.qty,
+      })),
+      use_cashback: useCashback,
       quote_id: q.quote_id,
       amount: resolvedPaise,
       amount_in_paise: resolvedPaise,
@@ -1739,35 +1783,142 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   });
 
   /**
-   * File an exchange that needs no payment (POST /returns/exchange). Returns an error message,
-   * or null on success (including `already_processed`).
+   * File an exchange (POST /returns/exchange). An upgrade first answers 402
+   * EXCHANGE_PAYMENT_REQUIRED with a Razorpay order for the difference (`payment`); after paying,
+   * call again with the payment triple. Downgrades are refunded automatically (`refundedPaise`).
    */
-  const submitExchange = async (reason: string): Promise<string | null> => {
+  type ExchangeOutcome = {
+    error: string | null;
+    payment?: RazorpayOrderInfo;
+    refund?: number; // rupees refunded automatically (downgrade)
+  };
+  const submitExchange = async (
+    reason: string,
+    paid?: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }
+  ): Promise<ExchangeOutcome> => {
     if (!exchangeRef) {
-      return 'We could not find the original order for this exchange.';
+      return { error: 'We could not find the original order for this exchange.' };
     }
     const selectedItem = quoteItems[0];
-    if (!selectedItem) return NOT_PURCHASABLE_MESSAGE;
+    if (!selectedItem) return { error: NOT_PURCHASABLE_MESSAGE };
     try {
-      await apiRequest('/returns/exchange', {
+      const res = await apiRequest<any>('/returns/exchange', {
         method: 'POST',
         body: JSON.stringify({
           ...exchangeRef,
+          ...(exchangeContext?.originalProductId ? { productId: String(exchangeContext.originalProductId) } : {}),
+          ...(exchangeContext?.originalVariantId ? { variantId: String(exchangeContext.originalVariantId) } : {}),
           newProductId: selectedItem.productId,
           ...(selectedItem.variantId ? { newVariantId: selectedItem.variantId } : {}),
           reason,
+          ...(paid || {}),
         }),
       });
-      return null;
+      const refundPaise = Number(res?.customerRefundResult?.amountPaise ?? res?.customerRefundResult?.amount_paise);
+      const delta = Number(res?.data?.priceDelta ?? res?.priceDelta);
+      const refund = Number.isFinite(refundPaise) && refundPaise > 0
+        ? refundPaise / 100
+        : Number.isFinite(delta) && delta < 0 ? -delta : undefined;
+      return { error: null, refund };
     } catch (err) {
       console.warn('[Exchange API Warning]:', err);
-      if (isApiError(err) && (err.status === 402 || err.code === 'PAYMENT_REQUIRED')) {
-        // The difference must be paid through checkout: refresh what is due.
-        checkExchangeEligibility();
-        refreshQuote();
+      if (isApiError(err) && err.status === 402 && err.code === 'EXCHANGE_PAYMENT_REQUIRED') {
+        const rz = err.body?.razorpay;
+        if (rz?.orderId && rz?.keyId) {
+          return {
+            error: null,
+            payment: {
+              order_id: rz.orderId,
+              key_id: rz.keyId,
+              amount: Number(rz.amount ?? err.body?.amountPaise),
+              currency: rz.currency || 'INR',
+              customer_id: customerId || null,
+            },
+          };
+        }
       }
-      return describeReturnError(err);
+      if (isApiError(err) && (err.code === 'EXCHANGE_LIMIT_REACHED' || err.code === 'EXCHANGE_WINDOW_CLOSED')) {
+        checkExchangeEligibility();
+      }
+      return { error: describeReturnError(err) };
     }
+  };
+
+  /** Show the exchange confirmation screen. */
+  const showExchangeDone = (refund?: number) => {
+    const firstExchangeItem: any = itemsList[0] || {};
+    const fullExchangeAddr = activeAddress?.fullAddr || (
+      [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
+    ) || '';
+    const refunded = refund ?? (refundDue > 0 ? refundDue : 0);
+    const label = refunded > 0
+      ? `Price difference of ${formatRupees(refunded)} refunded automatically`
+      : eligibility && eligibility.amount_due > 0
+        ? `Paid ${formatRupees(eligibility.amount_due)} (price difference)`
+        : '₹0 (Even Exchange)';
+    const exchangePayload = {
+      step: 'order-placed',
+      total: label,
+      finalTotal: 0,
+      paymentId: 'EXCHANGE_AUTO_PROCESSED',
+      orderId: exchangeRef?.orderNumber || exchangeRef?.orderId,
+      carrier: 'Shipway Automated Reverse + Forward Dispatch',
+      paymentMethod: 'Exchange Credit Applied',
+      productTitle: firstExchangeItem.title || firstExchangeItem.name,
+      productBrand: firstExchangeItem.brand,
+      productImage: firstExchangeItem.image || (Array.isArray(firstExchangeItem.images) ? firstExchangeItem.images[0] : ''),
+      productVariant: firstExchangeItem.variant || 'Exchange Item',
+      productPrice: label,
+      shippingAddress: fullExchangeAddr,
+      items: JSON.stringify(itemsList),
+      item: JSON.stringify(firstExchangeItem),
+    };
+    setGlobalLastPlacedOrder(exchangePayload);
+    onNavigate?.('mall-order-placed', exchangePayload);
+  };
+
+  const EXCHANGE_REASON = 'Customer initiated exchange replacement via Cikka Mall';
+
+  /** Submit the exchange; opens Razorpay for an upgrade's price difference. */
+  const runExchange = async () => {
+    setPaying(true);
+    const out = await submitExchange(EXCHANGE_REASON);
+    if (out.payment) {
+      setPaying(false);
+      setCheckoutCardLabel('Exchange price difference');
+      setExchangePayOrder(out.payment);
+      return;
+    }
+    if (out.error) {
+      setErrorMsg(out.error);
+      setPaying(false);
+      resetSlider();
+      return;
+    }
+    showExchangeDone(out.refund);
+    setPaying(false);
+  };
+
+  /** Payment for the upgrade difference captured: re-submit the exchange with the triple. */
+  const handleExchangePaid = async (result: RazorpayCheckoutResult) => {
+    const raw = result.rawResponse || {};
+    setExchangePayOrder(null);
+    setPaying(true);
+    setInfoMsg('Confirming your exchange…');
+    const out = await submitExchange(EXCHANGE_REASON, {
+      razorpayOrderId: raw.razorpay_order_id || result.order_id,
+      razorpayPaymentId: raw.razorpay_payment_id || result.payment_id,
+      razorpaySignature: raw.razorpay_signature || '',
+    });
+    setInfoMsg('');
+    if (out.error) {
+      setErrorMsg(`${out.error} If money was debited for the price difference, it will be refunded.`);
+      setPaying(false);
+      resetSlider();
+      return;
+    }
+    showExchangeDone(out.refund);
+    setPaying(false);
   };
 
   /** A confirmed Mall payment: clear the cart and show the order. */
@@ -1785,14 +1936,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     refreshWallet().catch(() => { });
 
-    const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
-    if (usedCard?.last) {
-      requestCardRefetch({
-        last4: usedCard.last,
-        bankName: usedCard.bankName || usedCard.name,
-        reason: 'MALL_PURCHASE',
-      });
-    }
     refreshNotifications?.().catch(() => { });
 
     if (safeCardIdx >= 0 && cardsList[safeCardIdx]) {
@@ -1963,7 +2106,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       return;
     }
 
-    if (exchangeContext && !quote.requires_payment) {
+    if (exchangeContext) {
       await handleInitiateCardPayment();
       return;
     }
@@ -1977,7 +2120,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     if (paymentMode === 'saved_card') {
       const card = selectedCard as CardItem;
-      const cached = card?.id ? pendingCardDetailsRef.current[card.id] : undefined;
       const hasValidRzpToken = Boolean(
         card?.razorpayTokenId &&
         /^token_/.test(card.razorpayTokenId) &&
@@ -1988,7 +2130,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         last4: card?.last,
         tokenId: card?.razorpayTokenId,
         customerId,
-        hasCached: Boolean(cached),
         hasValidRzpToken,
       });
       if (card && hasValidRzpToken) {
@@ -2007,7 +2148,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             body: JSON.stringify(buildCheckoutBody(quote)),
           });
           if (orderRes?.quote) acceptQuote(orderRes.quote);
-          const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+          trackOpenOrder(orderRes?.order_id);
+          const effectiveTotal = resolveServerTotal(orderRes, quote.total);
           if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
           const orderInfo: RazorpayOrderInfo = {
             order_id: orderRes.order_id,
@@ -2022,60 +2164,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           setPaying(false);
           // Open Razorpay Standard Checkout / QuickBuy confirmation popup for saved card
           setCheckoutOrder(orderInfo);
-        } catch (err: any) {
-          setPaying(false);
-          resetSlider();
-          if (!handlePricingError(err)) {
-            setErrorMsg(describePaymentError(err));
-          }
-        }
-        return;
-      }
-      if (card && cached && customBridgeRef.current) {
-        setPaying(true);
-        try {
-          const orderRes = await apiRequest<{
-            success: boolean;
-            order_id: string;
-            key_id: string;
-            amount: number;
-            currency?: string;
-            customer_id?: string | null;
-            quote?: MallQuote;
-          }>('/payment/create-order', {
-            method: 'POST',
-            body: JSON.stringify(buildCheckoutBody(quote)),
-          });
-          if (orderRes?.quote) acceptQuote(orderRes.quote);
-          const effectiveTotal = orderRes?.quote?.total ?? quote.total;
-          if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
-          const orderInfo: RazorpayOrderInfo = {
-            order_id: orderRes.order_id,
-            key_id: orderRes.key_id || rzpKeyId,
-            amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
-            currency: orderRes.currency || 'INR',
-            customer_id: orderRes.customer_id || customerId,
-          };
-          setCheckoutTotal(effectiveTotal);
-          setCheckoutCardLabel(`${card.bankName || card.name}${card.last ? ` •••• ${card.last}` : ''}`);
-          setPaying(false);
-          customBridgeRef.current.submitPayment(
-            {
-              order: orderInfo,
-              method: 'card',
-              saveCard: cached.saveCard,
-              card: {
-                number: cached.number,
-                name: cached.name,
-                expiry_month: cached.expiry_month,
-                expiry_year: cached.expiry_year,
-                cvv: cached.cvv,
-              },
-              email: userEmail,
-              contact: activeAddress?.phone || welcomePhone || '',
-            },
-            buildVerificationPayload(orderInfo.amount)
-          );
         } catch (err: any) {
           setPaying(false);
           resetSlider();
@@ -2106,7 +2194,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               body: JSON.stringify(buildCheckoutBody(quote)),
             });
             if (orderRes?.quote) acceptQuote(orderRes.quote);
-            const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+            trackOpenOrder(orderRes?.order_id);
+            const effectiveTotal = resolveServerTotal(orderRes, quote.total);
             if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
             setCheckoutTotal(effectiveTotal);
             setCheckoutCardLabel(`${card?.bankName || card?.name || 'Card'}${card?.last ? ` •••• ${card.last}` : ''}`);
@@ -2162,7 +2251,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         body: JSON.stringify(buildCheckoutBody(quote)),
       });
       if (orderRes?.quote) acceptQuote(orderRes.quote);
-      const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+      trackOpenOrder(orderRes?.order_id);
+      const effectiveTotal = resolveServerTotal(orderRes, quote.total);
       if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
       setCheckoutTotal(effectiveTotal);
       setCheckoutCardLabel('Card (Razorpay)');
@@ -2220,7 +2310,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       });
 
       if (orderRes?.quote) acceptQuote(orderRes.quote);
-      const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+
+      trackOpenOrder(orderRes?.order_id);
+      const effectiveTotal = resolveServerTotal(orderRes, quote.total);
       if (orderRes?.key_id && !rzpKeyId) {
         setRzpKeyId(orderRes.key_id);
       }
@@ -2344,16 +2436,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setVerifyCardError(`Please enter a valid ${requiredCvvLen}-digit CVV.`);
       return;
     }
-    const activeCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
-    if (activeCard?.id) {
-      fullCardNumbersRef.current[activeCard.id] = formatCardNumberInput(full16Digits);
-    }
     setVerifyCardError('');
     closeCardVerifyModal(true);
-    handleInitiateCardPayment();
+    // The in-flight payment captured the typed values in this render's closure; wipe state right away.
+    const inFlight = handleInitiateCardPayment({ cardDigits: full16Digits });
+    clearVerifyCardSecrets();
+    void inFlight;
   };
 
-  const handleInitiateCardPayment = async () => {
+  const handleInitiateCardPayment = async (entered?: { cardDigits: string }) => {
     setErrorMsg('');
     setInfoMsg('');
 
@@ -2401,43 +2492,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     // The buyer saw "Price updated": sliding again is their confirmation of the new total.
     setPriceChangedTotal(null);
 
-    // Exchange with nothing to pay (even swap or refund due): file it directly
-    if (exchangeContext && !quote.requires_payment) {
-      setPaying(true);
-      const exchangeError = await submitExchange('Customer initiated exchange replacement via Cikka Mall');
-      if (exchangeError) {
-        setErrorMsg(exchangeError);
-        setPaying(false);
-        resetSlider();
-        return;
-      }
-
-      const firstExchangeItem: any = itemsList[0] || {};
-      const fullExchangeAddr = activeAddress?.fullAddr || (
-        [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
-      ) || '';
-
-      const exchangePayload = {
-        step: 'order-placed',
-        total: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
-        finalTotal: refundDue > 0 ? 0 : 0,
-        paymentId: 'EXCHANGE_AUTO_PROCESSED',
-        orderId: exchangeRef?.orderNumber || exchangeRef?.orderId,
-        carrier: 'Shipway Automated Reverse + Forward Dispatch',
-        paymentMethod: 'Exchange Credit Applied',
-        productTitle: firstExchangeItem.title || firstExchangeItem.name,
-        productBrand: firstExchangeItem.brand,
-        productImage: firstExchangeItem.image || (Array.isArray(firstExchangeItem.images) ? firstExchangeItem.images[0] : ''),
-        productVariant: firstExchangeItem.variant || 'Exchange Item',
-        productPrice: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
-        shippingAddress: fullExchangeAddr,
-        items: JSON.stringify(itemsList),
-        item: JSON.stringify(firstExchangeItem),
-      };
-
-      setGlobalLastPlacedOrder(exchangePayload);
-      onNavigate?.('mall-order-placed', exchangePayload);
-      setPaying(false);
+    // Exchange: file it (an upgrade opens Razorpay for the price difference, a downgrade is refunded)
+    if (exchangeContext) {
+      await runExchange();
       return;
     }
 
@@ -2457,7 +2514,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         bankName: 'HDFC Bank',
         name: 'HDFC Bank',
         cardNetwork: 'VISA',
-        last: '4820',
+        last: '',
       };
 
       // Razorpay removed for Slide to Pay as of now: initiate in-app 3DS OTP checkout session
@@ -2492,6 +2549,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       });
 
       if (res.quote) acceptQuote(res.quote);
+      trackOpenOrder(res.order_id);
       const paidTotal = res.quote?.total ?? quote.total;
       const bankName = res.bank_name || cardForPayment.bankName || 'Card';
       const cardLast4 = res.card_last4 || cardForPayment.last || '';
@@ -2508,7 +2566,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           token_id: res.token_id || cardForPayment.razorpayTokenId,
         };
         if (res.key_id && !rzpKeyId) setRzpKeyId(res.key_id);
-        const enteredCardDigits = (fullCardNumbersRef.current[cardForPayment.id] || '').replace(/\D/g, '');
+        const enteredCardDigits = (entered?.cardDigits || '').replace(/\D/g, '');
         const enteredExpMatch = verifyCardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
         const enteredCvv = verifyCardCvv.replace(/\D/g, '');
 
@@ -2584,12 +2642,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const handleCheckoutSuccess = (result: RazorpayCheckoutResult) => {
     const label = checkoutCardLabel || 'Razorpay Checkout';
     const paidTotal = checkoutTotal ?? finalTotal;
+    openOrderRef.current = null; // captured: nothing to release
     setCheckoutOrder(null);
     setInfoMsg('');
     completeMallOrder(result.rawResponse, { payment_id: result.payment_id, order_id: result.order_id }, label, paidTotal);
   };
 
   const handleCheckoutFailure = (message: string) => {
+    cancelOpenOrder(); // payment failed: restore any reserved cashback
     setCheckoutOrder(null);
     setInfoMsg('');
     resetSlider();
@@ -2639,6 +2699,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       );
 
       if (res.success && res.verified) {
+        openOrderRef.current = null;
         closeOtpModal();
         setInfoMsg('');
         await completeMallOrder(
@@ -2953,7 +3014,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                               <Text style={styles.cardItemName}>
                                 {c.bankName || c.name}{c.last ? ` •••• ${c.last}` : ''}
                               </Text>
-                              {c.cardNetwork ? <NetworkBadge network={c.cardNetwork} /> : null}
                             </View>
                             <Text style={styles.cardItemDue}>
                               {isTokenised ? 'RBI Tokenised · No CVV needed' : (c.dueText || 'Saved card')}
@@ -3006,7 +3066,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         body: JSON.stringify(buildCheckoutBody(quote)),
                       });
                       if (orderRes?.quote) acceptQuote(orderRes.quote);
-                      const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+                      trackOpenOrder(orderRes?.order_id);
+                      const effectiveTotal = resolveServerTotal(orderRes, quote.total);
                       if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
                       setCheckoutTotal(effectiveTotal);
                       setCheckoutCardLabel('Card');
@@ -3242,9 +3303,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       -{formatRupees(eligibility.credit)}
                     </Text>
                   </View>
+                  <Text style={styles.cardItemDue}>
+                    Exchanges left for this order: {eligibility.exchangesLeft} of 2
+                    {eligibility.windowEndsAt ? ` · window ends ${new Date(eligibility.windowEndsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                  </Text>
                   {eligibility.refund_due > 0 ? (
                     <View style={styles.breakdownRow}>
-                      <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>Refund due to you</Text>
+                      <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>Refunded to you automatically</Text>
                       <Text style={[styles.breakdownVal, { color: '#059669', fontWeight: '800' }]}>
                         {formatRupees(eligibility.refund_due)}
                       </Text>
@@ -3566,7 +3631,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         <CikkaIcon name="User" size={15} color="#64748b" />
                         <TextInput
                           style={styles.addrInnerInput}
-                          placeholder={panName ? `Full Name (${panName})` : 'Full Name (as on ID / PAN)'}
+                          placeholder={panName ? `Full Name (${panName})` : 'Full Name (as on ID)'}
                           placeholderTextColor="#94a3b8"
                           value={addrFormName}
                           onChangeText={setAddrFormName}
@@ -4317,8 +4382,33 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         }}
         onFailure={handleCheckoutFailure}
         onCancel={() => {
+          cancelOpenOrder();
           setPaying(false);
           resetSlider();
+        }}
+      />
+
+      {/* Razorpay for an exchange upgrade's price difference (verified by POST /returns/exchange) */}
+      <RazorpayModal
+        visible={!!exchangePayOrder}
+        order={exchangePayOrder}
+        productName=" "
+        description="Exchange price difference"
+        userName={activeAddress?.name?.replace(/^.*·\s*/, '') || panName || ''}
+        userEmail={userEmail}
+        userPhone={activeAddress?.phone || welcomePhone || ''}
+        skipVerify
+        onClose={() => {
+          setExchangePayOrder(null);
+          setPaying(false);
+          resetSlider();
+        }}
+        onSuccess={handleExchangePaid}
+        onFailure={(message) => {
+          setExchangePayOrder(null);
+          setPaying(false);
+          resetSlider();
+          if (message && !message.toLowerCase().includes('cancelled')) setErrorMsg(message);
         }}
       />
 
@@ -4335,6 +4425,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         verifyEndpoint="/payment/verify-payment"
         verifyPayloadExtra={buildVerificationPayload()}
         onClose={() => {
+          cancelOpenOrder();
           setCheckoutOrder(null);
           resetSlider();
         }}

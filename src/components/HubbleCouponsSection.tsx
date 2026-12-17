@@ -3,6 +3,7 @@ import { BlurView } from 'expo-blur';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import Reanimated, {
   Easing as ReanimatedEasing,
   runOnJS,
@@ -14,6 +15,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Dimensions,
@@ -33,7 +35,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
-import { CI_POINTS_PER_RUPEE, ciPointsToRupees, rupeesToCiPoints } from '../constants/rewards';
+import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
 import { useAuth } from '../context/AuthContext';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -1082,12 +1084,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   );
 
   const { user } = useAuth();
-  const { wallet, refreshWallet, withdraw } = useWallet();
-  const [withdrawModalVisible, setWithdrawModalVisible] = useState(false);
-  const [withdrawInput, setWithdrawInput] = useState('');
-  const [withdrawBusy, setWithdrawBusy] = useState(false);
-  const [withdrawError, setWithdrawError] = useState('');
-  const [withdrawSuccess, setWithdrawSuccess] = useState('');
+  const router = useRouter();
+  const { wallet, refreshWallet } = useWallet();
+  const openWalletWithdraw = useCallback(() => {
+    // Withdrawals (incl. the order-lock caution) live in the Rewards Wallet screen.
+    router.push({ pathname: '/(main)/wallet', params: { tab: 'points', openWithdraw: '1' } } as any);
+  }, [router]);
   const { refreshNotifications, addNotification, unreadCount, hasUnread } = useNotifications();
   const recentSearchesKey = getUserScopedKey(STORAGE_BASE_KEYS.RECENT_SEARCHES, user?.id);
   const recentSearchesKeyRef = useRef<string | null>(recentSearchesKey);
@@ -1885,10 +1887,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   // Coupon valuation matching backend POST /hubble/orders (6 CI Points = ₹1 face value)
-  const COUPON_LIST_CI_POINTS_PER_RUPEE = CI_POINTS_PER_RUPEE + 1;
   const calculatedPts = rupeesToCiPoints(denomination);
-  const originalPts = Math.round(denomination * COUPON_LIST_CI_POINTS_PER_RUPEE);
-  const availableCiPoints = Number(wallet?.ciPoints ?? 0);
+  // Reward Store spends MAIN CI points only; the rest sits in the Rewards Wallet until withdrawn.
+  const availableCiPoints = Number(wallet?.mainCiPoints ?? 0);
+  const walletOnlyPoints = Math.max(0, Number(wallet?.ciPoints ?? 0));
   const hasSufficientPoints = availableCiPoints >= calculatedPts;
   const pointsShortfall = Math.max(0, calculatedPts - availableCiPoints);
 
@@ -2083,8 +2085,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       const orderPayload = {
         productId: selectedBrand.id,
         brandTitle: selectedBrand.title,
+        // The server computes denomination x quantity itself; `amount` is never sent.
         denomination: denomination,
-        amount: denomination,
         quantity: 1,
         customerDetails: {
           name: activeUserName,
@@ -2097,6 +2099,28 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         method: 'POST',
         body: JSON.stringify(orderPayload),
       });
+
+      if (result && (result.pending === true || result.status === 'PENDING_RECONCILE')) {
+        // 202: the partner did not answer in time. Points stay debited; they are refunded only if it fails.
+        setTicketBackSide('none');
+        ticketFlipAnim.setValue(0);
+        closeConfirmModal();
+        closeDetailModal();
+        refreshWallet().catch(() => { });
+        refreshNotifications?.().catch(() => { });
+        addNotification({
+          category: 'rewards',
+          type: 'COUPON_PENDING',
+          title: `Voucher being confirmed · ${selectedBrand?.title || 'Brand'}`,
+          desc: "Your voucher is being confirmed; we'll notify you. Points are not refunded unless it fails.",
+          actionText: 'View Coupons',
+          actionScreen: 'my-coupons',
+          metadata: { brand: selectedBrand?.title || '' },
+        });
+        setRedeemError(null);
+        Alert.alert('Voucher being confirmed', "Your voucher is being confirmed; we'll notify you. Points are not refunded unless it fails.");
+        return;
+      }
 
       if (result && result.data && Array.isArray(result.data.vouchers) && result.data.vouchers.length > 0) {
         const v = result.data.vouchers[0];
@@ -2149,8 +2173,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       console.error('[HubbleCoupons] Order redemption failed:', err);
       const rawMsg = String(err?.message || '');
       const isInsufficientPts = /insufficient\s*(ci\s*)?points|not\s+enough\s*(ci\s*)?points/i.test(rawMsg);
+      const bodyMsg = String(err?.body?.error || '');
+      const isMismatch = err?.status === 400 && /mismatch|denomination|quantity/i.test(`${rawMsg} ${bodyMsg}`);
       setRedeemError(
-        isInsufficientPts ? rawMsg : 'Voucher redemption server busy, pls try again later'
+        isInsufficientPts
+          ? rawMsg
+          : isMismatch
+            ? 'This voucher value is not available. Please pick the denomination again and retry.'
+            : 'Voucher redemption server busy, pls try again later'
       );
     }, async () => {
       setIsRedeeming(false);
@@ -3411,12 +3441,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               </Text>
               <TouchableOpacity
                 activeOpacity={0.75}
-                onPress={() => {
-                  setWithdrawError('');
-                  setWithdrawSuccess('');
-                  setWithdrawInput(availableCiPoints > 0 ? String(availableCiPoints) : '');
-                  setWithdrawModalVisible(true);
-                }}
+                onPress={openWalletWithdraw}
                 style={styles.heroWithdrawBtn}
                 accessibilityRole="button"
               >
@@ -3427,9 +3452,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     isCompactPhone && { fontSize: 11.5 },
                   ]}
                 >
-                  Withdraw &gt;
+                  Withdraw from Rewards Wallet &gt;
                 </Text>
               </TouchableOpacity>
+              {walletOnlyPoints > 0 && availableCiPoints < Math.max(calculatedPts, 1) ? (
+                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 6, textAlign: 'center' }}>
+                  {`Rewards Wallet has ${walletOnlyPoints.toLocaleString('en-IN')} pts. Withdraw points from Rewards Wallet to spend them here.`}
+                </Text>
+              ) : null}
             </View>
           </View>
 
@@ -3894,8 +3924,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         <View style={{ flex: 1 }}>
                           <Text style={styles.ticketBigStat}>{calculatedPts.toLocaleString()} Pts</Text>
                           <Text style={styles.ticketSubStat}>
-                            <Text style={styles.ticketOldPtsText}>{originalPts.toLocaleString()} Pts</Text>
-                            {' · Special Offer'}
+                            {`Face value ₹${Number(denomination).toLocaleString('en-IN')}`}
                           </Text>
                         </View>
 
@@ -3913,6 +3942,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                           >
                             {hasSufficientPoints ? 'Available Pts' : `Need ${pointsShortfall.toLocaleString()} more`}
                           </Text>
+                          {!hasSufficientPoints && walletOnlyPoints > 0 ? (
+                            <TouchableOpacity onPress={openWalletWithdraw} activeOpacity={0.8}>
+                              <Text style={[styles.ticketSubStat, { color: '#6366F1', fontWeight: '700' }]}>
+                                Withdraw points from Rewards Wallet
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
                       </View>
 
@@ -4540,133 +4576,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         />
       )}
 
-      {/* WITHDRAW CI POINTS FROM MAIN WALLET MODAL */}
-      <Modal
-        visible={withdrawModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => !withdrawBusy && setWithdrawModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.withdrawBackdrop}
-          activeOpacity={1}
-          onPress={() => !withdrawBusy && setWithdrawModalVisible(false)}
-        >
-          <View style={styles.withdrawSheet} onStartShouldSetResponder={() => true}>
-            <View style={styles.withdrawHandle} />
-            <Text style={styles.withdrawTitle}>Withdraw CI Points</Text>
-            <Text style={styles.withdrawSub}>
-              Available in main wallet: {availableCiPoints.toLocaleString('en-IN')} pts (₹
-              {ciPointsToRupees(availableCiPoints).toLocaleString('en-IN', {
-                maximumFractionDigits: 2,
-              })}
-              )
-            </Text>
-
-            <View style={styles.withdrawQuickRow}>
-              {[
-                { label: '25%', pts: Math.floor(availableCiPoints * 0.25) },
-                { label: '50%', pts: Math.floor(availableCiPoints * 0.5) },
-                { label: 'Max', pts: availableCiPoints },
-              ].map((opt) => (
-                <TouchableOpacity
-                  key={opt.label}
-                  activeOpacity={0.8}
-                  disabled={availableCiPoints <= 0 || withdrawBusy}
-                  onPress={() => {
-                    setWithdrawError('');
-                    setWithdrawInput(opt.pts > 0 ? String(opt.pts) : '');
-                  }}
-                  style={styles.withdrawQuickChip}
-                >
-                  <Text style={styles.withdrawQuickChipText}>{opt.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.withdrawInputBox}>
-              <TextInput
-                value={withdrawInput}
-                onChangeText={(txt) => {
-                  setWithdrawError('');
-                  setWithdrawSuccess('');
-                  setWithdrawInput(txt.replace(/[^0-9]/g, ''));
-                }}
-                keyboardType="number-pad"
-                placeholder="Enter CI Points to withdraw"
-                placeholderTextColor="#94A3B8"
-                style={styles.withdrawInput}
-                editable={!withdrawBusy}
-              />
-              <Text style={styles.withdrawEqText}>
-                = ₹
-                {ciPointsToRupees(parseInt(withdrawInput || '0', 10) || 0).toLocaleString(
-                  'en-IN',
-                  { maximumFractionDigits: 2 }
-                )}
-              </Text>
-            </View>
-
-            {withdrawError ? <Text style={styles.withdrawErrorText}>{withdrawError}</Text> : null}
-            {withdrawSuccess ? (
-              <Text style={styles.withdrawSuccessText}>{withdrawSuccess}</Text>
-            ) : null}
-
-            <View style={styles.withdrawActions}>
-              <TouchableOpacity
-                activeOpacity={0.88}
-                disabled={withdrawBusy}
-                style={[styles.withdrawConfirmBtn, withdrawBusy && { opacity: 0.65 }]}
-                onPress={async () => {
-                  const pts = parseInt(withdrawInput || '0', 10);
-                  if (!Number.isFinite(pts) || pts <= 0) {
-                    setWithdrawError('Enter a valid CI Points amount to withdraw.');
-                    return;
-                  }
-                  if (pts > availableCiPoints) {
-                    setWithdrawError(
-                      `Insufficient CI Points (Available: ${availableCiPoints.toLocaleString('en-IN')} pts).`
-                    );
-                    return;
-                  }
-                  setWithdrawBusy(true);
-                  setWithdrawError('');
-                  setWithdrawSuccess('');
-                  try {
-                    const res = await withdraw('points', pts);
-                    if (res.success) {
-                      setWithdrawSuccess(
-                        `Withdrew ${pts.toLocaleString('en-IN')} CI Points (₹${ciPointsToRupees(pts).toLocaleString('en-IN', { maximumFractionDigits: 2 })}) from your main wallet.`
-                      );
-                      setWithdrawInput('');
-                      refreshWallet?.();
-                    } else {
-                      setWithdrawError(res.error || 'Could not complete withdrawal.');
-                    }
-                  } finally {
-                    setWithdrawBusy(false);
-                  }
-                }}
-              >
-                {withdrawBusy ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.withdrawConfirmText}>Confirm Withdraw</Text>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                disabled={withdrawBusy}
-                style={styles.withdrawCancelBtn}
-                onPress={() => setWithdrawModalVisible(false)}
-              >
-                <Text style={styles.withdrawCancelText}>Close</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Modal>
     </View>
   );
 };

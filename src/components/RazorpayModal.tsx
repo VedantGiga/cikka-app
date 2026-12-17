@@ -61,6 +61,8 @@ export interface RazorpayModalProps {
   upiAndCardOnly?: boolean;
   verifyEndpoint?: string;
   verifyPayloadExtra?: Record<string, any>;
+  /** Skip /payment/verify-payment: the caller verifies the returned triple itself (exchange upgrade). */
+  skipVerify?: boolean;
   onClose: () => void;
   onSuccess: (result: RazorpayCheckoutResult) => void;
   /** `error` is the original error (e.g. ApiError 409 refunded) when there is one. */
@@ -93,6 +95,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
     upiAndCardOnly = false,
     verifyEndpoint = '/payment/verify-payment',
     verifyPayloadExtra,
+    skipVerify = false,
     onClose,
     onSuccess,
     onFailure,
@@ -126,6 +129,15 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
 
   /** Verify the Checkout result with the backend and report success/failure exactly once. */
   const finishPayment = async (response: CheckoutSuccessResponse) => {
+    if (skipVerify) {
+      onSuccess({
+        payment_id: response.razorpay_payment_id,
+        order_id: response.razorpay_order_id || order?.order_id || '',
+        message: 'Payment received',
+        rawResponse: response,
+      });
+      return;
+    }
     setVerifying(true);
     setStatusText(PAYMENT_CONFIRMING_MESSAGE);
     try {

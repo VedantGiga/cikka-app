@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReferralInviteContent, buildReferralInviteHtml } from './ReferralInviteContent';
 import { WebView } from 'react-native-webview';
+import { ApplyReferralCodeRow } from './ApplyReferralCodeRow';
 
 import { runTry } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -23,6 +24,8 @@ interface ReferralInviteModalProps {
   onClose: () => void;
   onCopyInvite: () => void;
   onShare: () => void;
+  /** Opens the referral Terms & Conditions screen. */
+  onOpenTerms?: () => void;
 }
 
 export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
@@ -31,6 +34,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onClose,
   onCopyInvite,
   onShare,
+  onOpenTerms,
 }) => {
   const insets = useSafeAreaInsets();
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -98,6 +102,8 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
         onShare();
       } else if (parsed?.type === 'close') {
         onClose();
+      } else if (parsed?.type === 'terms') {
+        onOpenTerms?.();
       }
     }, () => {
       // Ignore unrelated messages
@@ -120,7 +126,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
     return <ReferralWebViewWarmup referralCode={referralCode} />;
   }
 
-  const sheetHeight = Math.min(SCREEN_HEIGHT * 0.72, 590);
+  const sheetHeight = Math.min(SCREEN_HEIGHT * 0.86, 700);
 
   return (
     <Modal
@@ -161,6 +167,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
             referralCode={referralCode}
             onAction={handleAction}
           />
+          <ApplyReferralCodeRow ownCode={referralCode} />
         </Animated.View>
       </View>
     </Modal>

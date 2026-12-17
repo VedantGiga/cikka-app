@@ -20,7 +20,7 @@ export function buildReferralShareMessage(code?: string | null): {
   return {
     code: cleanCode,
     url,
-    message: `Earn 300 CI Points on your first bill pay or shop on Cikka, if you're new to Cikka. Just use my referral link ${url} to enjoy your reward.`,
+    message: `Join Cikka with my referral link ${url} and get ₹50 cashback + 300 CI Points when you complete your profile (for new Cikka users).`,
   };
 }
 

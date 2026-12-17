@@ -105,8 +105,8 @@ const SUPPORT_CATEGORIES: SupportCategoryConfig[] = [
   },
   {
     id: 'account',
-    title: 'Account, KYC & Security',
-    subtitle: 'Profile, OTP, biometric & PAN/KYC',
+    title: 'Account & Security',
+    subtitle: 'Profile, OTP & biometric',
     categories: ['account', 'security'],
   },
   {

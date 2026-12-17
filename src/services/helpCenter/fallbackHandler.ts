@@ -150,9 +150,9 @@ export function handleDynamicFallback(
     };
   }
 
-  // ── CONCEPT CLUSTER 4: ACCOUNT, KYC & SECURITY ──
+  // ── CONCEPT CLUSTER 4: ACCOUNT & SECURITY ──
   const isAccountConcept =
-    tokens.some((t) => ['profile', 'account', 'phone', 'mobile', 'email', 'number', 'address', 'kyc', 'pan', 'security', 'fingerprint', 'faceid', 'lock', 'password'].includes(t)) ||
+    tokens.some((t) => ['profile', 'account', 'phone', 'mobile', 'email', 'number', 'address', 'security', 'fingerprint', 'faceid', 'lock', 'password'].includes(t)) ||
     queryLower.includes('app lock') ||
     queryLower.includes('my details');
 
@@ -161,7 +161,7 @@ export function handleDynamicFallback(
       `Regarding your account settings and security on Cikka, ${name}:\n\n` +
       `• **Bank-Grade Protection**: 256-bit AES encryption and RBI tokenization safeguard your personal and payment data.\n` +
       `• **Biometric App Lock**: Toggle Fingerprint / Face ID lock in Security Settings to protect your app from unauthorized access.\n` +
-      `• **Profile & KYC**: Update your registered phone number, email, or complete your PAN verification for higher limits.\n\n` +
+      `• **Profile**: Update your email and saved addresses, and complete your profile to unlock your welcome rewards.\n\n` +
       `You can manage all your settings directly in your Profile!`;
 
     return {
@@ -171,7 +171,7 @@ export function handleDynamicFallback(
       confidence: 0.75,
       suggestedQuestions: [
         'How does biometric app lock work?',
-        'Why is PAN verification required for KYC?',
+        'Is my personal and financial data safe?',
         'How to update registered mobile number?',
       ],
       actionHook: {

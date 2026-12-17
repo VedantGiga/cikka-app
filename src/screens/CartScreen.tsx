@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { CachedImage as Image } from '../components/ui/CachedImage';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useRewardsConfig } from '@/services/rewardsConfig';
@@ -56,6 +57,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const rewardsConfig = useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
   const { wallet, refreshWallet } = useWallet();
   const { isFavorite, toggleWishlist } = useWishlist();
@@ -82,7 +84,9 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     refreshWallet().catch(() => { });
   }, [refreshWallet]);
 
-  const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
+  // Spendable cashback = MAIN account cash (the server reads it itself; the quote ignores client values).
+  const realCashbackBalance = Math.max(0, wallet?.mainCashRupees ?? 0);
+  const walletOnlyCashback = Math.max(0, wallet?.cashRupees ?? 0);
   const maxUsableCashback = Math.min(200, Math.floor(realCashbackBalance));
   const hasCashback = realCashbackBalance > 0;
 
@@ -177,11 +181,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
             items: quoteItems,
             deliveryOption,
             useCashback: applyCashback && hasCashback,
-            availableCashback: realCashbackBalance,
             pincode: defaultPincode,
           }
         : null,
-    [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, realCashbackBalance, defaultPincode]
+    [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, defaultPincode]
   );
   const { quote, loading: quoteLoading, stale: quoteStale, error: quoteError, errorCode, refresh } = useMallQuote(quoteRequest);
 
@@ -390,7 +393,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
             <View style={styles.ciPointsToggleCard}>
               <View style={styles.toggleLeft}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                  <Text style={styles.toggleTitle}>Apply Cashback Discount</Text>
+                  <Text style={styles.toggleTitle}>Apply Cashback</Text>
                   <View style={styles.cashbackBadge}>
                     <Text style={styles.cashbackBadgeText}>
                       MAX {hasCashback ? formatRupees(maxUsableCashback) : '₹200'}
@@ -399,9 +402,21 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
                 <Text style={styles.toggleSub}>
                   {hasCashback
-                    ? `Balance ${formatRupees(realCashbackBalance)} • up to ${formatRupees(maxUsableCashback)} per order`
-                    : 'Balance ₹0 • No cashback available'}
+                    ? `Available ${formatRupees(realCashbackBalance)} • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee`
+                    : 'Available ₹0 • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee'}
                 </Text>
+                {!hasCashback && walletOnlyCashback > 0 ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      router.push({ pathname: '/(main)/wallet', params: { tab: 'cashback', openWithdraw: '1' } } as any)
+                    }
+                  >
+                    <Text style={[styles.toggleSub, { color: '#059669', fontWeight: '700', marginTop: 4 }]}>
+                      Withdraw cashback from Rewards Wallet to use it
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
               <Switch
                 value={applyCashback && hasCashback}

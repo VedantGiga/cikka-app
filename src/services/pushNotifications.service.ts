@@ -3,6 +3,14 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import type * as NotificationsTypes from 'expo-notifications';
 import { apiRequest } from '@/api/client';
+import {
+  computeDueReminders,
+  DUE_REMINDER_MILESTONES,
+  dueReminderId,
+  dueReminderText,
+  reminderAmount,
+  type ReminderCardLike,
+} from '@/services/dueReminders';
 
 let handlerConfigured = false;
 const presentedNotificationIds = new Set<string>();
@@ -28,6 +36,8 @@ type LocalNotificationsSlice = Pick<
   | 'getPermissionsAsync'
   | 'requestPermissionsAsync'
   | 'scheduleNotificationAsync'
+  | 'cancelScheduledNotificationAsync'
+  | 'getAllScheduledNotificationsAsync'
   | 'addNotificationReceivedListener'
   | 'addNotificationResponseReceivedListener'
   | 'getLastNotificationResponseAsync'
@@ -61,6 +71,10 @@ function getLocalNotificationsModule(): LocalNotificationsSlice | null {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const schedMod = require('expo-notifications/build/scheduleNotificationAsync');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const cancelMod = require('expo-notifications/build/cancelScheduledNotificationAsync');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const listMod = require('expo-notifications/build/getAllScheduledNotificationsAsync');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const emitterMod = require('expo-notifications/build/NotificationsEmitter');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const channelTypes = require('expo-notifications/build/NotificationChannelManager.types');
@@ -71,6 +85,8 @@ function getLocalNotificationsModule(): LocalNotificationsSlice | null {
       getPermissionsAsync: permMod.getPermissionsAsync,
       requestPermissionsAsync: permMod.requestPermissionsAsync,
       scheduleNotificationAsync: schedMod.default,
+      cancelScheduledNotificationAsync: cancelMod.default,
+      getAllScheduledNotificationsAsync: listMod.default,
       addNotificationReceivedListener: emitterMod.addNotificationReceivedListener,
       addNotificationResponseReceivedListener: emitterMod.addNotificationResponseReceivedListener,
       getLastNotificationResponseAsync: emitterMod.getLastNotificationResponseAsync,
@@ -112,60 +128,45 @@ export async function sendLocalCardNotification(
   }
 }
 
-export async function scheduleCardDueReminders(card: {
-  id: string;
+/**
+ * Cancel every pending due reminder of a card: the stable ids (due_<cardId>_<milestone>) AND any legacy
+ * BILL_DUE reminder scheduled for it by older app versions. Never prompts, never throws.
+ */
+export async function cancelCardDueReminders(cardId: string): Promise<void> {
+  const Notifications = getLocalNotificationsModule();
+  if (!Notifications || !cardId) return;
+  try {
+    for (const m of DUE_REMINDER_MILESTONES) {
+      await Notifications.cancelScheduledNotificationAsync(dueReminderId(cardId, m)).catch(() => {});
+    }
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    for (const n of pending || []) {
+      const d: any = n?.content?.data;
+      if (d?.type === 'BILL_DUE' && d?.cardId === cardId && n.identifier) {
+        await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
+      }
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+/**
+ * (Re)schedule the local due reminders of one card: 10, 7, 5, 3, 2, 1 days before the due date at 09:00,
+ * future times only, none if the bill is paid. Idempotent (cancels the card's pending reminders first).
+ * Local only: it never fetches a bill and never asks for notification permission.
+ */
+export async function scheduleCardDueReminders(card: ReminderCardLike & {
   bankName?: string;
   name?: string;
   last4: string;
-  dueAmount?: string;
-  balance?: string;
-  dueYear?: number;
-  dueMonthIdx?: number;
-  dueDay?: number;
 }): Promise<void> {
   const Notifications = getLocalNotificationsModule();
   if (!Notifications) return;
 
-  const rawDue = parseFloat(String(card.dueAmount || card.balance || '0').replace(/[^0-9.]/g, '')) || 0;
-  if (rawDue <= 0) return;
-
-  if (
-    typeof card.dueYear !== 'number' ||
-    typeof card.dueMonthIdx !== 'number' ||
-    typeof card.dueDay !== 'number' ||
-    card.dueYear <= 0
-  ) {
-    return;
-  }
-
-  const label = card.bankName || card.name || 'Credit Card';
-  const formattedDue = `₹${rawDue.toLocaleString('en-IN', {
-    minimumFractionDigits: rawDue % 1 !== 0 ? 2 : 0,
-    maximumFractionDigits: 2,
-  })}`;
-
-  const offsets = [
-    {
-      daysBefore: 7,
-      title: `${label} Bill Due in 7 Days`,
-      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 7 days.`,
-    },
-    {
-      daysBefore: 4,
-      title: `${label} Bill Due in 4 Days`,
-      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 4 days.`,
-    },
-    {
-      daysBefore: 1,
-      title: `${label} Bill Due in 1 Day`,
-      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 1 day.`,
-    },
-    {
-      daysBefore: 0,
-      title: `${label} Bill Due Today`,
-      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due today.`,
-    },
-  ];
+  await cancelCardDueReminders(card.id);
+  const reminders = computeDueReminders(card);
+  if (reminders.length === 0) return;
 
   configureForegroundNotificationHandler();
   await ensureAndroidNotificationChannels();
@@ -176,22 +177,23 @@ export async function scheduleCardDueReminders(card: {
     return;
   }
 
-  const now = Date.now();
-  for (const item of offsets) {
-    const triggerDate = new Date(card.dueYear, card.dueMonthIdx, card.dueDay - item.daysBefore, 10, 0, 0);
-    if (triggerDate.getTime() <= now) continue;
+  const label = card.bankName || card.name || 'Credit Card';
+  const amount = reminderAmount(card);
+  for (const r of reminders) {
+    const text = dueReminderText(label, card.last4, amount, r.milestone);
     try {
       await Notifications.scheduleNotificationAsync({
+        identifier: r.id,
         content: {
-          title: item.title,
-          body: item.body,
+          title: text.title,
+          body: text.body,
           sound: 'default',
-          data: { screen: 'pay', cardId: card.id, type: 'BILL_DUE', daysBefore: item.daysBefore },
+          data: { screen: 'pay', cardId: card.id, type: 'BILL_DUE', daysBefore: r.milestone },
           ...(Platform.OS === 'android' ? { channelId: 'bills' } : {}),
         },
         trigger: {
           type: (Notifications as any).SchedulableTriggerInputTypes?.DATE ?? 'date',
-          date: triggerDate,
+          date: r.at,
         } as any,
       });
     } catch {

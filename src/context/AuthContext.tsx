@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { apiRequest, setAuthToken } from '../api/client';
 import { SecurityService } from '../services/security.service';
 import { clearPendingInviteCode, getPendingInviteCode } from '../utils/deepLinks';
+import { deviceIdHeaders } from '../utils/deviceId';
 import { AUTH_STORAGE_KEYS, clearUserSessionStorage } from '../utils/sessionStorage';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -11,8 +12,6 @@ interface User {
   phone: string;
   name?: string;
   email?: string;
-  panNumber?: string;
-  panVerified?: boolean;
   profilePic?: string | null;
   referralCode?: string | null;
 }
@@ -107,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const pendingReferralCode = await getPendingInviteCode();
     const res = await apiRequest('/user-auth/verify-otp', {
       method: 'POST',
+      headers: await deviceIdHeaders(),
       body: JSON.stringify({
         phone,
         otp,
@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (res.token && res.user) {
       await clearPendingInviteCode();
-      if (pendingReferralCode && res.isExistingUser) {
+      if (pendingReferralCode && res.referralStatus === 'NOT_ELIGIBLE') {
         setOfferNotApplicablePending(true);
       }
       let previousUserId = userIdRef.current;

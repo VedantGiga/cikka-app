@@ -161,10 +161,50 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
   return { link: response.link, sessionId: response.sessionId || '' };
 }
 
+export type CardFetchReason = "ADD_CARD" | "MANUAL";
+
 export interface FetchCardBillParams {
   billerId: string;
   last4: string;
   mobileNumber?: string;
+  /** Why the fetch is happening. Background reasons (app open, tab switch, purchases) are not allowed. */
+  reason: CardFetchReason;
+  /** `${billerId}:${last4}` */
+  cardKey?: string;
+  cardId?: string;
+}
+
+/** Server-side cached bill for one card (rupees). */
+export interface CardBill {
+  billAmount: number;
+  minDue: number;
+  dueDate: string | null;
+  billDate: string | null;
+  billNumber: string | null;
+  customerName: string | null;
+  lastFetchedAt: string;
+  lastPaidAt: string | null;
+}
+
+export type CardFetchEligibilityReason = "OK" | "LOCKED_30_MIN" | "COOLDOWN" | "LADDER_EXHAUSTED" | "DEAD_CARD" | null;
+
+export interface CardFetchEligibility {
+  canFetch: boolean;
+  reason: CardFetchEligibilityReason;
+  nextFetchAt: string | null;
+  lockedUntil: string | null;
+  fetchCount: number;
+  step: number;
+}
+
+export interface ServerCardBillEntry {
+  cardKey: string;
+  cardId?: string;
+  bill: CardBill | null;
+  eligibility: CardFetchEligibility;
+  isPrimary: boolean;
+  streakCount: number;
+  dueDaysLeft: number | null;
 }
 
 export interface FetchCardBillResponse {
@@ -181,6 +221,11 @@ export interface FetchCardBillResponse {
   failureReason?: any;
   link?: string;
   sessionId?: string;
+  /** Added by the cached-bill backend. */
+  bill?: CardBill | null;
+  cached?: boolean;
+  eligibility?: CardFetchEligibility;
+  nextFetchAt?: string | null;
 }
 
 /**
@@ -194,6 +239,13 @@ export async function fetchCardBill(params: FetchCardBillParams): Promise<FetchC
   });
 }
 
+/**
+ * GET /bbps/card-bills: cheap read of the bills cached in our DB. NEVER triggers a Setu fetch.
+ */
+export async function getServerCardBills(): Promise<ServerCardBillEntry[]> {
+  const res = await bbpsRequest<{ cards?: ServerCardBillEntry[] }>("/bbps/card-bills");
+  return Array.isArray(res?.cards) ? res.cards : [];
+}
 
 const LOCAL_RECEIPTS_KEY = '@cikka_billpay_local_receipts_v1';
 

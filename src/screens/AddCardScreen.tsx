@@ -1,17 +1,16 @@
-import { createBillpaySession } from '@/api/billpay';
 import { getProfileCompletion } from '@/api/profileCompletion';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark } from '@/components/card/CardNumberField';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
 import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
-import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import type { FetchedBillData } from '@/types/billFetch';
+import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { testCardForBankLast4 } from '@/utils/cardBin';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { isDuplicateCard, useCards } from '@/context/CardContext';
+import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { parseIndianBankDate } from '@/utils/dateParser';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
@@ -304,7 +303,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     outputRange: [0, 0.16, 0.12, 0],
   });
 
-  const finishCardAddition = async (billData?: FetchedBillData) => {
+  const finishCardAddition = async (billData?: FetchedBillData, extra?: Partial<AppCardItem>) => {
     if (hasCompletedLinkingRef.current) return;
     hasCompletedLinkingRef.current = true;
 
@@ -399,8 +398,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
-        expiry: expiry || '12/28',
+        last4: (last4 || '').replace(/\D/g, '').slice(-4),
+        expiry: expiry || '',
         cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
         network: (selectedBank.network.toLowerCase() as any) || 'visa',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
@@ -415,6 +414,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
         dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
+        ...(billData ? { lastFetchedAt: new Date().toISOString(), billNumber: billData.billNumber, billDate: billData.billDate, customerName: billData.customerName } : {}),
+        ...(extra || {}),
       });
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
@@ -463,7 +464,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     hasCompletedLinkingRef.current = false;
 
     const bankMeta = getBillerForBank(selectedBank.id);
-    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+    const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsFetchingBill(false);
       setCardModalType('duplicate');
@@ -493,47 +494,18 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
     console.log(`[AddCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
-    try {
-      let session: { link: string; sessionId: string } | null = null;
-
-      try {
-        session = await createBillpaySession({
-          categoryName: 'Credit Card',
-          billerId: bankMeta.billerId,
-        });
-      } catch (firstErr: any) {
-        console.warn('[AddCard] Specific biller session failed, retrying category session:', firstErr?.message);
-        try {
-          session = await createBillpaySession({ categoryName: 'Credit Card' });
-        } catch (secondErr: any) {
-          console.warn('[AddCard] Category session failed, trying generic session:', secondErr?.message);
-          try {
-            session = await createBillpaySession({});
-          } catch (thirdErr: any) {
-            console.warn('[AddCard] All BBPS session endpoints unavailable:', thirdErr?.message);
-          }
-        }
+    // ADD_CARD fetch goes through the counted server path (enforces lock/ladder, logs the Setu call, caches the bill).
+    if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+    safetyTimerRef.current = setTimeout(() => {
+      if (!hasCompletedLinkingRef.current) {
+        handleCardFetchError('TIMEOUT');
       }
-
-      if (session?.link) {
-        console.log('[AddCard] Proxy session active, mounting headless Setu WebView:', session.link);
-        setProxySessionUrl(session.link);
-
-        // Safety fallback timer: give Setu up to 28s to verify and fetch (HeadlessSetu timeout is 25s)
-        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = setTimeout(() => {
-          if (!hasCompletedLinkingRef.current) {
-            console.warn('[AddCard] Proxy session timeout after 28s - card could not be verified');
-            handleCardFetchError('TIMEOUT');
-          }
-        }, 28000);
-      } else {
-        handleCardFetchError('NO_SESSION');
-      }
-    } catch (err) {
-      console.warn('[AddCard] Error in card linking flow:', err);
-      handleCardFetchError('FLOW_ERROR');
-    }
+    }, 28000);
+    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
+    // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
+    if (!safetyTimerRef.current) return;
+    if (outcome.ok) finishCardAddition(outcome.billData, outcome.extra);
+    else handleCardFetchError(outcome.reason);
   };
 
   const handleCardFetchError = (reason?: string) => {
@@ -720,9 +692,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   <View>
                     <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
                     <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <CardNetworkMark network={pickedBank ? selectedBank.network : null} />
                   </View>
                 </View>
               </Animated.View>
@@ -934,17 +903,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         onGotIt={handleRevealGotIt}
       />
 
-      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
-      <HeadlessSetuBillFetcher
-        sessionUrl={proxySessionUrl}
-        targetBankName={selectedBank.name}
-        billerId={getBillerForBank(selectedBank.id).billerId}
-        mobileNumber={useAlternate && alternatePhone ? alternatePhone : resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
-        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={25000}
-        onSuccess={(data) => finishCardAddition(data)}
-        onError={(err) => handleCardFetchError(err)}
-      />
     </View>
   );
 }

@@ -1,6 +1,6 @@
 /**
  * Complete Profile — collects email, an address and (optionally) an alternate number.
- * Together with TRACES verification of the PAN + name, completing it unlocks the ₹50 cashback +
+ * Completing it unlocks the ₹50 cashback +
  * 300 CI Points welcome bonus and a one-time reward boost (multiplier comes from the backend).
  */
 import { isApiError } from '@/api/client';
@@ -233,7 +233,7 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   };
 
   const it = status?.items;
-  // Only the steps the user does themselves (PAN + name are checked silently in the background).
+  // Only the steps the user does themselves.
   const steps = it ? [it.email.state === 'done', it.address.state === 'done'] : [];
   const stepsDone = steps.filter(Boolean).length;
   const pct = steps.length ? stepsDone / steps.length : 0;

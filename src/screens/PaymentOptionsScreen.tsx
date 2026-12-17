@@ -570,9 +570,6 @@ export default function PaymentOptionsScreen({
               <Text style={styles.bankTitleText}>{bankName}</Text>
               <Text style={styles.dueSubText}>{dueText}</Text>
             </View>
-            <View style={styles.nsdlBadge}>
-              <Text style={styles.nsdlBadgeText}>PAN Verified</Text>
-            </View>
           </View>
 
           <View style={styles.cardDivider} />
@@ -936,19 +933,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#cbd5e1',
     marginTop: 2,
-  },
-  nsdlBadge: {
-    paddingHorizontal: 11,
-    paddingVertical: 4.5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  nsdlBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.95)',
   },
   cardDivider: {
     height: 1,

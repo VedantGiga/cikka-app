@@ -3,8 +3,6 @@ export { default as AddCardScreen } from './AddCardScreen';
 export { default as AppLockScreen } from './AppLockScreen';
 export { default as AuthMobileScreen } from './AuthMobileScreen';
 export { default as AuthOtpScreen } from './AuthOtpScreen';
-export { default as AuthPanScreen } from './AuthPanScreen';
-export { default as AuthVerifyScreen } from './AuthVerifyScreen';
 export { default as BillpayWebviewScreen } from './BillpayWebviewScreen';
 export { default as CartScreen } from './CartScreen';
 export { default as CouponDetailScreen } from './CouponDetailScreen';

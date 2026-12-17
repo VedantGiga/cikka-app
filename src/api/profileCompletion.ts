@@ -4,7 +4,6 @@ export type ProfileItemState = 'done' | 'pending' | 'action_required' | 'missing
 
 export interface ProfileCompletionStatus {
   items: {
-    pan: { state: ProfileItemState; label: string };
     name: { state: ProfileItemState; label: string; value: string | null };
     email: { state: ProfileItemState; value: string | null };
     aadhaar: { state: ProfileItemState; value: string | null };
@@ -14,7 +13,7 @@ export interface ProfileCompletionStatus {
   mainPhone: string | null;
   profileComplete: boolean;
   progress: { done: number; total: number };
-  bonus: { cashRupees: number; ciPoints: number; credited: boolean; waitingForTraces: boolean };
+  bonus: { cashRupees: number; ciPoints: number; credited: boolean };
   /** The boost the user is told about is always the one the backend pays. */
   boost: { multiplier: number; label: string; displayLabel?: string; granted: boolean; used: boolean };
 }

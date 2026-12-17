@@ -187,6 +187,21 @@ export const describePaymentError = (err: unknown, fallback = 'Payment could not
         return 'We could not find this payment with Razorpay. Please try again.';
       case 'CARD_NOT_FOUND':
         return 'That saved card is no longer on your account. Please choose another card.';
+      case 'UNDERPAID':
+        return 'The amount paid was less than the order total, so the order was not placed. If money was debited it will be refunded. Please try again.';
+      case 'QUOTE_MISMATCH':
+      case 'AMOUNT_QUOTE_MISMATCH':
+      case 'QUOTE_EXPIRED':
+        return 'The price changed while you were paying. Please review the updated total and try again.';
+      case 'ITEMS_REQUIRED':
+      case 'CART_REQUIRED':
+        return 'We could not read the items in your bag. Please go back to your bag and try again.';
+      case 'PRODUCT_UNAVAILABLE':
+        return 'An item is no longer available. Please remove it and try again.';
+      case 'PRODUCT_WEIGHT_MISSING':
+        return 'This item cannot be shipped right now. Please try again later.';
+      case 'PHONE_REQUIRED':
+        return 'Please add a valid mobile number to your profile or delivery address to continue.';
       case 'PRICE_CHANGED':
         return 'The price has changed. Please review the new total and confirm again.';
       case 'NO_PAYMENT_REQUIRED':

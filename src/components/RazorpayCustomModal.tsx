@@ -348,7 +348,7 @@ export interface CardFormOptions {
   /** Shows this bank as a fixed row instead of the bank selector. */
   lockedBank?: { name: string; last4?: string };
   onCardSaved?: (
-    card: { number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
+    card: { last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
     rawResponse?: any
   ) => void;
   /**
@@ -414,7 +414,7 @@ export const RazorpayCustomBridge = React.forwardRef<
   const [cardFormError, setCardFormError] = useState('');
   const [cardSubmitting, setCardSubmitting] = useState(false);
   const cardFormOptsRef = useRef<CardFormOptions | null>(null);
-  const pendingSavedCardRef = useRef<{ number: string; expiry_month: string; expiry_year: string; name: string; bankName?: string } | null>(null);
+  const pendingSavedCardRef = useRef<{ last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string } | null>(null);
   const insets = useSafeAreaInsets();
   const [kbHeight, setKbHeight] = useState(0);
   const [overlayHeight, setOverlayHeight] = useState(0);
@@ -568,7 +568,14 @@ export const RazorpayCustomBridge = React.forwardRef<
       Platform.OS !== 'web' && !payload.callbackUrl
         ? { ...payload, callbackUrl: publicCallback }
         : payload;
-    const createData = buildCustomCreatePaymentData(effectivePayload);
+    let createData: Record<string, any>;
+    try {
+      createData = buildCustomCreatePaymentData(effectivePayload);
+    } catch (err: any) {
+      // e.g. PHONE_REQUIRED: tell the buyer instead of paying with an invented number.
+      onFailure(err?.message || 'Could not start the payment.', err);
+      return;
+    }
     console.log('[RazorpayCustomBridge Submit]', {
       order_id: createData.order_id,
       amount: createData.amount,
@@ -670,7 +677,7 @@ export const RazorpayCustomBridge = React.forwardRef<
       const orderInfo = await opts.onRequestOrder();
       pendingSavedCardRef.current = saveCard
         ? {
-            number: digits,
+            last4: digits.slice(-4),
             expiry_month: exp[1],
             expiry_year: exp[2],
             name: holderName.toUpperCase(),
@@ -694,6 +701,10 @@ export const RazorpayCustomBridge = React.forwardRef<
         },
         { ...(opts.verifyExtra || {}), amount_paise: orderInfo.amount }
       );
+      // PCI: wipe PAN / expiry / CVV from state once handed to Razorpay (success or failure).
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvv('');
     } catch (err: any) {
       setCardFormError(describePaymentError(err) || 'Failed to initiate payment.');
     } finally {

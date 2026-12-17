@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useRouter } from 'expo-router';
 import {
   StyleSheet,
   Text,
@@ -45,7 +46,6 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -91,6 +91,7 @@ export interface RewardCheckoutScreenProps {
 
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [redeeming, setRedeeming] = useState(false);
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [heroCardWidth, setHeroCardWidth] = useState(SCREEN_WIDTH - 24);
@@ -160,7 +161,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const cardSheetAnim = useState(() => new Animated.Value(600))[0];
   const otpSheetAnim = useState(() => new Animated.Value(600))[0];
 
-  // Authenticated user profile (PAN name & Welcome screen phone)
+  // Authenticated user profile (profile name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
@@ -447,7 +448,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
-      setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
+      setAddrFormPhone((prev) => (!prev ? welcomePhone : prev));
     }
   }, [panName, welcomePhone]);
 
@@ -822,12 +823,15 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
   const effectiveCiPoints =
     userCiPoints !== null
-      ? Math.min(userCiPoints, wallet.ciPoints)
+      ? userCiPoints // /rewards/balance returns MAIN CI points (the spendable balance)
       : balanceError
         ? null
         : !loadingPoints && !isWalletLoading
-          ? wallet.ciPoints
+          ? wallet.mainCiPoints
           : null;
+  const walletOnlyPoints = Math.max(0, Number(wallet.ciPoints) || 0);
+  const showWithdrawPrompt =
+    effectiveCiPoints !== null && effectiveCiPoints < ptsRequired && walletOnlyPoints > 0;
   const hasSufficientPoints =
     effectiveCiPoints !== null && effectiveCiPoints >= ptsRequired;
 
@@ -1209,14 +1213,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
 
     const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
-    if (usedCard?.last) {
-      requestCardRefetch({
-        last4: usedCard.last,
-        bankName: usedCard.bankName || usedCard.name,
-        reason: 'REWARD_REDEMPTION',
-      });
-    }
-
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
     const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
@@ -1566,6 +1562,24 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               </View>
             </View>
           )}
+
+          {showWithdrawPrompt ? (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.errorAlertBanner}
+              onPress={() =>
+                router.push({ pathname: '/(main)/wallet', params: { tab: 'points', openWithdraw: '1' } } as any)
+              }
+            >
+              <CikkaIcon name="AlertCircle" size={18} color="#F59E0B" />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.errorAlertTitle}>Withdraw points from Rewards Wallet</Text>
+                <Text style={styles.errorAlertSub}>
+                  {`You have ${(effectiveCiPoints ?? 0).toLocaleString('en-IN')} CI Points. Your Rewards Wallet has ${walletOnlyPoints.toLocaleString('en-IN')} more. Withdraw points from Rewards Wallet to redeem this reward.`}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ) : null}
 
           {balanceError && effectiveCiPoints === null ? (
             <View style={styles.errorAlertBanner}>
@@ -2089,7 +2103,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 </View>
                 <TextInput
                   style={styles.sheetInput}
-                  placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
+                  placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID)"}
                   placeholderTextColor="rgba(255,255,255,0.35)"
                   value={addrFormName}
                   onChangeText={setAddrFormName}
@@ -2273,7 +2287,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={styles.cardItemTitle}>{card.bankName} Credit Card</Text>
-                    <Text style={styles.cardItemSub}>•••• {card.last} · {card.cardNetwork || 'VISA'}</Text>
+                    <Text style={styles.cardItemSub}>•••• {card.last}</Text>
                   </View>
                   <View style={[styles.cardRadioOuter, isSelected && styles.cardRadioOuterActive]}>
                     {isSelected && <View style={styles.cardRadioInner} />}
