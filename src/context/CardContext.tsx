@@ -9,6 +9,8 @@ import {
   eligibilityToCardUpdates,
   fetchDueForCard as fetchDueForCardService,
   FETCH_LOCK_MS,
+  MANUAL_FETCH_COOLDOWN_MS,
+  MAX_MANUAL_FETCHES,
   type ManualFetchOutcome,
 } from '../services/cardRefetch.service';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
@@ -524,8 +526,38 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const phone = (user?.phone || '').replace(/\D/g, '').slice(-10);
       const outcome = await fetchDueForCardService(card, phone);
       let updates = outcome.updates;
-      if (outcome.ok && !updates.lockedUntil) {
-        updates = { ...updates, lockedUntil: new Date(Date.now() + FETCH_LOCK_MS).toISOString() };
+      const shouldAdvanceLadder =
+        outcome.ok || (outcome.code !== 'FETCH_COOLDOWN' && outcome.code !== 'LADDER_EXHAUSTED');
+      if (shouldAdvanceLadder) {
+        const nextCount = (card.fetchCount || 0) + 1;
+        const now = Date.now();
+        if (nextCount >= MAX_MANUAL_FETCHES) {
+          updates = {
+            ...updates,
+            fetchCount: nextCount,
+            canFetch: false,
+            fetchBlockReason: 'LADDER_EXHAUSTED',
+            nextFetchAt: undefined,
+            lockedUntil: undefined,
+            lastFetchedAt: updates.lastFetchedAt || new Date(now).toISOString(),
+          };
+        } else {
+          const cooldownMs =
+            MANUAL_FETCH_COOLDOWN_MS[nextCount - 1] ??
+            MANUAL_FETCH_COOLDOWN_MS[MANUAL_FETCH_COOLDOWN_MS.length - 1];
+          const clientNextIso = new Date(now + cooldownMs).toISOString();
+          const serverNextMs = updates.nextFetchAt ? new Date(updates.nextFetchAt).getTime() : 0;
+          const nextIso = serverNextMs > now + cooldownMs ? updates.nextFetchAt : clientNextIso;
+          updates = {
+            ...updates,
+            fetchCount: nextCount,
+            canFetch: false,
+            fetchBlockReason: 'COOLDOWN',
+            nextFetchAt: nextIso,
+            lockedUntil: undefined,
+            lastFetchedAt: updates.lastFetchedAt || new Date(now).toISOString(),
+          };
+        }
       }
       if (Object.keys(updates).length > 0) await updateCard(cardId, updates);
       return outcome;
@@ -804,6 +836,13 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         billAmount: nextDue,
         minDueAmount: nextMinDue,
         localPaidAt: new Date().toISOString(),
+        // Reset Fetch Due ladder back to step 0 on payment so user can fetch immediately
+        fetchCount: 0,
+        fetchStep: 0,
+        canFetch: true,
+        fetchBlockReason: undefined,
+        lockedUntil: undefined,
+        nextFetchAt: undefined,
         ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
       };
     });

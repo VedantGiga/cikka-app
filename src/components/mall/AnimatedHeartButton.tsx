@@ -1,20 +1,15 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Platform,
   Pressable,
   StyleProp,
   StyleSheet,
   Vibration,
+  View,
   ViewStyle,
 } from 'react-native';
-import Reanimated, {
-  Easing as ReanimatedEasing,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 export interface AnimatedHeartButtonProps {
@@ -28,10 +23,12 @@ export interface AnimatedHeartButtonProps {
   backgroundColor?: string;
 }
 
+const HEART_PATH =
+  'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+
 /**
- * High-performance, butter-smooth wishlist heart button.
- * Powered by React Native Reanimated running 100% on the native UI thread / GPU worklets.
- * Zero frame drops, 0ms touch latency, and juicy multi-stage spring feedback.
+ * Wishlist heart button with an unmistakable, smooth bottom-to-top fill animation
+ * that works identically on Web, iOS, and Android.
  */
 export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.memo(({
   isFav,
@@ -43,110 +40,207 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
   inactiveStroke = '#1E293B',
   backgroundColor = '#FFFFFF',
 }) => {
-  // Optimistic local state for immediate 0ms visual fill toggle
-  const [localFav, setLocalFav] = React.useState(isFav);
+  const [localFav, setLocalFav] = useState(isFav);
+  const localFavRef = useRef(isFav);
   const isPressingRef = useRef(false);
 
-  // Sync with upstream prop changes
+  // Core RN Animated values (100% consistent across Web, iOS, Android & React Compiler)
+  const fillProgress = useState(() => new Animated.Value(isFav ? 1 : 0))[0];
+  const heartScale = useState(() => new Animated.Value(1))[0];
+  const buttonScale = useState(() => new Animated.Value(1))[0];
+  const burstProgress = useState(() => new Animated.Value(0))[0];
+
+  const fillAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const scaleAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const burstAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
   useEffect(() => {
-    setLocalFav(isFav);
-  }, [isFav]);
+    return () => {
+      fillAnimRef.current?.stop();
+      scaleAnimRef.current?.stop();
+      burstAnimRef.current?.stop();
+    };
+  }, []);
 
-  // Reanimated GPU shared values (run on UI thread, immune to JS thread re-renders)
-  const heartScale = useSharedValue(1);
-  const buttonScale = useSharedValue(1);
-  const burstScale = useSharedValue(0.4);
-  const burstOpacity = useSharedValue(0);
-
-  const heartAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: heartScale.value }],
-  }));
-
-  const buttonAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: buttonScale.value }],
-  }));
-
-  const burstAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: burstOpacity.value,
-    transform: [{ scale: burstScale.value }],
-  }));
+  // Sync only genuine external changes (e.g. list recycling or toggles on another screen)
+  // without interrupting an in-flight fill animation triggered by handlePress.
+  useEffect(() => {
+    if (isFav !== localFavRef.current) {
+      localFavRef.current = isFav;
+      setLocalFav(isFav);
+      fillAnimRef.current?.stop();
+      fillProgress.setValue(isFav ? 1 : 0);
+    }
+  }, [isFav, fillProgress]);
 
   const handlePress = useCallback(() => {
     if (isPressingRef.current) return;
     isPressingRef.current = true;
 
-    const nextFav = !localFav;
-    // 1. Instant 0ms local state flip
+    const nextFav = !localFavRef.current;
+    localFavRef.current = nextFav;
     setLocalFav(nextFav);
 
-    // 2. Crisp, lightweight micro-haptic
-    try {
-      Vibration.vibrate(Platform.OS === 'ios' ? 10 : 20);
-    } catch (_) { }
-
-    // 3. Butter-smooth UI thread animation curve
-    if (nextFav) {
-      // Favorite: Juicy squash -> overshoot pop -> gentle settle
-      heartScale.value = withSequence(
-        withTiming(0.68, { duration: 80, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withSpring(1.36, { damping: 8, stiffness: 340, mass: 0.45 }),
-        withSpring(1.0, { damping: 13, stiffness: 260, mass: 0.8 })
-      );
-
-      // Button container subtle micro-pulse
-      buttonScale.value = withSequence(
-        withTiming(0.90, { duration: 70 }),
-        withSpring(1.0, { damping: 11, stiffness: 320 })
-      );
-
-      // Luminous burst ripple ring
-      burstScale.value = 0.5;
-      burstOpacity.value = 0.85;
-      burstScale.value = withTiming(1.65, {
-        duration: 320,
-        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-      });
-      burstOpacity.value = withTiming(0, {
-        duration: 320,
-        easing: ReanimatedEasing.out(ReanimatedEasing.quad),
-      });
-    } else {
-      // Un-favorite: Smooth graceful dip & return
-      heartScale.value = withSequence(
-        withTiming(0.72, { duration: 90, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withSpring(1.0, { damping: 14, stiffness: 280, mass: 0.7 })
-      );
-
-      buttonScale.value = withSequence(
-        withTiming(0.92, { duration: 70 }),
-        withSpring(1.0, { damping: 12, stiffness: 300 })
-      );
+    if (Platform.OS !== 'web') {
+      try {
+        Vibration.vibrate(Platform.OS === 'ios' ? 10 : 18);
+      } catch (_) {}
     }
 
-    // 4. Defer context / parent state update by 1 frame so UI thread animation launches with 0ms delay
-    // This completely decouples the butter-smooth spring from the heavy parent re-render!
+    fillAnimRef.current?.stop();
+    scaleAnimRef.current?.stop();
+    burstAnimRef.current?.stop();
+
+    if (nextFav) {
+      // 1. Clear, visible bottom-to-top rising fill inside the heart
+      fillProgress.setValue(0);
+      const fillAnim = Animated.timing(fillProgress, {
+        toValue: 1,
+        duration: 560,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: false,
+      });
+      fillAnimRef.current = fillAnim;
+      fillAnim.start();
+
+      // 2. Gentle lift while filling so the rising liquid is super clear, then a crisp pop at full
+      const scaleAnim = Animated.parallel([
+        Animated.sequence([
+          Animated.timing(heartScale, {
+            toValue: 1.14,
+            duration: 420,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: false,
+          }),
+          Animated.spring(heartScale, {
+            toValue: 1.28,
+            tension: 260,
+            friction: 10,
+            useNativeDriver: false,
+          }),
+          Animated.spring(heartScale, {
+            toValue: 1,
+            tension: 180,
+            friction: 12,
+            useNativeDriver: false,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(buttonScale, {
+            toValue: 0.92,
+            duration: 85,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: false,
+          }),
+          Animated.spring(buttonScale, {
+            toValue: 1,
+            tension: 220,
+            friction: 12,
+            useNativeDriver: false,
+          }),
+        ]),
+      ]);
+      scaleAnimRef.current = scaleAnim;
+      scaleAnim.start();
+
+      // 3. Soft expanding burst ring right as the heart completes filling
+      burstProgress.setValue(0);
+      const burstAnim = Animated.sequence([
+        Animated.delay(400),
+        Animated.timing(burstProgress, {
+          toValue: 1,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: false,
+        }),
+      ]);
+      burstAnimRef.current = burstAnim;
+      burstAnim.start();
+    } else {
+      // Smooth top-to-bottom drain back to empty heart outline
+      const fillAnim = Animated.timing(fillProgress, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: false,
+      });
+      fillAnimRef.current = fillAnim;
+      fillAnim.start();
+
+      const scaleAnim = Animated.parallel([
+        Animated.sequence([
+          Animated.timing(heartScale, {
+            toValue: 0.86,
+            duration: 120,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: false,
+          }),
+          Animated.spring(heartScale, {
+            toValue: 1,
+            tension: 200,
+            friction: 14,
+            useNativeDriver: false,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(buttonScale, {
+            toValue: 0.93,
+            duration: 75,
+            useNativeDriver: false,
+          }),
+          Animated.spring(buttonScale, {
+            toValue: 1,
+            tension: 220,
+            friction: 14,
+            useNativeDriver: false,
+          }),
+        ]),
+      ]);
+      scaleAnimRef.current = scaleAnim;
+      scaleAnim.start();
+    }
+
+    // Defer parent context update by 1 frame so animation starts instantaneously
     setTimeout(() => {
       onPress();
       isPressingRef.current = false;
     }, 16);
-  }, [localFav, heartScale, buttonScale, burstScale, burstOpacity, onPress]);
+  }, [fillProgress, heartScale, buttonScale, burstProgress, onPress]);
+
+  const fillHeight = fillProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, size],
+    extrapolate: 'clamp',
+  });
+
+  const burstScale = burstProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 1.6],
+  });
+
+  const burstOpacity = burstProgress.interpolate({
+    inputRange: [0, 0.15, 1],
+    outputRange: [0, 0.72, 0],
+  });
 
   return (
-    <Reanimated.View
+    <Animated.View
       style={[
         styles.buttonWrapper,
         {
           width: buttonSize,
           height: buttonSize,
           borderRadius: buttonSize / 2,
+          transform: [{ scale: buttonScale }],
         },
-        buttonAnimatedStyle,
         style,
       ]}
     >
       <Pressable
         onPress={handlePress}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel={localFav ? 'Remove from wishlist' : 'Add to wishlist'}
         style={[
           styles.button,
           {
@@ -160,13 +254,14 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
               cursor: 'pointer',
+              userSelect: 'none',
             } as any,
             default: {},
           }),
         ]}
       >
-        {/* Butter-smooth expanding burst ripple ring */}
-        <Reanimated.View
+        {/* Expanding burst ripple ring */}
+        <Animated.View
           pointerEvents="none"
           style={[
             styles.burstRing,
@@ -175,28 +270,62 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
               height: buttonSize * 0.9,
               borderRadius: (buttonSize * 0.9) / 2,
               borderColor: activeColor,
+              opacity: burstOpacity,
+              transform: [{ scale: burstScale }],
             },
-            burstAnimatedStyle,
           ]}
         />
 
-        {/* 60fps Native UI Thread Heart Scale */}
-        <Reanimated.View style={heartAnimatedStyle} pointerEvents="none">
-          <Svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill={localFav ? activeColor : 'none'}
-            stroke={localFav ? activeColor : inactiveStroke}
-            strokeWidth={localFav ? 2.2 : 2.0}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </Svg>
-        </Reanimated.View>
+        {/* Heart with bottom-to-top rising fill clip */}
+        <Animated.View
+          pointerEvents="none"
+          style={{ transform: [{ scale: heartScale }] }}
+        >
+          <View style={{ width: size, height: size, position: 'relative' }}>
+            {/* Base empty heart outline */}
+            <Svg
+              width={size}
+              height={size}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={inactiveStroke}
+              strokeWidth={2.0}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <Path d={HEART_PATH} />
+            </Svg>
+
+            {/* Bottom-anchored clip box that grows upward to fill the heart from the bottom */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.fillClip,
+                {
+                  width: size,
+                  height: fillHeight,
+                },
+              ]}
+            >
+              <View style={[styles.filledHeartAnchor, { width: size, height: size }]}>
+                <Svg
+                  width={size}
+                  height={size}
+                  viewBox="0 0 24 24"
+                  fill={activeColor}
+                  stroke={activeColor}
+                  strokeWidth={2.15}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Path d={HEART_PATH} />
+                </Svg>
+              </View>
+            </Animated.View>
+          </View>
+        </Animated.View>
       </Pressable>
-    </Reanimated.View>
+    </Animated.View>
   );
 });
 
@@ -222,6 +351,17 @@ const styles = StyleSheet.create({
   burstRing: {
     position: 'absolute',
     borderWidth: 1.8,
+  },
+  fillClip: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  filledHeartAnchor: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
   },
 });
 
