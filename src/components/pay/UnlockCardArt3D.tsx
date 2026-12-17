@@ -1,105 +1,184 @@
 import React, { useEffect, useMemo } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  Extrapolation,
   cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withRepeat,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { getMatchingCardArts } from '@/constants/cardArtLibrary';
 import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 
-const W = 300;
-const H = 214;
-const CARD_W = 188;
-const CARD_H = Math.round(CARD_W / 1.586); // real card proportions
-const RADIUS = 9;
+const IS_ANDROID = Platform.OS === 'android';
+const FRAME_H = 186;
+const CARD_W = 200;
+const CARD_H = Math.round(CARD_W / 1.586); // ISO 7810 credit-card proportions (200x126)
+const RADIUS = 12;
 
-/** Real Cikka card designs used when the user's bank has none (front card last). */
-const DEFAULT_ARTS = ['axis_magnus', 'hdfc_infinia', 'icici_emeralde'];
+const MIN_CARDS = 5;
+const MAX_CARDS = 7;
+const DWELL_MS = 1000;
+const GLIDE_MS = 720;
 
-/** Fan layout: [translateX, translateY, rotateZ°] for back-left, back-right, front. */
-const FAN: [number, number, number][] = [
-  [-58, -6, -11],
-  [58, -6, 11],
-  [0, 10, 0],
+/** Fallback Cikka card designs when the user's bank has no art thumbnails yet. */
+const DEFAULT_ARTS = [
+  'axis_magnus',
+  'hdfc_infinia',
+  'icici_emeralde',
+  'hdfc_regalia_gold',
+  'axis_atlas',
 ];
 
-function pickArts(bankName?: string): string[] {
+function pickBankArts(bankName?: string): string[] {
   const own = getMatchingCardArts(bankName)
     .map((v) => v.artId)
     .filter((id) => !!CARD_ART_THUMBS[id]);
-  const picked = [...own.slice(0, 3)];
-  for (const d of DEFAULT_ARTS) if (picked.length < 3 && !picked.includes(d)) picked.push(d);
-  // Two behind, the first (bank's flagship / Magnus) in front.
-  return [picked[1], picked[2], picked[0]];
+
+  if (own.length >= MIN_CARDS) {
+    return own.slice(0, MAX_CARDS);
+  }
+  if (own.length > 0) {
+    const filled: string[] = [];
+    while (filled.length < MIN_CARDS) {
+      filled.push(own[filled.length % own.length]);
+    }
+    return filled;
+  }
+  return DEFAULT_ARTS.filter((id) => !!CARD_ART_THUMBS[id]);
 }
 
-function FanCard({
+function CarouselCard({
   artId,
-  slot,
-  intro,
-  drift,
+  index,
+  total,
+  phase,
 }: {
   artId: string;
-  slot: number;
-  intro: SharedValue<number>;
-  drift: SharedValue<number>;
+  index: number;
+  total: number;
+  phase: SharedValue<number>;
 }) {
-  const [x, y, r] = FAN[slot];
-  const front = slot === 2;
-  const style = useAnimatedStyle(() => {
-    const d = drift.value;
-    const bob = front ? interpolate(d, [0, 1], [2.5, -2.5]) : interpolate(d, [0, 1], [-1.5, 1.5]);
-    const tilt = front ? interpolate(d, [0, 1], [-0.8, 0.8]) : interpolate(d, [0, 1], [0.6, -0.6]);
+  const cardStyle = useAnimatedStyle(() => {
+    const half = total / 2;
+    // Increasing `phase` advances each card smoothly from left (-2) -> center (0) -> right (+2).
+    let rel = (((index + phase.value) % total) + total) % total;
+    if (rel > half) rel -= total;
+    const absRel = Math.abs(rel);
+
+    const translateX = interpolate(
+      rel,
+      [-2.6, -2, -1, 0, 1, 2, 2.6],
+      [-132, -108, -66, 0, 66, 108, 132],
+      Extrapolation.CLAMP
+    );
+    const translateY = interpolate(
+      absRel,
+      [0, 1, 2, 2.6],
+      [0, 2, 5, 8],
+      Extrapolation.CLAMP
+    );
+    const scale = interpolate(
+      absRel,
+      [0, 1, 2, 2.6],
+      [1, 0.87, 0.74, 0.62],
+      Extrapolation.CLAMP
+    );
+    const opacity = interpolate(
+      absRel,
+      [0, 1, 2, 2.48],
+      [1, 0.96, 0.82, 0],
+      Extrapolation.CLAMP
+    );
+    // Monotonic tie-breaker (-rel * 2) ensures no zIndex collision at rel = ±0.5,
+    // and flat-plane rendering eliminates CSS 3D rotateY plane-slicing artifacts.
+    const zIndex = Math.round(1000 - absRel * 240 - rel * 2);
+    const elevation = Math.max(1, Math.round(16 - absRel * 5));
+
     return {
-      opacity: interpolate(intro.value, [0, 0.4], [0, 1], 'clamp'),
-      transform: [
-        // Cards start stacked and fan out.
-        { translateX: interpolate(intro.value, [0, 1], [0, x]) },
-        { translateY: interpolate(intro.value, [0, 1], [18, y]) + bob },
-        { rotateZ: `${interpolate(intro.value, [0, 1], [0, r]) + tilt}deg` },
-        { scale: front ? 1 : 0.92 },
-      ],
+      opacity,
+      zIndex,
+      ...(IS_ANDROID ? { elevation } : {}),
+      transform: [{ translateX }, { translateY }, { scale }],
     };
   });
+
+  const shadeStyle = useAnimatedStyle(() => {
+    const half = total / 2;
+    let rel = (((index + phase.value) % total) + total) % total;
+    if (rel > half) rel -= total;
+    const absRel = Math.abs(rel);
+    return {
+      opacity: interpolate(absRel, [0, 1, 2], [0, 0.16, 0.34], Extrapolation.CLAMP),
+    };
+  });
+
   return (
-    <Animated.View style={[styles.card, front ? styles.cardFront : styles.cardBack, style]}>
+    <Animated.View style={[styles.card, cardStyle]}>
       <View style={styles.cardClip}>
-        <Image source={CARD_ART_THUMBS[artId]} style={styles.cardImg} resizeMode="cover" fadeDuration={0} />
+        <Image
+          source={CARD_ART_THUMBS[artId]}
+          style={styles.cardImg}
+          resizeMode="cover"
+          fadeDuration={0}
+        />
+        <Animated.View pointerEvents="none" style={[styles.depthShade, shadeStyle]} />
       </View>
     </Animated.View>
   );
 }
 
 /**
- * "Unlock Card Art" hero: a hand of real Cikka card designs (the user's bank first) that fans out
- * and floats gently. Pre-rendered thumbnails only, so it stays smooth while the popup opens.
+ * "Unlock Card Art" hero: stacked 5-card depth carousel showcasing different designs
+ * from the selected card's bank gliding smoothly from left to right.
  */
 export function UnlockCardArt3D({ play = true, bankName }: { play?: boolean; bankName?: string } = {}) {
-  const arts = useMemo(() => pickArts(bankName), [bankName]);
-  const intro = useSharedValue(0);
-  const drift = useSharedValue(0);
+  const arts = useMemo(() => pickBankArts(bankName), [bankName]);
+  const total = arts.length;
+  const phase = useSharedValue(0);
 
   useEffect(() => {
-    if (!play) return;
-    intro.value = withTiming(1, { duration: 620, easing: Easing.bezier(0.22, 1, 0.36, 1) });
-    drift.value = withDelay(640, withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true));
-    return () => {
-      cancelAnimation(intro);
-      cancelAnimation(drift);
+    phase.value = 0;
+    if (!play || total <= 1) return;
+
+    let step = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const scheduleNext = (delayMs: number) => {
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        step += 1;
+        phase.value = withTiming(step, {
+          duration: GLIDE_MS,
+          easing: Easing.inOut(Easing.cubic),
+        });
+        scheduleNext(GLIDE_MS + DWELL_MS);
+      }, delayMs);
     };
-  }, [play, intro, drift]);
+
+    scheduleNext(DWELL_MS);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      cancelAnimation(phase);
+    };
+  }, [play, total, phase, bankName]);
 
   return (
     <View style={styles.frame} pointerEvents="none">
       {arts.map((id, i) => (
-        <FanCard key={`${id}-${i}`} artId={id} slot={i} intro={intro} drift={drift} />
+        <CarouselCard
+          key={`${bankName || 'default'}-${id}-${i}`}
+          artId={id}
+          index={i}
+          total={total}
+          phase={phase}
+        />
       ))}
     </View>
   );
@@ -109,7 +188,13 @@ export function UnlockCardArt3D({ play = true, bankName }: { play?: boolean; ban
 export function preloadUnlockCardArt() {}
 
 const styles = StyleSheet.create({
-  frame: { width: W, height: H, alignItems: 'center', justifyContent: 'center' },
+  frame: {
+    width: '100%',
+    height: FRAME_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   card: {
     position: 'absolute',
     width: CARD_W,
@@ -117,9 +202,23 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     backgroundColor: '#0b0b0f',
     shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
   },
-  cardBack: { shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 14, elevation: 8 },
-  cardFront: { shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.32, shadowRadius: 22, elevation: 14 },
-  cardClip: { flex: 1, borderRadius: RADIUS, overflow: 'hidden' },
-  cardImg: { width: CARD_W, height: CARD_H },
+  cardClip: {
+    flex: 1,
+    borderRadius: RADIUS,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  cardImg: {
+    width: CARD_W,
+    height: CARD_H,
+  },
+  depthShade: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#09090f',
+  },
 });

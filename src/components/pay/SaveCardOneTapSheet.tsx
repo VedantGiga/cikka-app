@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 16 },
-  hero: { width: 300, height: 214, alignItems: 'center', justifyContent: 'center', marginTop: -6, marginBottom: 8 },
+  hero: { alignSelf: 'stretch', marginHorizontal: -22, height: 186, alignItems: 'center', justifyContent: 'center', marginTop: -4, marginBottom: 8 },
   title: { fontSize: 19, fontWeight: '800', color: '#0f172a', letterSpacing: -0.3, marginBottom: 8, textAlign: 'center' },
   desc: { fontSize: 14, color: '#4b5563', lineHeight: 20, textAlign: 'center', fontWeight: '500' },
   descStrong: { fontWeight: '800', color: '#111827' },

@@ -1,13 +1,13 @@
-import { CachedImage as Image } from '../components/ui/CachedImage';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import { HoldToDeleteButton } from '@/components/pay/HoldToDeleteButton';
-import { CardAtelierStudio, OriginRect } from '@/components/pay/atelier/CardAtelierStudio';
-import { CardArtMap, loadCardArtMap, saveCardArtMap } from '@/constants/cardAtelier';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
+import { CardAtelierStudio, OriginRect } from '@/components/pay/atelier/CardAtelierStudio';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } from '@/constants/billerLogos';
+import { CardArtMap, loadCardArtMap, saveCardArtMap } from '@/constants/cardAtelier';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
 import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
@@ -21,10 +21,8 @@ import {
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
-import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   ActivityIndicator,
   Animated,
@@ -39,8 +37,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   useWindowDimensions,
-  Vibration,
-  View,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -54,6 +51,7 @@ import Svg, {
   Stop
 } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
+import { CachedImage as Image } from '../components/ui/CachedImage';
 import PaymentHistoryScreen, { PAYMENT_HISTORY_DATA } from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -65,14 +63,14 @@ const STATUS_STYLE: Record<string, { color: string; receiptText: string }> = {
   Refunded: { color: '#334155', receiptText: 'Payment Refunded' },
 };
 
-import { getCardDueStatus, isCardTokenized, normalizeCardNetwork, useCards } from '@/context/CardContext';
 import { apiRequest } from '@/api/client';
 import { RazorpayCustomBridge, RazorpayCustomBridgeHandle } from '@/components/RazorpayCustomModal';
+import { CardVariantPickerSheet } from '@/components/pay/CardVariantPickerSheet';
+import { SaveCardOneTapSheet } from '@/components/pay/SaveCardOneTapSheet';
+import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
+import { getCardDueStatus, isCardTokenized, normalizeCardNetwork, useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
-import { SaveCardOneTapSheet } from '@/components/pay/SaveCardOneTapSheet';
-import { CardVariantPickerSheet } from '@/components/pay/CardVariantPickerSheet';
-import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import type { TestCardArt } from '@/utils/cardBin';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -226,8 +224,8 @@ export default function PayScreen({
   const isCompactTabletHeight = isTablet && appHeight < 860;
   const tScale = isTablet
     ? (isCompactTabletHeight
-        ? Math.min(1.38, Math.max(1.25, Math.min(appWidth, appHeight) / 560))
-        : Math.min(1.55, Math.max(1.35, Math.min(appWidth, appHeight) / 520)))
+      ? Math.min(1.38, Math.max(1.25, Math.min(appWidth, appHeight) / 560))
+      : Math.min(1.55, Math.max(1.35, Math.min(appWidth, appHeight) / 520)))
     : 1;
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
@@ -873,34 +871,34 @@ export default function PayScreen({
             </View>
 
             <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[
-                styles.addCardBtn,
-                isTablet && {
-                  height: Math.round(38 * tScale),
-                  paddingHorizontal: Math.round(16 * tScale),
-                  borderRadius: Math.round(19 * tScale),
-                  gap: Math.round(6 * tScale),
-                },
-              ]}
-              activeOpacity={0.85}
-              onPress={() => onNavigate?.('add-card')}
-            >
-              <Svg
-                width={isTablet ? Math.round(14 * tScale) : 14}
-                height={isTablet ? Math.round(14 * tScale) : 14}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#000000"
-                strokeWidth={2.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <TouchableOpacity
+                style={[
+                  styles.addCardBtn,
+                  isTablet && {
+                    height: Math.round(38 * tScale),
+                    paddingHorizontal: Math.round(16 * tScale),
+                    borderRadius: Math.round(19 * tScale),
+                    gap: Math.round(6 * tScale),
+                  },
+                ]}
+                activeOpacity={0.85}
+                onPress={() => onNavigate?.('add-card')}
               >
-                <Line x1="12" y1="5" x2="12" y2="19" />
-                <Line x1="5" y1="12" x2="19" y2="12" />
-              </Svg>
-              <Text style={[styles.addCardBtnText, isTablet && { fontSize: Math.round(14 * tScale) }]}>Add</Text>
-            </TouchableOpacity>
+                <Svg
+                  width={isTablet ? Math.round(14 * tScale) : 14}
+                  height={isTablet ? Math.round(14 * tScale) : 14}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#000000"
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Line x1="12" y1="5" x2="12" y2="19" />
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                </Svg>
+                <Text style={[styles.addCardBtnText, isTablet && { fontSize: Math.round(14 * tScale) }]}>Add</Text>
+              </TouchableOpacity>
             </View>
           </Animated.View>
 
@@ -935,6 +933,7 @@ export default function PayScreen({
               artMap={cardArtMap}
               activeCardRef={activeDeckCardRef}
               hideActiveCard={isCardLifted}
+              onFetchDue={(card) => handlePayBill(card)}
             />
           </Animated.View>
         </Animated.View>
@@ -972,7 +971,7 @@ export default function PayScreen({
               style={[
                 styles.expandedContainer,
                 isTablet && {
-                  top: Math.round(80 * tScale),
+                  top: Math.round(202 * tScale),
                   left: 36,
                   right: 36,
                 },
@@ -1013,6 +1012,10 @@ export default function PayScreen({
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
                 progressAnim={expandProgress}
+                totalDue={currentCard?.dueAmount || currentCard?.balance || '₹0.00'}
+                minDue={currentCard?.minDue || '₹0.00'}
+                billNumber={currentCard?.billNumber}
+                last4={currentCard?.last4}
               />
             </Animated.View>
 
@@ -1055,71 +1058,71 @@ export default function PayScreen({
 
               {/* Upcoming Quick-Pay: the card due soonest (hidden when nothing is due) */}
               {quickPayCard && (
-              <Animated.View
-                style={[
-                  styles.quickPayCard,
-                  isTablet && { borderRadius: Math.round(20 * tScale) },
-                  {
-                    opacity: item1Anim,
-                    transform: [
-                      {
-                        translateY: item1Anim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [14, 0],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <TouchableOpacity
+                <Animated.View
                   style={[
-                    styles.quickPayInner,
-                    isTablet && {
-                      paddingHorizontal: Math.round(18 * tScale),
-                      paddingVertical: Math.round(14 * tScale),
+                    styles.quickPayCard,
+                    isTablet && { borderRadius: Math.round(20 * tScale) },
+                    {
+                      opacity: item1Anim,
+                      transform: [
+                        {
+                          translateY: item1Anim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [14, 0],
+                          }),
+                        },
+                      ],
                     },
                   ]}
-                  activeOpacity={0.88}
-                  onPress={() => handlePayBill(quickPayCard.card)}
                 >
-                  <View style={styles.quickPayLeft}>
-                    <Text style={[styles.quickPayTag, isTablet && { fontSize: Math.round(10.5 * tScale) }]}>
-                      UPCOMING{quickPayCard.due.label ? ` · ${quickPayCard.due.label.toUpperCase()}` : ''}
-                    </Text>
-                    <View style={[styles.quickPayAmountRow, isTablet && { gap: Math.round(8 * tScale) }]}>
-                      <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{quickPayCard.card.dueAmount || quickPayCard.card.balance}</Text>
-                      <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{quickPayCard.card.name} •••• {quickPayCard.card.last4}</Text>
-                    </View>
-                  </View>
-                  <View
+                  <TouchableOpacity
                     style={[
-                      styles.quickPayNowBtn,
+                      styles.quickPayInner,
                       isTablet && {
-                        height: Math.round(36 * tScale),
-                        paddingHorizontal: Math.round(16 * tScale),
-                        borderRadius: Math.round(18 * tScale),
-                        gap: Math.round(5 * tScale),
+                        paddingHorizontal: Math.round(18 * tScale),
+                        paddingVertical: Math.round(14 * tScale),
                       },
                     ]}
-                    pointerEvents="none"
+                    activeOpacity={0.88}
+                    onPress={() => handlePayBill(quickPayCard.card)}
                   >
-                    <Text style={[styles.quickPayNowBtnText, isTablet && { fontSize: Math.round(13 * tScale) }]}>Pay Now</Text>
-                    <Svg
-                      width={isTablet ? Math.round(12 * tScale) : 12}
-                      height={isTablet ? Math.round(12 * tScale) : 12}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={2.6}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                    <View style={styles.quickPayLeft}>
+                      <Text style={[styles.quickPayTag, isTablet && { fontSize: Math.round(10.5 * tScale) }]}>
+                        UPCOMING{quickPayCard.due.label ? ` · ${quickPayCard.due.label.toUpperCase()}` : ''}
+                      </Text>
+                      <View style={[styles.quickPayAmountRow, isTablet && { gap: Math.round(8 * tScale) }]}>
+                        <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{quickPayCard.card.dueAmount || quickPayCard.card.balance}</Text>
+                        <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{quickPayCard.card.name} •••• {quickPayCard.card.last4}</Text>
+                      </View>
+                    </View>
+                    <View
+                      style={[
+                        styles.quickPayNowBtn,
+                        isTablet && {
+                          height: Math.round(36 * tScale),
+                          paddingHorizontal: Math.round(16 * tScale),
+                          borderRadius: Math.round(18 * tScale),
+                          gap: Math.round(5 * tScale),
+                        },
+                      ]}
+                      pointerEvents="none"
                     >
-                      <Polyline points="9 18 15 12 9 6" />
-                    </Svg>
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
+                      <Text style={[styles.quickPayNowBtnText, isTablet && { fontSize: Math.round(13 * tScale) }]}>Pay Now</Text>
+                      <Svg
+                        width={isTablet ? Math.round(12 * tScale) : 12}
+                        height={isTablet ? Math.round(12 * tScale) : 12}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth={2.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <Polyline points="9 18 15 12 9 6" />
+                      </Svg>
+                    </View>
+                  </TouchableOpacity>
+                </Animated.View>
               )}
 
               {/* ── 1. SERVICES (Electricity, Loan Repayment, Insurance) ── */}
@@ -1145,69 +1148,69 @@ export default function PayScreen({
                 </View>
                 <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
                   {['electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
-                  .map((id) => {
-                    const item = serviceMap[id];
-                    if (!item) return null;
-                    const selBiller = selectedBillers[id];
-                    return (
-                      <React.Fragment key={id}>
-                        {selBiller && (() => {
-                          // 1. Prefer local known-brand asset (never shows CI coin)
-                          const localLogo = getExactBillerLogo(selBiller.name);
-                          // 2. Known biller domain logo as fallback if captured logoUrl is missing or fails
-                          const domainLogoUrl = !localLogo
-                            ? getBillerFallbackLogoUrl(selBiller.name)
-                            : null;
-                          const safeCapturedLogo =
-                            selBiller.logoUrl && !/bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i.test(selBiller.logoUrl)
-                              ? selBiller.logoUrl
+                    .map((id) => {
+                      const item = serviceMap[id];
+                      if (!item) return null;
+                      const selBiller = selectedBillers[id];
+                      return (
+                        <React.Fragment key={id}>
+                          {selBiller && (() => {
+                            // 1. Prefer local known-brand asset (never shows CI coin)
+                            const localLogo = getExactBillerLogo(selBiller.name);
+                            // 2. Known biller domain logo as fallback if captured logoUrl is missing or fails
+                            const domainLogoUrl = !localLogo
+                              ? getBillerFallbackLogoUrl(selBiller.name)
                               : null;
-                          const resolvedLogo = localLogo
-                            ? localLogo
-                            : safeCapturedLogo
-                              ? { uri: safeCapturedLogo }
-                              : domainLogoUrl
-                                ? { uri: domainLogoUrl }
+                            const safeCapturedLogo =
+                              selBiller.logoUrl && !/bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i.test(selBiller.logoUrl)
+                                ? selBiller.logoUrl
                                 : null;
-                          return (
-                            <PayServiceTile
-                              key={`biller-${id}-${selBiller.name}`}
-                              size={isTablet ? Math.round(58 * tScale) : 58}
-                              scale={tScale}
-                              columns={isTablet ? 5 : 4}
-                              item={{
-                                id: `biller-${id}`,
-                                name: selBiller.shortName || selBiller.name,
-                                category: 'services',
-                                categoryName: selBiller.category,
-                                isImage: Boolean(resolvedLogo),
-                                imageSource: resolvedLogo ?? undefined,
-                                route: item.route,
-                              }}
-                              fallbackImageSource={domainLogoUrl ? { uri: domainLogoUrl } : undefined}
-                              onPress={() =>
-                                handleServicePress(
-                                  selBiller.name,
-                                  'cikka-pay-service',
-                                  item.setuCategory || selBiller.category,
-                                  selBiller.billerId,
-                                  selBiller.name
-                                )
-                              }
-                            />
-                          );
-                        })()}
-                        <PayServiceTile
-                          key={item.id}
-                          size={isTablet ? Math.round(58 * tScale) : 58}
-                          scale={tScale}
-                          columns={isTablet ? 5 : 4}
-                          item={item}
-                          onPress={() => handleServicePress(item.name, item.route, item.setuCategory)}
-                        />
-                      </React.Fragment>
-                    );
-                  })}
+                            const resolvedLogo = localLogo
+                              ? localLogo
+                              : safeCapturedLogo
+                                ? { uri: safeCapturedLogo }
+                                : domainLogoUrl
+                                  ? { uri: domainLogoUrl }
+                                  : null;
+                            return (
+                              <PayServiceTile
+                                key={`biller-${id}-${selBiller.name}`}
+                                size={isTablet ? Math.round(58 * tScale) : 58}
+                                scale={tScale}
+                                columns={isTablet ? 5 : 4}
+                                item={{
+                                  id: `biller-${id}`,
+                                  name: selBiller.shortName || selBiller.name,
+                                  category: 'services',
+                                  categoryName: selBiller.category,
+                                  isImage: Boolean(resolvedLogo),
+                                  imageSource: resolvedLogo ?? undefined,
+                                  route: item.route,
+                                }}
+                                fallbackImageSource={domainLogoUrl ? { uri: domainLogoUrl } : undefined}
+                                onPress={() =>
+                                  handleServicePress(
+                                    selBiller.name,
+                                    'cikka-pay-service',
+                                    item.setuCategory || selBiller.category,
+                                    selBiller.billerId,
+                                    selBiller.name
+                                  )
+                                }
+                              />
+                            );
+                          })()}
+                          <PayServiceTile
+                            key={item.id}
+                            size={isTablet ? Math.round(58 * tScale) : 58}
+                            scale={tScale}
+                            columns={isTablet ? 5 : 4}
+                            item={item}
+                            onPress={() => handleServicePress(item.name, item.route, item.setuCategory)}
+                          />
+                        </React.Fragment>
+                      );
+                    })}
                 </View>
               </Animated.View>
 
@@ -1460,13 +1463,13 @@ export default function PayScreen({
         cardDetails={
           artReveal
             ? {
-                bankName: artReveal.bankName,
-                last4: artReveal.last4,
-                cardholder: artReveal.cardholder,
-                artId: artReveal.artId,
-                bgGradient: artReveal.gradient,
-                network: artReveal.network,
-              }
+              bankName: artReveal.bankName,
+              last4: artReveal.last4,
+              cardholder: artReveal.cardholder,
+              artId: artReveal.artId,
+              bgGradient: artReveal.gradient,
+              network: artReveal.network,
+            }
             : undefined
         }
         onGotIt={() => setArtReveal(null)}
@@ -2091,7 +2094,7 @@ const styles = StyleSheet.create({
   },
   expandedContainer: {
     position: 'absolute',
-    top: 80,
+    top: 202,
     left: 20,
     right: 20,
     zIndex: 20,
