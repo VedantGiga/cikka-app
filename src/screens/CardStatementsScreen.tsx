@@ -1,4 +1,4 @@
-import { formatUpdatedAgo } from '@/services/cardRefetch.service';
+import { formatLastFetchedAgo } from '@/services/cardRefetch.service';
 import { getBillpayHistory, BillpayHistoryItem } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { loadPresetArtMap } from '@/components/card/LifestyleCardArt';
@@ -136,7 +136,10 @@ export default function CardStatementsScreen({
 
   const bankName = matchedCard?.bankName || matchedCard?.name || String(data?.bankName || 'Credit Card');
   const last4 = String(matchedCard?.last4 || paramLast4 || '••••').replace(/\D/g, '').slice(-4) || '••••';
-  const dueAmount = matchedCard?.dueAmount || String(data?.dueAmount || '₹0.00');
+  const dueAmount =
+    typeof matchedCard?.billAmount === 'number'
+      ? `₹${matchedCard.billAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : matchedCard?.dueAmount || matchedCard?.balance || String(data?.dueAmount || '₹0.00');
   const dueText = matchedCard?.dueText || String(data?.dueText || 'No dues');
   const minDue = matchedCard?.minDue && matchedCard.minDue !== '₹0.00' ? matchedCard.minDue : '—';
   const dueDateLabel = matchedCard?.dueDate || '—';
@@ -170,7 +173,7 @@ export default function CardStatementsScreen({
   }, [matchedCard, data?.network, cardId, bankName, last4, dueText, dueAmount, user?.name]);
 
   const heroCardW = Math.min(windowWidth - 36, 360);
-  const heroCardH = Math.round(heroCardW * 0.585);
+  const heroCardH = Math.round(heroCardW * 0.65);
   const holderDisplay = matchedCard?.cardholder || user?.name || 'CIKKAMEMBER';
 
   const loadCardStatements = useCallback(
@@ -372,61 +375,71 @@ export default function CardStatementsScreen({
       >
         {/* Exact Card Design & Color with Statement Details */}
         <View style={styles.cardHeroWrap}>
-          <CikkaPayCardFace
-            card={cardItemForFace}
-            artMap={cardArtMap}
-            presetArtMap={presetArtMap}
-            cardW={heroCardW}
-            cardH={heroCardH}
-            renderOverlay={({ ink, inkSoft }) => (
-              <View style={styles.folioOverlayInner}>
-                <View style={styles.folioTopRow}>
-                  <Text style={[styles.folioEyebrow, ink]} numberOfLines={1}>
-                    {(matchedCard?.name || bankName).toUpperCase()} •••• {last4}
-                  </Text>
-                  <Text style={[styles.folioDueText, inkSoft]}>{dueText}</Text>
-                </View>
+          <View
+            style={[
+              styles.cardHeroShadowBox,
+              { width: heroCardW, height: heroCardH, borderRadius: 18 },
+            ]}
+          >
+            <CikkaPayCardFace
+              card={cardItemForFace}
+              artMap={cardArtMap}
+              presetArtMap={presetArtMap}
+              cardW={heroCardW}
+              cardH={heroCardH}
+              cardRadius={18}
+              renderOverlay={({ ink, inkSoft }) => (
+                <View style={styles.folioOverlayInner}>
+                  <View style={styles.folioTopRow}>
+                    <Text style={[styles.folioEyebrow, ink]} numberOfLines={1}>
+                      {(matchedCard?.name || bankName).toUpperCase()} •••• {last4}
+                    </Text>
+                    <Text style={[styles.folioDueText, inkSoft]}>{dueText}</Text>
+                  </View>
 
-                <View>
-                  <Text style={[styles.folioVolumeLabel, inkSoft]}>TOTAL SETTLED ON CARD</Text>
-                  <Text style={[styles.folioVolumeValue, ink]}>
-                    ₹{totals.totalSum.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </Text>
-                </View>
-
-                <View style={styles.folioFooterRow}>
                   <View>
-                    <Text style={[styles.folioMetaLabel, inkSoft]}>CARDHOLDER</Text>
-                    <Text style={[styles.folioMetaVal, ink]} numberOfLines={1}>
-                      {holderDisplay.toUpperCase()}
+                    <Text style={[styles.folioVolumeLabel, inkSoft]}>TOTAL SETTLED ON CARD</Text>
+                    <Text style={[styles.folioVolumeValue, ink]}>
+                      ₹{totals.totalSum.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                     </Text>
                   </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.folioMetaLabel, inkSoft]}>CURRENT DUE</Text>
-                    <Text style={[styles.folioMetaVal, ink]}>{dueAmount}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.folioMetaLabel, inkSoft]}>ENTRIES</Text>
-                    <Text style={[styles.folioMetaVal, ink]}>{entries.length}</Text>
+
+                  <View style={styles.folioFooterBlock}>
+                    <View style={styles.folioFooterRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[styles.folioMetaLabel, inkSoft]}>CARDHOLDER</Text>
+                        <Text style={[styles.folioMetaVal, ink]} numberOfLines={1}>
+                          {holderDisplay.toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
+                        <Text style={[styles.folioMetaLabel, inkSoft]}>CURRENT DUE</Text>
+                        <Text style={[styles.folioMetaVal, ink]}>{dueAmount}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', flex: 0.7 }}>
+                        <Text style={[styles.folioMetaLabel, inkSoft]}>ENTRIES</Text>
+                        <Text style={[styles.folioMetaVal, ink]}>{entries.length}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.folioFooterRow}>
+                      <View>
+                        <Text style={[styles.folioMetaLabel, inkSoft]}>MINIMUM DUE</Text>
+                        <Text style={[styles.folioMetaVal, ink]}>{minDue}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[styles.folioMetaLabel, inkSoft]}>DUE DATE</Text>
+                        <Text style={[styles.folioMetaVal, ink]}>{dueDateLabel}</Text>
+                      </View>
+                    </View>
                   </View>
                 </View>
-                <View style={[styles.folioFooterRow, { marginTop: 10 }]}>
-                  <View>
-                    <Text style={[styles.folioMetaLabel, inkSoft]}>MINIMUM DUE</Text>
-                    <Text style={[styles.folioMetaVal, ink]}>{minDue}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.folioMetaLabel, inkSoft]}>DUE DATE</Text>
-                    <Text style={[styles.folioMetaVal, ink]}>{dueDateLabel}</Text>
-                  </View>
-                </View>
-              </View>
-            )}
-          />
+              )}
+            />
+          </View>
         </View>
         {matchedCard?.lastFetchedAt ? (
-          <Text style={{ textAlign: 'center', fontSize: 12, color: '#64748b', marginTop: 8 }}>
-            {formatUpdatedAgo(matchedCard.lastFetchedAt)}
+          <Text style={styles.lastFetchedText}>
+            {formatLastFetchedAgo(matchedCard.lastFetchedAt)}
           </Text>
         ) : null}
 
@@ -653,17 +666,31 @@ const styles = StyleSheet.create({
   cardHeroWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 4,
+  },
+  cardHeroShadowBox: {
+    borderRadius: 18,
     shadowColor: '#09090B',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 10,
   },
   folioOverlayInner: {
     flex: 1,
     justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  folioFooterBlock: {
+    gap: 10,
+  },
+  lastFetchedText: {
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+    marginTop: 10,
   },
   folioTopRow: {
     flexDirection: 'row',

@@ -1,7 +1,10 @@
 import '@/utils/applyGlobalFont';
+import type { AppCardItem } from '@/context/CardContext';
+import { formatLastFetchedAgo, getCardFetchUi } from '@/services/cardRefetch.service';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   StyleSheet,
@@ -28,6 +31,9 @@ interface CikkaPayFlightControlsProps {
   minDue?: string;
   billNumber?: string;
   last4?: string;
+  onFetchDue?: () => Promise<any> | void;
+  fetchCard?: AppCardItem | null;
+  onDevAdvance1Day?: () => void;
 }
 
 export function CikkaPayFlightControls({
@@ -43,7 +49,22 @@ export function CikkaPayFlightControls({
   minDue,
   billNumber,
   last4,
+  onFetchDue,
+  fetchCard,
+  onDevAdvance1Day,
 }: CikkaPayFlightControlsProps) {
+  const [fetchingDue, setFetchingDue] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const fetchUi = fetchCard ? getCardFetchUi(fetchCard, nowMs) : { state: 'eligible' as const };
+  const isExhausted = fetchUi.state === 'exhausted' || fetchUi.state === 'dead';
+  const isCooldown = fetchUi.state === 'cooldown' || fetchUi.state === 'locked';
+  const lastFetchedLabel = formatLastFetchedAgo(fetchCard?.lastFetchedAt, nowMs) || 'Not fetched yet';
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
   const isCompactTabletHeight = isTablet && winHeight < 860;
@@ -60,11 +81,14 @@ export function CikkaPayFlightControls({
   const shortArtLabel = cardArtLabel.toLowerCase().includes('custom') ? 'Customize' : 'Card art';
   const showRemove = Boolean(canRemoveCard && onRemoveCard);
 
-  const displayTotalDue = totalDue && totalDue.trim() ? totalDue.trim() : '₹0.00';
-  const displayMinDue = minDue && minDue.trim() ? minDue.trim() : '₹0.00';
+  const resolvedTotalDue = fetchCard?.dueAmount || fetchCard?.balance || totalDue;
+  const resolvedMinDue = fetchCard?.minDue || minDue;
+  const resolvedBillNumber = fetchCard?.billNumber || billNumber;
+  const displayTotalDue = resolvedTotalDue && resolvedTotalDue.trim() ? resolvedTotalDue.trim() : '₹0.00';
+  const displayMinDue = resolvedMinDue && resolvedMinDue.trim() ? resolvedMinDue.trim() : '₹0.00';
   const displayBillNumber =
-    billNumber && billNumber.trim()
-      ? billNumber.trim()
+    resolvedBillNumber && resolvedBillNumber.trim()
+      ? resolvedBillNumber.trim()
       : last4
         ? `•••• ${last4}`
         : 'Not generated';
@@ -131,8 +155,89 @@ export function CikkaPayFlightControls({
 
   const effectiveOpacity = progressAnim ? 1 : fadeAnim;
 
+  const handleFetchDuePress = async () => {
+    if (fetchingDue || !onFetchDue || isCooldown || isExhausted) return;
+    setFetchingDue(true);
+    try {
+      await onFetchDue();
+    } finally {
+      setFetchingDue(false);
+      setNowMs(Date.now());
+    }
+  };
+
   return (
     <Animated.View style={[styles.container, { opacity: effectiveOpacity }]}>
+      {/* 0. Fetch Due / Due Cooldown Button + Red Last Fetched Time */}
+      {onFetchDue || lastFetchedLabel ? (
+        <Animated.View
+          style={[
+            styles.fetchDueWrap,
+            isTablet && { maxWidth: Math.round(480 * tScale) },
+            { transform: [{ translateY: dueTranslateY }] },
+          ]}
+        >
+          {onFetchDue && !isExhausted ? (
+            <TouchableOpacity
+              style={[
+                styles.fetchDuePillBtn,
+                isCooldown && styles.fetchDuePillBtnCooldown,
+                isTablet && {
+                  height: Math.round(44 * tScale),
+                  borderRadius: Math.round(22 * tScale),
+                  paddingHorizontal: Math.round(22 * tScale),
+                  gap: Math.round(8 * tScale),
+                },
+              ]}
+              activeOpacity={isCooldown ? 1 : 0.8}
+              disabled={fetchingDue || isCooldown}
+              onPress={handleFetchDuePress}
+            >
+              {fetchingDue ? (
+                <ActivityIndicator size="small" color="#0f172a" />
+              ) : (
+                <Svg
+                  width={isTablet ? Math.round(16 * tScale) : 16}
+                  height={isTablet ? Math.round(16 * tScale) : 16}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={isCooldown ? '#64748b' : '#0f172a'}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Polyline points="23 4 23 10 17 10" />
+                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </Svg>
+              )}
+              <Text
+                style={[
+                  styles.fetchDuePillText,
+                  isCooldown && styles.fetchDuePillTextCooldown,
+                  isTablet && { fontSize: Math.round(15 * tScale) },
+                ]}
+              >
+                {fetchingDue ? 'Fetching Due...' : isCooldown ? 'Due Cooldown' : 'Fetch Due'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {lastFetchedLabel ? (
+            __DEV__ && onDevAdvance1Day ? (
+              <TouchableOpacity activeOpacity={0.7} onPress={onDevAdvance1Day}>
+                <Text style={[styles.lastFetchedRedText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
+                  {lastFetchedLabel}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={[styles.lastFetchedRedText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
+                {lastFetchedLabel}
+              </Text>
+            )
+          ) : null}
+        </Animated.View>
+      ) : null}
+
       {/* 1. Total Due & Minimum Due in One Line */}
       <Animated.View
         style={[
@@ -414,7 +519,43 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     alignItems: 'center',
-    gap: 18,
+    gap: 16,
+  },
+  fetchDueWrap: {
+    width: '100%',
+    maxWidth: 372,
+    alignItems: 'center',
+    gap: 5,
+  },
+  fetchDuePillBtn: {
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: 22,
+    backgroundColor: '#f3f5f9',
+    borderWidth: 1,
+    borderColor: '#e5e9f2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  fetchDuePillBtnCooldown: {
+    opacity: 0.72,
+  },
+  fetchDuePillText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: 0.1,
+  },
+  fetchDuePillTextCooldown: {
+    color: '#64748b',
+  },
+  lastFetchedRedText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+    textAlign: 'center',
   },
   dueSummaryCard: {
     width: '100%',

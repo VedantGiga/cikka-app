@@ -19,6 +19,24 @@ import type { AppCardItem } from '@/context/CardContext';
 
 export const FETCH_LOCK_MS = 30 * 60 * 1000;
 
+/**
+ * Manual "Fetch Due" cooldown ladder after each fetch:
+ * 1st fetch -> instant (0)
+ * 2nd fetch -> after 24 hours
+ * 3rd fetch -> after 3 days
+ * 4th fetch -> after 5 days
+ * 5th fetch -> after 10 days
+ * After 5th fetch -> no more fetches until user pays (resets to 0).
+ */
+export const MANUAL_FETCH_COOLDOWN_MS = [
+  24 * 60 * 60 * 1000,
+  3 * 24 * 60 * 60 * 1000,
+  5 * 24 * 60 * 60 * 1000,
+  10 * 24 * 60 * 60 * 1000,
+] as const;
+
+export const MAX_MANUAL_FETCHES = 5;
+
 const fmtRupees = (n: number): string =>
   `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -110,14 +128,26 @@ export type CardFetchUiState = 'eligible' | 'locked' | 'cooldown' | 'exhausted' 
 
 /** What the Fetch Due control should show for a card right now (server fields + local lock). */
 export function getCardFetchUi(card: AppCardItem, nowMs: number = Date.now()): { state: CardFetchUiState; until?: string } {
-  const lockedMs = card.lockedUntil ? new Date(card.lockedUntil).getTime() : 0;
-  if (lockedMs > nowMs) return { state: 'locked', until: card.lockedUntil };
-  if (card.fetchBlockReason === 'LADDER_EXHAUSTED') return { state: 'exhausted' };
   if (card.fetchBlockReason === 'DEAD_CARD') return { state: 'dead' };
+  if (card.fetchBlockReason === 'LADDER_EXHAUSTED' || (card.fetchCount || 0) >= MAX_MANUAL_FETCHES) {
+    return { state: 'exhausted' };
+  }
   const nextMs = card.nextFetchAt ? new Date(card.nextFetchAt).getTime() : 0;
   if (nextMs > nowMs) return { state: 'cooldown', until: card.nextFetchAt };
+  const lockedMs = card.lockedUntil ? new Date(card.lockedUntil).getTime() : 0;
+  if (lockedMs > nowMs) return { state: 'cooldown', until: card.lockedUntil };
   if (card.canFetch === false && card.fetchBlockReason === 'COOLDOWN') return { state: 'cooldown', until: card.nextFetchAt };
   return { state: 'eligible' };
+}
+
+/** "0 hours ago" / "3 hours ago" / "2 days ago" label from lastFetchedAt. */
+export function formatLastFetchedAgo(iso?: string | null, nowMs: number = Date.now()): string {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t)) return '';
+  const hrs = Math.max(0, Math.floor((nowMs - t) / 3600000));
+  if (hrs < 24) return `${hrs} ${hrs === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
 /** "Updated 3 hrs ago" style label from lastFetchedAt. */

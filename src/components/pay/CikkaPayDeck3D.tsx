@@ -2,6 +2,7 @@ import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/
 import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
+import { type AppCardItem } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
 import { cardArtForSavedCard } from '@/utils/cardBin';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,9 +18,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Path, Polyline } from 'react-native-svg';
-import { CardFetchRow } from '@/components/pay/CardFetchRow';
-import { getCardDueStatus, type AppCardItem } from '@/context/CardContext';
 
 export interface CardItem {
   id: string;
@@ -245,56 +243,17 @@ export function CikkaPayCardFace({
             </Text>
           </View>
 
-          {!hideBalance && !(showFetchRow && card.source) ? (
-            <View style={styles.cardBalanceWrap}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={(e: any) => {
-                  e?.stopPropagation?.();
-                  onFetchDue?.(card.id);
-                }}
-                style={[
-                  styles.fetchDueBtn,
-                  isTablet && {
-                    paddingVertical: Math.round(4 * tScale),
-                    gap: Math.round(6 * tScale),
-                  },
-                ]}
-              >
-                <Svg
-                  width={isTablet ? Math.round(13 * tScale) : 13}
-                  height={isTablet ? Math.round(13 * tScale) : 13}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={isLightSurface ? '#18181b' : '#ffffff'}
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <Polyline points="23 4 23 10 17 10" />
-                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </Svg>
-                <Text
-                  style={[
-                    styles.fetchDueBtnText,
-                    ink,
-                    isTablet && { fontSize: Math.round(12.5 * tScale) },
-                  ]}
-                >
-                  Fetch Due
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.cardBalanceWrap} />
-          )}
-
-          {showFetchRow && card.source ? (
-            <CardFetchRow card={card.source} onFetch={onFetchDue} ink={inkSoft} scale={isTablet ? tScale : 1} />
-          ) : null}
+          <View style={styles.cardBalanceWrap} />
 
           <View style={styles.cardFooterRow}>
-            <Text style={[styles.cardNumberText, inkSoft, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
+            <Text
+              style={[
+                styles.cardNumberText,
+                inkSoft,
+                isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 },
+              ]}
+              numberOfLines={1}
+            >
               •••• •••• •••• {card.last4}
             </Text>
           </View>
@@ -771,27 +730,28 @@ export function CikkaPayDeck3D({
                     ]}
                   >
                     {renderCardContent(card, true, isExpanded)}
-                  </Animated.View>
+                  </Animated.View >
 
                   {/* Back face: upright portrait layout when card is 90deg vertical, flipping left-to-right */}
-                  <Animated.View
-                    style={[
-                      styles.flipFaceBackPortrait,
-                      {
-                        width: cardH,
-                        height: cardW,
-                        left: (cardW - cardH) / 2,
-                        top: (cardH - cardW) / 2,
-                        borderRadius: cardRadius,
-                        transform: [
-                          { perspective: 1000 },
-                          { rotateY: backFlipRotateY },
-                        ],
-                      },
-                    ]}
+                  < Animated.View
+                    style={
+                      [
+                        styles.flipFaceBackPortrait,
+                        {
+                          width: cardH,
+                          height: cardW,
+                          left: (cardW - cardH) / 2,
+                          top: (cardH - cardW) / 2,
+                          borderRadius: cardRadius,
+                          transform: [
+                            { perspective: 1000 },
+                            { rotateY: backFlipRotateY },
+                          ],
+                        },
+                      ]}
                   >
                     {/* Rotated card skin background matching the vertical front card */}
-                    <View
+                    < View
                       pointerEvents="none"
                       style={{
                         position: 'absolute',
@@ -802,7 +762,8 @@ export function CikkaPayDeck3D({
                         borderRadius: cardRadius,
                         overflow: 'hidden',
                         transform: [{ rotateZ: '90deg' }],
-                      }}
+                      }
+                      }
                     >
                       <LinearGradient
                         colors={resolveBankGradient(card)}
@@ -821,10 +782,10 @@ export function CikkaPayDeck3D({
                           </View>
                         ) : null}
                       </LinearGradient>
-                    </View>
+                    </View >
 
                     {/* Upright portrait card details */}
-                    <View style={[styles.cardBackBody, { padding: isTablet ? Math.round(16 * tScale) : 14 }]}>
+                    < View style={[styles.cardBackBody, { padding: isTablet ? Math.round(16 * tScale) : 14 }]} >
                       <View style={styles.cardBackHeaderRow}>
                         <Text
                           style={[
@@ -890,17 +851,17 @@ export function CikkaPayDeck3D({
                           </Text>
                         </View>
                       </View>
-                    </View>
-                  </Animated.View>
-                </View>
+                    </View >
+                  </Animated.View >
+                </View >
               ) : (
                 renderCardContent(card)
               )}
-            </TouchableOpacity>
-          </Animated.View>
+            </TouchableOpacity >
+          </Animated.View >
         );
       })}
-    </View>
+    </View >
   );
 }
 

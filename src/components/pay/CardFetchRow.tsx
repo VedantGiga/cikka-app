@@ -15,11 +15,13 @@ export function CardFetchRow({
   onFetch,
   ink,
   scale = 1,
+  hideButton = false,
 }: {
   card?: AppCardItem | null;
   onFetch?: (cardId: string) => Promise<FetchOutcome>;
   ink?: { color?: string } | null;
   scale?: number;
+  hideButton?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -40,7 +42,7 @@ export function CardFetchRow({
   const daysLeft = daysUntilDue(card);
   const golden = !!card.isPrimary && daysLeft !== null && daysLeft >= 0 && daysLeft <= 6;
   const streak = (card.streakCount || 0) >= 2;
-  const showBtn = !!onFetch && ui.state === 'eligible';
+  const showBtn = !hideButton && !!onFetch && ui.state === 'eligible';
   const mainLine = card.lastFetchedAt ? [amount, updated].filter(Boolean).join(' · ') : '';
   let subLine = '';
   if (ui.state === 'cooldown' && formatTimeUntil(ui.until, now)) subLine = `Next fetch in ${formatTimeUntil(ui.until, now)}`;

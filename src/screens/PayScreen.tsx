@@ -266,6 +266,7 @@ export default function PayScreen({
       dueDay: c.dueDay,
       dueMonthIdx: c.dueMonthIdx,
       dueYear: c.dueYear,
+      billNumber: c.billNumber,
       gradient: c.gradient,
       network: c.network,
       source: c,
@@ -972,7 +973,7 @@ export default function PayScreen({
               style={[
                 styles.expandedContainer,
                 isTablet && {
-                  top: Math.round(202 * tScale),
+                  top: Math.round(212 * tScale),
                   left: 36,
                   right: 36,
                 },
@@ -1017,6 +1018,27 @@ export default function PayScreen({
                 minDue={currentCard?.minDue || '₹0.00'}
                 billNumber={currentCard?.billNumber}
                 last4={currentCard?.last4}
+                onFetchDue={currentCard ? () => fetchDueForCard(currentCard.id) : undefined}
+                fetchCard={currentGlobalCard}
+                onDevAdvance1Day={
+                  __DEV__ && currentGlobalCard
+                    ? () => {
+                        const dayMs = 24 * 60 * 60 * 1000;
+                        const prevFetched = currentGlobalCard.lastFetchedAt
+                          ? new Date(currentGlobalCard.lastFetchedAt).getTime()
+                          : Date.now();
+                        const prevNext = currentGlobalCard.nextFetchAt
+                          ? new Date(currentGlobalCard.nextFetchAt).getTime()
+                          : null;
+                        void updateGlobalCard(currentGlobalCard.id, {
+                          lastFetchedAt: new Date(prevFetched - dayMs).toISOString(),
+                          ...(prevNext !== null
+                            ? { nextFetchAt: new Date(prevNext - dayMs).toISOString() }
+                            : {}),
+                        });
+                      }
+                    : undefined
+                }
               />
             </Animated.View>
 
@@ -1542,15 +1564,13 @@ export default function PayScreen({
               </Svg>
             </TouchableOpacity>
 
-            <View style={[styles.warningIconHalo, isTablet && { width: 76, height: 76, borderRadius: 38, marginBottom: 18 }]}>
-              <View style={[styles.warningIconCircle, isTablet && { width: 56, height: 56, borderRadius: 28 }]}>
-                <Svg width={isTablet ? 28 : 23} height={isTablet ? 28 : 23} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="3 6 5 6 21 6" />
-                  <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  <Line x1="10" y1="11" x2="10" y2="17" />
-                  <Line x1="14" y1="11" x2="14" y2="17" />
-                </Svg>
-              </View>
+            <View style={{ marginBottom: isTablet ? 16 : 12, alignItems: 'center', justifyContent: 'center' }}>
+              <Svg width={isTablet ? 32 : 26} height={isTablet ? 32 : 26} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="3 6 5 6 21 6" />
+                <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                <Line x1="10" y1="11" x2="10" y2="17" />
+                <Line x1="14" y1="11" x2="14" y2="17" />
+              </Svg>
             </View>
 
             <Text style={[styles.warningSheetTitle, isTablet && { fontSize: 23 }]}>Remove Card</Text>
@@ -2095,7 +2115,7 @@ const styles = StyleSheet.create({
   },
   expandedContainer: {
     position: 'absolute',
-    top: 202,
+    top: 212,
     left: 20,
     right: 20,
     zIndex: 20,
