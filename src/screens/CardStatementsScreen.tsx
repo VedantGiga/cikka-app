@@ -1,3 +1,4 @@
+import { formatUpdatedAgo } from '@/services/cardRefetch.service';
 import { getBillpayHistory, BillpayHistoryItem } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { loadPresetArtMap } from '@/components/card/LifestyleCardArt';
@@ -423,6 +424,11 @@ export default function CardStatementsScreen({
             )}
           />
         </View>
+        {matchedCard?.lastFetchedAt ? (
+          <Text style={{ textAlign: 'center', fontSize: 12, color: '#64748b', marginTop: 8 }}>
+            {formatUpdatedAgo(matchedCard.lastFetchedAt)}
+          </Text>
+        ) : null}
 
         {/* Summary Bento Row */}
         <View style={styles.bentoRow}>

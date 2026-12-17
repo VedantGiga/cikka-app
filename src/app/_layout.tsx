@@ -30,7 +30,6 @@ import { RewardCartProvider } from '../context/RewardCartContext';
 import { SecurityProvider, useSecurity } from '../context/SecurityContext';
 import { WalletProvider } from '../context/WalletContext';
 import { WishlistProvider } from '../context/WishlistContext';
-import { GlobalCardRefetchHost } from '../components/pay/GlobalCardRefetchHost';
 import AppLockScreen from '../screens/AppLockScreen';
 import { trackUserActivity } from '../utils/activityTracker';
 import { startRewardsConfigSync } from '../services/rewardsConfig';
@@ -210,7 +209,6 @@ function RootSecurityWrapper() {
       {showLockScreen && <AppLockScreen />}
 
       {/* App-triggered Setu card bill refetch & due reminder host */}
-      <GlobalCardRefetchHost />
 
       {/* App Switcher Privacy Curtain */}
       {isBackgrounded && !showLockScreen && !isPrompting && (

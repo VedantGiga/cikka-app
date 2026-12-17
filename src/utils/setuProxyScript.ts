@@ -8,8 +8,8 @@ export interface SetuProxyScriptOptions {
 }
 
 /**
- * Builds the Setu WebView automation script used by both HeadlessSetuBillFetcher
- * (mode: 'fetch-only') and BillpayWebviewScreen checkout (mode: 'checkout-qr').
+ * Builds the Setu WebView automation script used by the Pay Now checkout (BillpayWebviewScreen)
+ * and the headless receipt/transactions sync (modes: 'fetch-only', 'checkout-qr').
  * Uses String.raw to guarantee zero escaped-regex corruption.
  */
 export function buildSetuProxyScript({

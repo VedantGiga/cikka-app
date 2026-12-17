@@ -120,7 +120,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
             </Text>
           </View>
 
-          {/* Row 4: Cardholder & Expiry & Network */}
+          {/* Row 4: Cardholder & Expiry */}
           <View style={styles.cardRow4}>
             <View>
               <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
@@ -130,7 +130,6 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
               <Text style={styles.cardMetaLabel}>EXPIRES</Text>
               <Text style={styles.cardMetaVal}>{expiry || '12/28'}</Text>
             </View>
-            <Text style={styles.cardNetworkText}>{selectedBank.network}</Text>
           </View>
         </View>
       </View>

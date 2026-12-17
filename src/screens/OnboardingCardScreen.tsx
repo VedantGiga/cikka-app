@@ -1,15 +1,14 @@
-import { createBillpaySession } from '@/api/billpay';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark } from '@/components/card/CardNumberField';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
 import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
-import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import type { FetchedBillData } from '@/types/billFetch';
+import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { isDuplicateCard, useCards } from '@/context/CardContext';
+import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -246,7 +245,7 @@ export default function OnboardingCardScreen({
   // Card art shown on the "card linked" screen (test mapping until the art API exists).
   const cardArtRef = useRef<string | undefined>(undefined);
 
-  const finishCardAddition = async (billData?: FetchedBillData) => {
+  const finishCardAddition = async (billData?: FetchedBillData, extra?: Partial<AppCardItem>) => {
     if (hasCompletedLinkingRef.current) return;
     hasCompletedLinkingRef.current = true;
 
@@ -378,8 +377,8 @@ export default function OnboardingCardScreen({
       await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
-        expiry: expiry || '12/28',
+        last4: (last4 || '').replace(/\D/g, '').slice(-4),
+        expiry: expiry || '',
         cardholder: finalCardholder,
         network: (selectedBank.network.toLowerCase() as any) || 'visa',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
@@ -395,6 +394,8 @@ export default function OnboardingCardScreen({
         dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
         bankType: (selectedBank.id as any) || 'other',
+        ...(billData ? { lastFetchedAt: new Date().toISOString(), billNumber: billData.billNumber, billDate: billData.billDate, customerName: billData.customerName } : {}),
+        ...(extra || {}),
       });
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
@@ -447,7 +448,7 @@ export default function OnboardingCardScreen({
     } catch (e) { }
 
     const bankMeta = getBillerForBank(selectedBank.id);
-    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+    const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
 
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsSubmitting(false);
@@ -463,7 +464,7 @@ export default function OnboardingCardScreen({
     // One overall linking deadline measured from submit (not from session creation), so the
     // card is always saved before the reflecting animation ends (COMPLETE_AT 7.25s) and the
     // success splash follows instantly — no empty screen while a slow BBPS fetch finishes.
-    // Bills that miss it are refreshed later by GlobalCardRefetchHost.
+    // Bills that miss it can be fetched later with the Fetch Due button.
     if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
     safetyTimerRef.current = setTimeout(() => {
       if (!hasCompletedLinkingRef.current) {
@@ -496,39 +497,13 @@ export default function OnboardingCardScreen({
 
     console.log(`[OnboardingCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
-    try {
-      let session: { link: string; sessionId: string } | null = null;
-
-      try {
-        session = await createBillpaySession({
-          categoryName: 'Credit Card',
-          billerId: bankMeta.billerId,
-        });
-      } catch (firstErr: any) {
-        console.warn('[OnboardingCard] Specific biller session failed, retrying category session:', firstErr?.message);
-        try {
-          session = await createBillpaySession({ categoryName: 'Credit Card' });
-        } catch (secondErr: any) {
-          console.warn('[OnboardingCard] Category session failed, trying generic session:', secondErr?.message);
-          try {
-            session = await createBillpaySession({});
-          } catch (thirdErr: any) {
-            console.warn('[OnboardingCard] All BBPS session endpoints unavailable:', thirdErr?.message);
-          }
-        }
-      }
-
-      if (session?.link) {
-        console.log('[OnboardingCard] Proxy session active, mounting headless Setu WebView:', session.link);
-        setProxySessionUrl(session.link);
-        // Fallback deadline already armed at submit (LINKING_DEADLINE_MS).
-      } else {
-        handleCardFetchError('NO_SESSION');
-      }
-    } catch (err: any) {
-      console.warn('[OnboardingCard] Fetch setup error:', err?.message);
-      handleCardFetchError('FLOW_ERROR');
-    }
+    // ADD_CARD fetch goes through the counted server path (enforces lock/ladder, logs the Setu call, caches the bill).
+    // Fallback deadline already armed at submit (LINKING_DEADLINE_MS).
+    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
+    // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
+    if (!safetyTimerRef.current) return;
+    if (outcome.ok) finishCardAddition(outcome.billData, outcome.extra);
+    else handleCardFetchError(outcome.reason);
   };
 
   const handleCardFetchError = (reason?: string) => {
@@ -782,10 +757,6 @@ export default function OnboardingCardScreen({
                   </Text>
                 </View>
 
-                {/* Network Badge (from the card number) */}
-                <View style={styles.cardNetworkWrap}>
-                  <CardNetworkMark network={pickedBank ? selectedBank.network : null} />
-                </View>
               </View>
             </View>
           </Animated.View>
@@ -919,23 +890,6 @@ export default function OnboardingCardScreen({
         cardholder={cardholder}
       />
 
-      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
-      <HeadlessSetuBillFetcher
-        sessionUrl={proxySessionUrl}
-        targetBankName={selectedBank.name}
-        billerId={getBillerForBank(selectedBank.id).billerId}
-        mobileNumber={resolvedPhone || phone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
-        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={10000}
-        onSuccess={(data) => {
-          console.log('[OnboardingCard] Headless Setu bill resolved:', JSON.stringify(data));
-          finishCardAddition(data);
-        }}
-        onError={(err) => {
-          console.warn('[OnboardingCard] Headless Setu fetch error:', err);
-          handleCardFetchError(err);
-        }}
-      />
     </View >
   );
 }

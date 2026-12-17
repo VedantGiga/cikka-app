@@ -1,3 +1,4 @@
+import { CardFetchRow } from '@/components/pay/CardFetchRow';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
@@ -53,7 +54,7 @@ export default function SavedCardsDrawerModal({
 }: SavedCardsDrawerModalProps) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { cards } = useCards();
+  const { cards, fetchDueForCard } = useCards();
 
   const backdropAnim = useState(() => new Animated.Value(0))[0];
   const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
@@ -246,16 +247,14 @@ export default function SavedCardsDrawerModal({
                     style={StyleSheet.absoluteFill}
                   />
 
-                  {/* Top Row: Bank Name & Brand Network Badge */}
+                  {/* Top Row: Bank Name */}
                   <View style={styles.cardTopRow}>
                     <View>
                       <Text style={styles.cardBankTitle}>{c.name || 'CREDIT CARD'}</Text>
                       <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
                     </View>
-                    {/* Mastercard / Network Logo */}
-                    <View style={[styles.mastercardLogoWrap, c.artId ? { opacity: 0 } : null]}>
-                      <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
-                      <View style={[styles.mcCircle, { backgroundColor: '#f79e1b', marginLeft: -8 }]} />
+                    <View style={{ maxWidth: '55%', alignItems: 'flex-end' }}>
+                      <CardFetchRow card={cards.find((x) => x.id === c.id)} onFetch={fetchDueForCard} ink={{ color: '#fff' }} />
                     </View>
                   </View>
 

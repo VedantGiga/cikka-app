@@ -530,19 +530,6 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
                   <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>EXPIRES</Text>
                   <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{displayExpiry}</Text>
                 </View>
-
-                <View style={styles.cardNetworkWrap}>
-                  {activeBank.network === 'MASTERCARD' ? (
-                    <Svg width={isTablet ? 38 : 28} height={isTablet ? 24 : 18} viewBox="0 0 32 20">
-                      <Circle cx="10" cy="10" r="10" fill="#EB001B" />
-                      <Circle cx="22" cy="10" r="10" fill="#F79E1B" fillOpacity={0.88} />
-                    </Svg>
-                  ) : (
-                    <Text style={[styles.cardNetworkText, isTablet && styles.cardNetworkTextTablet]}>
-                      {activeBank.network}
-                    </Text>
-                  )}
-                </View>
               </View>
 
             </View>

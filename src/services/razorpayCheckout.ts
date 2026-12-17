@@ -196,6 +196,12 @@ export const describePaymentError = (err: unknown, fallback = 'Payment could not
       case 'ITEMS_REQUIRED':
       case 'CART_REQUIRED':
         return 'We could not read the items in your bag. Please go back to your bag and try again.';
+      case 'PRODUCT_UNAVAILABLE':
+        return 'An item is no longer available. Please remove it and try again.';
+      case 'PRODUCT_WEIGHT_MISSING':
+        return 'This item cannot be shipped right now. Please try again later.';
+      case 'PHONE_REQUIRED':
+        return 'Please add a valid mobile number to your profile or delivery address to continue.';
       case 'PRICE_CHANGED':
         return 'The price has changed. Please review the new total and confirm again.';
       case 'NO_PAYMENT_REQUIRED':

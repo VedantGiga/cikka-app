@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import { CardFetchRow } from '@/components/pay/CardFetchRow';
+import type { AppCardItem } from '@/context/CardContext';
 import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
 import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/LifestyleCardArt';
@@ -39,6 +40,8 @@ export interface CardItem {
   billNumber?: string;
   gradient: [string, string];
   network: 'mastercard' | 'visa' | 'rupay' | 'amex';
+  /** Full stored card (fetch state, billAmount, lastFetchedAt, isPrimary, streakCount...) for the on-card fetch row. */
+  source?: AppCardItem;
 }
 
 interface CikkaPayDeck3DProps {
@@ -57,6 +60,8 @@ interface CikkaPayDeck3DProps {
   activeCardRef?: React.Ref<View>;
   /** Hide the active card (while it is "lifted" into another screen). */
   hideActiveCard?: boolean;
+  /** Fetch Due tap handler (fetches only that card). */
+  onFetchDue?: (cardId: string) => Promise<any>;
 }
 
 // Sizing: Crisp card deck with clean separation and side peek matching reference image
@@ -109,11 +114,15 @@ export interface CikkaPayCardFaceProps {
   isTablet?: boolean;
   tScale?: number;
   renderOverlay?: (helpers: { ink: any; inkSoft: any }) => React.ReactNode;
+  /** When set, the face shows a Fetch Due button (if eligible). Without it only the status text shows. */
+  onFetchDue?: (cardId: string) => Promise<any>;
+  /** Show the bill-status row (updated ago / chips) on the face. */
+  showFetchRow?: boolean;
 }
 
 /**
  * Renders the front face of a Cikka Pay credit card, including custom Atelier art,
- * preset globe/mesh skins, due summary, masked number, and network badge.
+ * preset globe/mesh skins, due summary, masked number, and the on-card fetch row (no card network is ever drawn).
  */
 export function CikkaPayCardFace({
   card,
@@ -125,6 +134,8 @@ export function CikkaPayCardFace({
   isTablet = false,
   tScale = 1,
   renderOverlay,
+  onFetchDue,
+  showFetchRow = false,
 }: CikkaPayCardFaceProps) {
   const cardGradientColors = resolveBankGradient(card);
   const art = artMap?.[card.id];
@@ -254,23 +265,14 @@ export function CikkaPayCardFace({
             </View>
           </View>
 
+          {showFetchRow && card.source ? (
+            <CardFetchRow card={card.source} onFetch={onFetchDue} ink={inkSoft} scale={isTablet ? tScale : 1} />
+          ) : null}
+
           <View style={styles.cardFooterRow}>
             <Text style={[styles.cardNumberText, inkSoft, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
               •••• •••• •••• {card.last4}
             </Text>
-            <View style={styles.networkLogoWrap}>
-              {presetArt ? null : card.network === 'visa' ? (
-                <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
-                  <Circle cx="8" cy="8" r="7" fill="#1434cb" opacity={0.9} />
-                  <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.85} />
-                </Svg>
-              ) : (
-                <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
-                  <Circle cx="8" cy="8" r="7" fill="#eb001b" opacity={0.95} />
-                  <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
-                </Svg>
-              )}
-            </View>
           </View>
         </>
       )}
@@ -291,6 +293,7 @@ export function CikkaPayDeck3D({
   defaultRegisteredNumber,
   onDragStart,
   onDragEnd,
+  onFetchDue,
 }: CikkaPayDeck3DProps) {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
@@ -499,9 +502,11 @@ export function CikkaPayDeck3D({
     };
   };
 
-  const renderCardContent = (card: CardItem) => (
+  const renderCardContent = (card: CardItem, isCenter = false) => (
     <CikkaPayCardFace
       card={card}
+      showFetchRow
+      onFetchDue={isCenter ? onFetchDue : undefined}
       artMap={artMap}
       presetArtMap={presetArtMap}
       cardW={cardW}
@@ -735,7 +740,7 @@ export function CikkaPayDeck3D({
                       },
                     ]}
                   >
-                    {renderCardContent(card)}
+                    {renderCardContent(card, true)}
                   </Animated.View>
                   <Animated.View
                     style={[
@@ -970,10 +975,6 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.9)',
     letterSpacing: 1.6,
     fontFamily: 'Inter_600SemiBold',
-  },
-  networkLogoWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   artClip: {
     ...StyleSheet.absoluteFillObject,

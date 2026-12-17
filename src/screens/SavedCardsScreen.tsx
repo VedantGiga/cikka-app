@@ -260,11 +260,6 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   </Text>
                   <Text style={styles.detailCardSub}>{selectedCard.name}</Text>
                 </View>
-                <View style={styles.networkBadge}>
-                  <Text style={styles.networkBadgeText}>
-                    {(selectedCard.network || 'CARD').toUpperCase()}
-                  </Text>
-                </View>
               </View>
 
               <View style={styles.detailGrid}>

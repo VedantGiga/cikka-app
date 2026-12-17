@@ -275,6 +275,10 @@ export const describeQuoteError = (err: unknown, fallback = 'Could not price you
         return 'Quantities must be between 1 and 20.';
       case 'UNKNOWN_PRODUCT':
         return 'An item in your bag is no longer available. Remove it to continue.';
+      case 'PRODUCT_WEIGHT_MISSING':
+        return 'This item cannot be shipped right now. Please remove it from your bag or try again later.';
+      case 'PHONE_REQUIRED':
+        return 'Please add a valid mobile number to your profile or delivery address to continue.';
       case 'PRODUCT_UNAVAILABLE':
       case 'VARIANT_MISMATCH':
       case 'INSUFFICIENT_STOCK':

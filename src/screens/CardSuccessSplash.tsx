@@ -88,8 +88,8 @@ export default function CardSuccessSplash({
     registeredName ||
     'CIKKA MEMBER'
   ).toUpperCase();
-  const last4 = card?.last4 || activeCard?.last4 || '4820';
-  const expiry = card?.expiry || activeCard?.expiry || '12/28';
+  const last4 = card?.last4 || activeCard?.last4 || '••••';
+  const expiry = card?.expiry || activeCard?.expiry || '••/••';
   const bankName = card?.bankName || activeCard?.name || activeCard?.bankName || 'HDFC Bank';
   const bankId = (card?.bankId || activeCard?.bankType || 'hdfc').toLowerCase();
   const bankLogoSource = card?.logoSource || BANK_IMAGE_MAP[bankId];
@@ -350,36 +350,6 @@ export default function CardSuccessSplash({
     outputRange: [0.95, 1.0],
   });
 
-  // Render Network Insignia
-  const renderNetworkLogo = () => {
-    const net = network.toLowerCase();
-    if (net.includes('master')) {
-      return (
-        <View style={styles.mastercardWrap}>
-          <View style={[styles.mcCircle, isTablet && styles.mcCircleTablet, { backgroundColor: '#EB001B', opacity: 0.95 }]} />
-          <View style={[styles.mcCircle, isTablet && styles.mcCircleTablet, { backgroundColor: '#F79E1B', marginLeft: isTablet ? -11 : -8, opacity: 0.9 }]} />
-        </View>
-      );
-    }
-    if (net.includes('rupay')) {
-      return (
-        <View style={styles.rupayWrap}>
-          <Text style={[styles.rupayText, isTablet && styles.rupayTextTablet]}>RuPay</Text>
-          <Svg width={isTablet ? 14 : 10} height={isTablet ? 14 : 10} viewBox="0 0 24 24" fill="none">
-            <Path d="M5 19L19 5M19 5H9M19 5V15" stroke="#10B981" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </View>
-      );
-    }
-    if (net.includes('amex')) {
-      return (
-        <View style={styles.amexWrap}>
-          <Text style={[styles.amexText, isTablet && styles.amexTextTablet]}>AMEX</Text>
-        </View>
-      );
-    }
-    return <Text style={[styles.visaText, isTablet && styles.visaTextTablet]}>VISA</Text>;
-  };
 
   const isFederal =
     /federal/i.test(bankName) ||
@@ -686,7 +656,7 @@ export default function CardSuccessSplash({
               </View>
 
               <View style={[styles.networkLogoContainer, isTablet && styles.networkLogoContainerTablet]}>
-                {hasArt ? null : renderNetworkLogo()}
+                
               </View>
             </View>
           </Animated.View>

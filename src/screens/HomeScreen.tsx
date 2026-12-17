@@ -1,6 +1,4 @@
-import { createBillpaySession } from '@/api/billpay';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { CardNetworkMark } from '@/components/card/CardNumberField';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
 import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
@@ -8,7 +6,8 @@ import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/Floa
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { testCardForBankLast4 } from '@/utils/cardBin';
-import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import type { FetchedBillData } from '@/types/billFetch';
+import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
@@ -755,7 +754,7 @@ export default function HomeScreen({
     });
   };
 
-  const finishCardAddition = async (billData?: FetchedBillData) => {
+  const finishCardAddition = async (billData?: FetchedBillData, extra?: Partial<AppCardItem>) => {
     if (hasCompletedLinkingRef.current) return;
     hasCompletedLinkingRef.current = true;
 
@@ -867,6 +866,8 @@ export default function HomeScreen({
         dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
         dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
+        ...(billData ? { lastFetchedAt: new Date().toISOString(), billNumber: billData.billNumber, billDate: billData.billDate, customerName: billData.customerName } : {}),
+        ...(extra || {}),
       });
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
@@ -953,38 +954,18 @@ export default function HomeScreen({
       } catch (e) { }
     }
 
-    try {
-      let session: { link: string; sessionId: string } | null = null;
-
-      try {
-        session = await createBillpaySession({
-          categoryName: 'Credit Card',
-          billerId: bankMeta.billerId,
-        });
-      } catch (firstErr: any) {
-        try {
-          session = await createBillpaySession({ categoryName: 'Credit Card' });
-        } catch (secondErr: any) {
-          try {
-            session = await createBillpaySession({});
-          } catch (thirdErr: any) { }
-        }
+    // ADD_CARD fetch goes through the counted server path (enforces lock/ladder, logs the Setu call, caches the bill).
+    if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+    safetyTimerRef.current = setTimeout(() => {
+      if (!hasCompletedLinkingRef.current) {
+        handleCardFetchError('TIMEOUT');
       }
-
-      if (session?.link) {
-        setProxySessionUrl(session.link);
-        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = setTimeout(() => {
-          if (!hasCompletedLinkingRef.current) {
-            handleCardFetchError('TIMEOUT');
-          }
-        }, 10000);
-      } else {
-        handleCardFetchError('NO_SESSION');
-      }
-    } catch (err) {
-      handleCardFetchError('FLOW_ERROR');
-    }
+    }, 28000);
+    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
+    // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
+    if (!safetyTimerRef.current) return;
+    if (outcome.ok) finishCardAddition(outcome.billData, outcome.extra);
+    else handleCardFetchError(outcome.reason);
   };
 
   const handleCardFetchError = (reason?: string) => {
@@ -1929,9 +1910,6 @@ export default function HomeScreen({
                         <Text style={[styles.cardMetaLabel, isTablet && { fontSize: Math.round(7.5 * tScale) }]}>CARDHOLDER</Text>
                         <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{cardholder || 'CIKKA MEMBER'}</Text>
                       </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <CardNetworkMark network={pickedBank ? selectedBank.network : null} size={isTablet ? tScale : 1} />
-                      </View>
                     </View>
                   </Animated.View>
                 </Animated.View>
@@ -2475,17 +2453,6 @@ export default function HomeScreen({
         type={cardModalType}
       />
 
-      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
-      <HeadlessSetuBillFetcher
-        sessionUrl={proxySessionUrl}
-        targetBankName={selectedBank.name}
-        billerId={getBillerForBank(selectedBank.id).billerId}
-        mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
-        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={10000}
-        onSuccess={(data) => finishCardAddition(data)}
-        onError={(err) => handleCardFetchError(err)}
-      />
     </View >
   );
 }

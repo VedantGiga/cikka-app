@@ -15,7 +15,6 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { lookupPincode } from '@/services/pincodeLookup';
 import {
   buildQuoteItems,
@@ -342,49 +341,6 @@ export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) =
   );
 };
 
-// ── Card Network Mini Badge (Visa, Mastercard, RuPay, Amex) ──
-const NetworkBadge = ({ network }: { network?: string }) => {
-  const net = (network || 'visa').toLowerCase();
-  if (net === 'mastercard') {
-    return (
-      <View style={styles.networkBadgeWrap}>
-        <Svg width={22} height={14} viewBox="0 0 28 16">
-          <Circle cx="9" cy="8" r="7" fill="#eb001b" opacity={0.95} />
-          <Circle cx="19" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
-        </Svg>
-      </View>
-    );
-  }
-  if (net === 'visa') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#1e1b4b', paddingHorizontal: 5, paddingVertical: 1.5 }]}>
-        <Text style={styles.visaBadgeText}>
-          VISA
-        </Text>
-      </View>
-    );
-  }
-  if (net === 'rupay') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#064e3b', paddingHorizontal: 4, paddingVertical: 1.5 }]}>
-        <Text style={styles.rupayBadgeText}>
-          RuPay
-        </Text>
-      </View>
-    );
-  }
-  if (net === 'amex') {
-    return (
-      <View style={[styles.networkBadgeWrap, { backgroundColor: '#002663', paddingHorizontal: 4, paddingVertical: 1.5 }]}>
-        <Text style={styles.amexBadgeText}>
-          AMEX
-        </Text>
-      </View>
-    );
-  }
-  return null;
-};
-
 export interface AddressItem {
   id?: string;
   name: string;
@@ -479,7 +435,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Set after 409 PRICE_CHANGED: the buyer must confirm the new total before paying again
   const [priceChangedTotal, setPriceChangedTotal] = useState<number | null>(null);
 
-  const fullCardNumbersRef = useRef<Record<string, string>>({});
 
   // Razorpay order created by create-order that has not been captured yet. Its cashback
   // reservation is released with POST /payment/cancel-order when the buyer backs out.
@@ -803,7 +758,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
-      setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
+      setAddrFormPhone((prev) => (!prev ? welcomePhone : prev));
     }
   }, [panName, welcomePhone]);
 
@@ -864,9 +819,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const cardExpiryRef = useRef<TextInput>(null);
   const cardCvvRef = useRef<TextInput>(null);
   const cardHolderRef = useRef<TextInput>(null);
-  const pendingCardDetailsRef = useRef<
-    Record<string, { number: string; expiry_month: string; expiry_year: string; cvv: string; name: string; saveCard: boolean }>
-  >({});
   const cardSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
 
@@ -1299,15 +1251,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
       setCardsNotice('');
       setPaymentMode('saved_card');
-      fullCardNumbersRef.current[createdCard.id] = formatCardNumberInput(cleanDigits);
-      pendingCardDetailsRef.current[createdCard.id] = {
-        number: cleanDigits,
-        expiry_month: expiryMatch[1],
-        expiry_year: expiryMatch[2],
-        cvv: cleanCvv,
-        name: cleanHolder,
-        saveCard: customSaveCard,
-      };
+      // PCI: card number / CVV are never cached. The buyer re-enters them (incl. CVV) on every card payment.
 
       setAddCardLast4('');
       setAddCardExpiry('');
@@ -1316,6 +1260,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     } catch (err) {
       setAddCardError(describeCardError(err, 'Could not save card. Please try again.'));
     } finally {
+      setAddCardCvv('');
       setAddCardSaving(false);
     }
   };
@@ -1590,6 +1535,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeCardSheet = () => {
     Keyboard.dismiss();
+    setAddCardCvv('');
     cardSheetAnim.stopAnimation();
     keyboardShiftAnim.stopAnimation();
     Animated.parallel([
@@ -1638,13 +1584,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       card?.expiryMonth && card?.expiryYear
         ? `${String(card.expiryMonth).padStart(2, '0')}/${String(card.expiryYear).slice(-2)}`
         : '';
-    const savedFull = card?.id ? (fullCardNumbersRef.current[card.id] || '') : '';
-    const savedDigits = savedFull.replace(/\D/g, '');
-    setVerifyCardNumber(
-      card?.last
-        ? (savedDigits.length === 16 ? formatCardFirst12Input(savedDigits.slice(0, 12)) : '')
-        : savedFull
-    );
+    setVerifyCardNumber('');
     setVerifyCardExpiry(prefilledExpiry);
     setVerifyCardCvv('');
     setVerifyCardConsent(false);
@@ -1660,6 +1600,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       stiffness: 200,
       useNativeDriver: true,
     }).start();
+  };
+
+  /** Wipe card number / expiry / CVV typed in the verify sheet (never kept past the payment attempt). */
+  const clearVerifyCardSecrets = () => {
+    setVerifyCardNumber('');
+    setVerifyCardExpiry('');
+    setVerifyCardCvv('');
+    setVerifyCardConsent(false);
   };
 
   const closeCardVerifyModal = (keepSliderPosition = false) => {
@@ -1680,6 +1628,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         easing: Easing.bezier(0.4, 0, 1, 1),
       }),
     ]).start(() => {
+      clearVerifyCardSecrets();
       setCardVerifyModalVisible(false);
       if (!keepSliderPosition) {
         resetSlider();
@@ -1987,14 +1936,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     refreshWallet().catch(() => { });
 
-    const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
-    if (usedCard?.last) {
-      requestCardRefetch({
-        last4: usedCard.last,
-        bankName: usedCard.bankName || usedCard.name,
-        reason: 'MALL_PURCHASE',
-      });
-    }
     refreshNotifications?.().catch(() => { });
 
     if (safeCardIdx >= 0 && cardsList[safeCardIdx]) {
@@ -2179,7 +2120,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     if (paymentMode === 'saved_card') {
       const card = selectedCard as CardItem;
-      const cached = card?.id ? pendingCardDetailsRef.current[card.id] : undefined;
       const hasValidRzpToken = Boolean(
         card?.razorpayTokenId &&
         /^token_/.test(card.razorpayTokenId) &&
@@ -2190,7 +2130,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         last4: card?.last,
         tokenId: card?.razorpayTokenId,
         customerId,
-        hasCached: Boolean(cached),
         hasValidRzpToken,
       });
       if (card && hasValidRzpToken) {
@@ -2225,61 +2164,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           setPaying(false);
           // Open Razorpay Standard Checkout / QuickBuy confirmation popup for saved card
           setCheckoutOrder(orderInfo);
-        } catch (err: any) {
-          setPaying(false);
-          resetSlider();
-          if (!handlePricingError(err)) {
-            setErrorMsg(describePaymentError(err));
-          }
-        }
-        return;
-      }
-      if (card && cached && customBridgeRef.current) {
-        setPaying(true);
-        try {
-          const orderRes = await apiRequest<{
-            success: boolean;
-            order_id: string;
-            key_id: string;
-            amount: number;
-            currency?: string;
-            customer_id?: string | null;
-            quote?: MallQuote;
-          }>('/payment/create-order', {
-            method: 'POST',
-            body: JSON.stringify(buildCheckoutBody(quote)),
-          });
-          if (orderRes?.quote) acceptQuote(orderRes.quote);
-          trackOpenOrder(orderRes?.order_id);
-          const effectiveTotal = resolveServerTotal(orderRes, quote.total);
-          if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
-          const orderInfo: RazorpayOrderInfo = {
-            order_id: orderRes.order_id,
-            key_id: orderRes.key_id || rzpKeyId,
-            amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
-            currency: orderRes.currency || 'INR',
-            customer_id: orderRes.customer_id || customerId,
-          };
-          setCheckoutTotal(effectiveTotal);
-          setCheckoutCardLabel(`${card.bankName || card.name}${card.last ? ` •••• ${card.last}` : ''}`);
-          setPaying(false);
-          customBridgeRef.current.submitPayment(
-            {
-              order: orderInfo,
-              method: 'card',
-              saveCard: cached.saveCard,
-              card: {
-                number: cached.number,
-                name: cached.name,
-                expiry_month: cached.expiry_month,
-                expiry_year: cached.expiry_year,
-                cvv: cached.cvv,
-              },
-              email: userEmail,
-              contact: activeAddress?.phone || welcomePhone || '',
-            },
-            buildVerificationPayload(orderInfo.amount)
-          );
         } catch (err: any) {
           setPaying(false);
           resetSlider();
@@ -2552,16 +2436,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setVerifyCardError(`Please enter a valid ${requiredCvvLen}-digit CVV.`);
       return;
     }
-    const activeCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
-    if (activeCard?.id) {
-      fullCardNumbersRef.current[activeCard.id] = formatCardNumberInput(full16Digits);
-    }
     setVerifyCardError('');
     closeCardVerifyModal(true);
-    handleInitiateCardPayment();
+    // The in-flight payment captured the typed values in this render's closure; wipe state right away.
+    const inFlight = handleInitiateCardPayment({ cardDigits: full16Digits });
+    clearVerifyCardSecrets();
+    void inFlight;
   };
 
-  const handleInitiateCardPayment = async () => {
+  const handleInitiateCardPayment = async (entered?: { cardDigits: string }) => {
     setErrorMsg('');
     setInfoMsg('');
 
@@ -2631,7 +2514,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         bankName: 'HDFC Bank',
         name: 'HDFC Bank',
         cardNetwork: 'VISA',
-        last: '4820',
+        last: '',
       };
 
       // Razorpay removed for Slide to Pay as of now: initiate in-app 3DS OTP checkout session
@@ -2683,7 +2566,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           token_id: res.token_id || cardForPayment.razorpayTokenId,
         };
         if (res.key_id && !rzpKeyId) setRzpKeyId(res.key_id);
-        const enteredCardDigits = (fullCardNumbersRef.current[cardForPayment.id] || '').replace(/\D/g, '');
+        const enteredCardDigits = (entered?.cardDigits || '').replace(/\D/g, '');
         const enteredExpMatch = verifyCardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
         const enteredCvv = verifyCardCvv.replace(/\D/g, '');
 
@@ -3131,7 +3014,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                               <Text style={styles.cardItemName}>
                                 {c.bankName || c.name}{c.last ? ` •••• ${c.last}` : ''}
                               </Text>
-                              {c.cardNetwork ? <NetworkBadge network={c.cardNetwork} /> : null}
                             </View>
                             <Text style={styles.cardItemDue}>
                               {isTokenised ? 'RBI Tokenised · No CVV needed' : (c.dueText || 'Saved card')}

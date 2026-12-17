@@ -46,7 +46,6 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -449,7 +448,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
-      setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
+      setAddrFormPhone((prev) => (!prev ? welcomePhone : prev));
     }
   }, [panName, welcomePhone]);
 
@@ -1214,14 +1213,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
 
     const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
-    if (usedCard?.last) {
-      requestCardRefetch({
-        last4: usedCard.last,
-        bankName: usedCard.bankName || usedCard.name,
-        reason: 'REWARD_REDEMPTION',
-      });
-    }
-
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
     const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
@@ -2296,7 +2287,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={styles.cardItemTitle}>{card.bankName} Credit Card</Text>
-                    <Text style={styles.cardItemSub}>•••• {card.last} · {card.cardNetwork || 'VISA'}</Text>
+                    <Text style={styles.cardItemSub}>•••• {card.last}</Text>
                   </View>
                   <View style={[styles.cardRadioOuter, isSelected && styles.cardRadioOuterActive]}>
                     {isSelected && <View style={styles.cardRadioInner} />}

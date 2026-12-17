@@ -231,7 +231,7 @@ export default function PayScreen({
     : 1;
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard } = useCards();
+  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard, fetchDueForCard } = useCards();
 
   const resolvedUserName =
     user?.name && user.name.trim() && user.name.trim().toUpperCase() !== 'DEV'
@@ -270,6 +270,7 @@ export default function PayScreen({
       dueYear: c.dueYear,
       gradient: c.gradient,
       network: c.network,
+      source: c,
     };
   });
   // Default: nearest due date first, then the highest amount due (user can change it via Sort).
@@ -935,6 +936,7 @@ export default function PayScreen({
               artMap={cardArtMap}
               activeCardRef={activeDeckCardRef}
               hideActiveCard={isCardLifted}
+              onFetchDue={fetchDueForCard}
             />
           </Animated.View>
         </Animated.View>

@@ -3,7 +3,8 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
-import { computeCardDueInfo, useCards } from '@/context/CardContext';
+import { useCards } from '@/context/CardContext';
+import { dueMilestoneToday, dueReminderText, reminderAmount, reminderDueDate } from '@/services/dueReminders';
 import {
   presentLocalOSNotification,
   registerForPushNotificationsAsync,
@@ -903,12 +904,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, []);
 
-  // Local real-time Bill Due Reminder milestones (7, 4, 1, 0 days before due date) without re-calling bill APIs
+  // In-app Bill Due reminders on milestone days (10, 7, 5, 3, 2, 1 days before due). Unpaid bills only, deduped per
+  // (card, due date, milestone). Reads local card data only: never fetches a bill.
   useEffect(() => {
     if (!token || !activeUserId || !cards || cards.length === 0) return;
     let cancelled = false;
-    const MILESTONES = new Set([7, 4, 1, 0]);
-    const milestoneStorageKey = `@cikka_bill_due_milestones_${activeUserId}`;
+    const milestoneStorageKey = `@cikka_bill_due_milestones_v2_${activeUserId}`;
 
     (async () => {
       try {
@@ -918,33 +919,22 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
         for (const c of cards) {
           if (cancelled) return;
-          const dueNum = parseFloat(String(c.dueAmount || c.balance || '0').replace(/[^0-9.]/g, '')) || 0;
-          if (dueNum <= 0) continue;
-
-          const { daysRemaining } = computeCardDueInfo(c);
-          if (!MILESTONES.has(daysRemaining)) continue;
-
-          const cycleKey = `${c.id}_${c.dueYear || ''}-${c.dueMonthIdx ?? ''}-${c.dueDay || ''}_d${daysRemaining}`;
+          const milestone = dueMilestoneToday(c);
+          if (milestone === null) continue;
+          const due = reminderDueDate(c);
+          const cycleKey = `${c.id}_${due ? due.getFullYear() + '-' + due.getMonth() + '-' + due.getDate() : ''}_d${milestone}`;
           if (sentSet.has(cycleKey)) continue;
 
           sentSet.add(cycleKey);
           changed = true;
 
-          const amtFormatted = dueNum.toLocaleString('en-IN', { maximumFractionDigits: 2 });
           const bankLabel = c.bankName || c.name || 'Credit Card';
-          const duePhrase =
-            daysRemaining === 0
-              ? 'due today'
-              : `due in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`;
-
+          const text = dueReminderText(bankLabel, c.last4, reminderAmount(c), milestone);
           addNotification({
             category: 'bills',
             type: 'BILL_DUE',
-            title:
-              daysRemaining === 0
-                ? `${bankLabel} Bill Due Today`
-                : `${bankLabel} Bill Due in ${daysRemaining} ${daysRemaining === 1 ? 'Day' : 'Days'}`,
-            desc: `₹${amtFormatted} ${bankLabel} (•••• ${c.last4}) bill is ${duePhrase}.`,
+            title: text.title,
+            desc: text.body,
             actionText: 'Pay Bill Now',
             actionScreen: 'pay',
             metadata: {
@@ -952,13 +942,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
               cardId: c.id,
               bankName: bankLabel,
               last4: c.last4,
-              daysRemaining,
+              daysRemaining: milestone,
             },
           });
         }
 
         if (changed && !cancelled) {
-          await AsyncStorage.setItem(milestoneStorageKey, JSON.stringify(Array.from(sentSet).slice(-100)));
+          await AsyncStorage.setItem(milestoneStorageKey, JSON.stringify(Array.from(sentSet).slice(-200)));
         }
       } catch {
         // Non-fatal

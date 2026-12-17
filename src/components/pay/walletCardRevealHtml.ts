@@ -756,7 +756,6 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
                 <span class="card-meta-label">EXPIRES</span>
                 <span class="card-meta-value">${expiry}</span>
               </div>
-              <div class="card-network-text">${hasArt ? '' : network}</div>
             </div>
           </div>
         </div>

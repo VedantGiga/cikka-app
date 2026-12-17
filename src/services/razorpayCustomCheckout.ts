@@ -48,7 +48,13 @@ export interface CustomCheckoutPaymentPayload {
  */
 export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload): Record<string, any> {
   const rawContact = String(input.contact || '').replace(/\D/g, '').slice(-10);
-  const validContact = /^[6-9]\d{9}$/.test(rawContact) ? rawContact : '9876549812';
+  // Never invent a phone number: the payment must carry the buyer's real mobile.
+  if (!/^[6-9]\d{9}$/.test(rawContact)) {
+    const err: any = new Error('Please add a valid 10-digit mobile number to your profile or delivery address to continue.');
+    err.code = 'PHONE_REQUIRED';
+    throw err;
+  }
+  const validContact = rawContact;
   const base: Record<string, any> = {
     amount: Math.round(Number(input.order.amount)),
     currency: input.order.currency || 'INR',

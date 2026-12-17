@@ -2553,16 +2553,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   style={StyleSheet.absoluteFill}
                 />
 
-                {/* Top Row: Bank Name & Brand Network Badge */}
+                {/* Top Row: Bank Name */}
                 <View style={styles.cardTopRow}>
                   <View>
                     <Text style={styles.cardBankTitle}>{c.name || 'CREDIT CARD'}</Text>
                     <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
-                  </View>
-                  {/* Mastercard / Network Logo */}
-                  <View style={[styles.mastercardLogoWrap, (c as any).artId ? { opacity: 0 } : null]}>
-                    <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
-                    <View style={[styles.mcCircle, { backgroundColor: '#f79e1b', marginLeft: -8 }]} />
                   </View>
                 </View>
 
