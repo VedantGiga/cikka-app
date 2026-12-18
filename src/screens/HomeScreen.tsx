@@ -262,7 +262,7 @@ export default function HomeScreen({
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
     const first = fullName.trim().split(/\s+/)[0];
-    if (!first || first.toUpperCase() === 'DEV') {
+    if (!first) {
       return 'Member';
     }
     return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
@@ -451,14 +451,14 @@ export default function HomeScreen({
     }
   }, [isAddCardMode]);
   const [cardholder, setCardholder] = useState(() => {
-    if (user?.name && !user.name.includes('DEV BYPASS')) {
+    if (user?.name) {
       return user.name.toUpperCase();
     }
     return 'CIKKA MEMBER';
   });
 
   useEffect(() => {
-    if (user?.name && !user.name.includes('DEV BYPASS')) {
+    if (user?.name) {
       setCardholder(user.name.toUpperCase());
     }
   }, [user?.name]);
@@ -850,10 +850,10 @@ export default function HomeScreen({
       await addCard({
                 name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
-        expiry: expiry || '12/28',
+        last4: (last4 || '').replace(/\D/g, '').slice(-4),
+        expiry: expiry || '',
         cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
-        network: (selectedBank.network?.toLowerCase() as any) || 'visa',
+        network: 'unknown',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
@@ -887,10 +887,10 @@ export default function HomeScreen({
       onNavigate('pay', {
         newCard: {
           name: selectedBank.name,
-          last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
-          expiry: expiry || '12/28',
+          last4: (last4 || '').replace(/\D/g, '').slice(-4),
+          expiry: expiry || '',
           cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
-          network: selectedBank.network.toLowerCase(),
+          network: 'unknown',
           balance: formattedDue,
           dueAmount: formattedDue,
           minDue: formattedMinDue,
@@ -918,7 +918,7 @@ export default function HomeScreen({
     hasCompletedLinkingRef.current = false;
 
     const bankMeta = getBillerForBank(selectedBank.id);
-    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+    const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
 
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsFetchingBill(false);
@@ -1030,7 +1030,7 @@ export default function HomeScreen({
     outputRange: [0, -dragDistance],
   });
 
-  // Live Card transforms (scale 1.0 down to 0.72 and translateY 0 to -10px when expanded)
+  // Live Card transforms (keep full size when sheet expands; gently nudge up)
   const cardFloatY = cardFloatAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -6],
@@ -1041,15 +1041,15 @@ export default function HomeScreen({
   });
   const cardExpandScale = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.72],
+    outputRange: [1, 1],
   });
   const cardExpandTranslateY = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -92],
+    outputRange: [0, -48],
   });
   const cardExpandOpacity = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.88],
+    outputRange: [1, 1],
   });
   const stageTitleScale = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
@@ -2436,7 +2436,7 @@ export default function HomeScreen({
           last4,
           cardholder,
           expiry,
-          network: selectedBank.network,
+          network: undefined,
           bgGradient: selectedBank.bgGradient,
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
                   }}

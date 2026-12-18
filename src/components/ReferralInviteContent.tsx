@@ -1,7 +1,7 @@
+import { apiRequest } from '@/api/client';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { apiRequest } from '@/api/client';
 
 export interface ReferralSummary {
   code?: string;
@@ -46,7 +46,7 @@ function buildSummaryHtml(summary?: ReferralSummary | null): string {
   return `
     <div class="invite-extra">
       <div class="tier-card">${ladder}<div class="tier-note">Unlimited referrals.</div></div>
-      <p class="rule">A referral counts when your friend completes their profile and makes a first bill payment of &#8377;${minBill} or more, or a Mall order. C-Cart (&#8377;11.79) orders don't count. Points stay on HOLD until the payment or order is confirmed, then are released to your Rewards Wallet.</p>
+      <p class="rule">Valid on friend's first &#8377;${minBill}+ bill or Mall order (excludes C-Cart). Points release after confirmation.</p>
       ${list ? `<div class="ref-list"><div class="ref-title">Your referrals${summary?.successful != null ? ` &middot; ${Number(summary.successful)} released` : ''}</div>${list}</div>` : ''}
     </div>`;
 }
@@ -110,11 +110,8 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
       align-items: center;
       justify-content: flex-start;
       overflow-y: auto;
-      padding: 10px 20px 18px;
-      border: 1px solid oklch(0.28 0.004 285 / 48%);
-      border-radius: 30px;
+      padding: 10px 20px 14px;
       background: var(--invite-sheet);
-      box-shadow: 0 -12px 50px var(--invite-shadow);
     }
 
     .sheet-handle {
@@ -140,8 +137,8 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
     .invite-artwork-frame {
       position: relative;
       width: min(100%, 340px);
-      min-height: 150px;
-      max-height: 170px;
+      min-height: 136px;
+      max-height: 152px;
       flex: 0 0 auto;
       margin: 2px 0 4px;
       display: flex;
@@ -165,9 +162,9 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
 
     .glass-card-layer {
       position: absolute;
-      top: 6%;
-      right: 7%;
-      width: 50%;
+      top: 10%;
+      right: 12%;
+      width: 38%;
       aspect-ratio: 1 / 1;
       border-radius: 28%;
       background: linear-gradient(
@@ -217,21 +214,21 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
 
     .invite-description {
       width: 100%;
-      max-width: 340px;
+      max-width: 320px;
       flex: 0 0 auto;
-      margin: 0 0 14px;
+      margin: 0 0 10px;
       color: var(--invite-copy);
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.35;
       text-align: center;
     }
 
-    .invite-extra { width: 100%; flex: 0 0 auto; margin-bottom: 14px; }
-    .tier-card { background: var(--invite-row); border-radius: 18px; padding: 8px 16px; }
-    .tier { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; color: var(--invite-copy); }
+    .invite-extra { width: 100%; flex: 0 0 auto; margin-bottom: 10px; }
+    .tier-card { background: var(--invite-row); border-radius: 16px; padding: 6px 14px; }
+    .tier { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13.5px; color: var(--invite-copy); }
     .tier strong { color: var(--foreground); font-weight: 600; }
-    .tier-note { font-size: 12px; color: var(--invite-copy); padding: 2px 0 6px; }
-    .rule { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--invite-copy); }
+    .tier-note { font-size: 11.5px; color: var(--invite-copy); padding: 2px 0 4px; }
+    .rule { margin: 8px 2px 0; font-size: 12px; line-height: 1.35; color: var(--invite-copy); }
     .ref-list { margin-top: 12px; }
     .ref-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
     .ref-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; margin-bottom: 6px; border-radius: 12px; background: var(--invite-row); font-size: 13px; color: var(--invite-copy); }
@@ -241,23 +238,32 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
     .chip.bad { background: rgba(239,68,68,0.16); color: #f87171; }
     .invite-count-row {
       width: 100%;
-      min-height: 56px;
+      min-height: 48px;
       flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
-      padding: 0 20px;
-      border-radius: 18px;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding: 0 16px;
+      border-radius: 16px;
       background: var(--invite-row);
       color: var(--invite-copy);
-      font-size: 14px;
+      font-size: 13.5px;
+    }
+
+    .invite-count-row span {
+      flex: 0 0 auto;
     }
 
     .invite-count-row strong {
       color: var(--foreground);
       font-weight: 600;
-      letter-spacing: 0.6px;
+      letter-spacing: 0.2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: right;
     }
 
     .invite-actions {
@@ -269,7 +275,7 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
 
     .invite-action {
       width: 50%;
-      min-height: 54px;
+      min-height: 48px;
       border-radius: 999px;
       /* Buttons don't inherit the page font in browsers; match the app's Inter Bold CTAs. */
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -334,7 +340,7 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
         aria-label="A luminous blue and violet invite ticket beneath a floating glass ticket tile"
         class="invite-artwork"
         role="img"
-        viewBox="0 0 420 330"
+        viewBox="0 0 420 290"
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
@@ -387,7 +393,7 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
         </defs>
 
         <g class="ticket-float">
-          <g transform="translate(20 88) rotate(-8 120 115)">
+          <g transform="translate(30 48) scale(1.18) rotate(-8 120 115)">
             <path
               class="ticket-body"
               d="M 52 21 H 126 C 127 36 149 36 150 21 H 190 C 210 21 224 35 224 55 V 177 C 224 197 210 211 190 211 H 150 C 149 196 127 196 126 211 H 52 C 32 211 18 197 18 177 V 55 C 18 35 32 21 52 21 Z"
@@ -427,12 +433,12 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
       </div>
     </div>
     <p class="invite-description">
-      Share your referral code with friends and earn CI Points when they complete their first qualifying bill or Mall order.
+      Invite friends with your link and earn CI Points on their first bill or Mall order.
     </p>
     ${buildSummaryHtml(summary)}
     <div class="invite-count-row">
-      <span>Your Referral Code</span>
-      <strong>${safeCode}</strong>
+      <span>Your Referral Link</span>
+      <strong>cikka.club/invite-${safeCode}</strong>
     </div>
     <div class="invite-actions">
       <button class="invite-action invite-action-copy" type="button" onclick="sendAction('copy')">

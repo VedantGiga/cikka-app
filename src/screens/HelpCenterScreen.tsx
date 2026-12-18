@@ -337,7 +337,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     const clean = fullName.trim();
     const parts = clean.split(/\s+/).filter(Boolean);
     const first = parts[0] || '';
-    if (!first || first.toUpperCase() === 'DEV' || first.toLowerCase() === 'cikka') {
+    if (!first || first.toLowerCase() === 'cikka') {
       for (const p of parts) {
         if (!['dev', 'cikka', 'member', 'user', 'bypass'].includes(p.toLowerCase())) {
           return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();

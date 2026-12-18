@@ -27,8 +27,8 @@ if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIMan
 }
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Line, Mask, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Check, ChevronLeft, Layers, Palette, RotateCcw, Shapes, Sparkles } from 'lucide-react-native';
+import Svg, { Circle, Defs, Line, Mask, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Check, ChevronLeft, RotateCcw } from 'lucide-react-native';
 import {
   CARD_PALETTES,
   CardArtStyle,
@@ -45,11 +45,56 @@ import { ATELIER_CARD_RATIO, AtelierCardBack, AtelierCardVisual } from './Atelie
 
 type DockTab = 'color' | 'finish' | 'pattern' | 'emblem';
 
-const TABS: readonly { id: DockTab; label: string; Icon: typeof Palette }[] = [
-  { id: 'color', label: 'Color', Icon: Palette },
-  { id: 'finish', label: 'Finish', Icon: Sparkles },
-  { id: 'pattern', label: 'Texture', Icon: Layers },
-  { id: 'emblem', label: 'Mark', Icon: Shapes },
+function TabIcon({ id, color, active }: { id: DockTab; color: string; active: boolean }) {
+  const sw = active ? 1.85 : 1.55;
+  switch (id) {
+    case 'color':
+      return (
+        <Svg width={13} height={13} viewBox="0 0 16 16" fill="none">
+          <Circle cx={8} cy={8} r={5.75} stroke={color} strokeWidth={sw} />
+          <Circle cx={8} cy={8} r={2.2} fill={color} />
+        </Svg>
+      );
+    case 'finish':
+      return (
+        <Svg width={13} height={13} viewBox="0 0 16 16" fill="none">
+          <Path
+            d="M8 1.75L9.55 6.45L14.25 8L9.55 9.55L8 14.25L6.45 9.55L1.75 8L6.45 6.45L8 1.75Z"
+            stroke={color}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'pattern':
+      return (
+        <Svg width={13} height={13} viewBox="0 0 16 16" fill="none">
+          <Line x1={3} y1={10.5} x2={10.5} y2={3} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+          <Line x1={5.5} y1={13} x2={13} y2={5.5} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+          <Line x1={3} y1={5.5} x2={5.5} y2={3} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+          <Line x1={10.5} y1={13} x2={13} y2={10.5} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+        </Svg>
+      );
+    case 'emblem':
+      return (
+        <Svg width={13} height={13} viewBox="0 0 16 16" fill="none">
+          <Path
+            d="M8 2.25L13.75 8L8 13.75L2.25 8L8 2.25Z"
+            stroke={color}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
+          <Circle cx={8} cy={8} r={1.4} fill={color} />
+        </Svg>
+      );
+  }
+}
+
+const TABS: readonly { id: DockTab; label: string }[] = [
+  { id: 'color', label: 'Color' },
+  { id: 'finish', label: 'Finish' },
+  { id: 'pattern', label: 'Texture' },
+  { id: 'emblem', label: 'Mark' },
 ];
 
 const SILK = Easing.bezier(0.19, 1, 0.22, 1);
@@ -133,7 +178,7 @@ export function CardAtelierStudio({
   const hasChanges = !isSameArt(draft, base);
 
   // ── Motion values ──
-  const turn = useState(() => new Animated.Value(0))[0]; // 0 = horizontal (flat), 1 = vertical (turned 90°)
+  const turn = useState(() => new Animated.Value(1))[0]; // 1 = vertical (default), 0 = horizontal
   const flip = useState(() => new Animated.Value(0))[0]; // degrees: 0 = front, 180 = back (normalized after settle)
   const flipDegRef = useRef(0);
   const [showBack, setShowBack] = useState(false);
@@ -195,8 +240,13 @@ export function CardAtelierStudio({
   const glareOpacity = useState(() => new Animated.Value(0))[0];
 
   // Card geometry: full content width (max 362), slightly bigger in the studio stage.
+  const dockColW = Math.min(winW, 440);
   const contentW = Math.min(winW, 402) - 40;
   const cardW = contentW;
+  const [modeTrackW, setModeTrackW] = useState(dockColW - 48);
+  const [tabTrackW, setTabTrackW] = useState(dockColW - 48);
+  const modePillW = Math.max(0, (modeTrackW - 8) / 2);
+  const tabPillW = Math.max(0, (tabTrackW - 8) / TABS.length);
   const cardH = cardW / ATELIER_CARD_RATIO;
   const turnedScale = stage.h > 0 ? Math.min(1.04, (stage.h * 0.98) / cardW) : 1.0;
 
@@ -216,81 +266,47 @@ export function CardAtelierStudio({
     morphScale.setValue(1);
     setTab('color');
     tabPill.setValue(0);
-    turn.setValue(0);
+    turn.setValue(1);
     enter.setValue(0);
     dock.setValue(0);
     fly.setValue(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const startOpen = (from: { dx: number; dy: number; scale: number } | null) => {
+  const startOpen = () => {
     if (startedRef.current) return;
     startedRef.current = true;
     setStarted(true);
-    setFlyFrom(from);
-    fly.setValue(from ? 0 : 1);
-    onLiftChange?.(true);
-    // One continuous move: lift + glide to center, the turn begins mid-flight.
+    fly.setValue(0);
+    enter.setValue(0);
+    dock.setValue(0);
+    turn.setValue(1);
+    cardFade.setValue(1);
+    // Smooth, native-driven reveal: card gently rises & expands in place.
     Animated.parallel([
-      Animated.timing(enter, { toValue: 1, duration: 380, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(fly, { toValue: 1, duration: 640, easing: SILK, useNativeDriver: true }),
-      Animated.timing(turn, { toValue: 1, duration: 980, delay: 220, easing: SILK, useNativeDriver: true }),
-      Animated.timing(dock, { toValue: 1, duration: 720, delay: 260, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(enter, { toValue: 1, duration: 280, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(fly, { toValue: 1, duration: 360, easing: SILK, useNativeDriver: true }),
+      Animated.timing(dock, { toValue: 1, duration: 340, delay: 60, easing: SOFT, useNativeDriver: true }),
     ]).start();
     setSheen((n) => n + 1);
   };
 
   const onStageLayout = (w: number, h: number) => {
     setStage({ w, h });
-    if (startedRef.current) return;
-    if (!originRect || !stageRef.current) {
-      startOpen(null);
-      return;
+    if (!startedRef.current) {
+      startOpen();
     }
-    stageRef.current.measureInWindow((sx, sy, sw, sh) => {
-      const dx = originRect.x + originRect.width / 2 - (sx + sw / 2);
-      const dy = originRect.y + originRect.height / 2 - (sy + sh / 2);
-      startOpen({ dx, dy, scale: originRect.width / cardW });
-    });
   };
 
-  const dismiss = async (after?: () => void) => {
+  const dismiss = (after?: () => void) => {
     if (closingRef.current) return;
     closingRef.current = true;
     setClosing(true);
-    const back = !!flyFrom;
-    // Re-measure where the card actually lives now, so it glides to the exact slot.
-    if (back && measureOrigin && stageRef.current) {
-      try {
-        const fresh = await measureOrigin();
-        if (fresh) {
-          await new Promise<void>((res) => {
-            stageRef.current?.measureInWindow((sx, sy, sw, sh) => {
-              const dx = fresh.x + fresh.width / 2 - (sx + sw / 2);
-              const dy = fresh.y + fresh.height / 2 - (sy + sh / 2);
-              fly.setValue(1);
-              setFlyFrom({ dx, dy, scale: fresh.width / cardW });
-              requestAnimationFrame(() => res());
-            });
-          });
-        }
-      } catch { }
-    }
-    // Closing = settle, then glide: the card first turns flat in place (dock slides away), and only
-    // then travels to its slot, so it never sweeps through the screen while still turned.
-    const SETTLE = back ? 380 : 0;
-    const FLY = back ? 480 : 0;
-    if (back) setTimeout(() => onLiftChange?.(false), SETTLE + FLY - 120);
+    // Smooth, native-driven dismiss: card gently settles & fades back cleanly.
     Animated.parallel([
-      Animated.timing(dock, { toValue: 0, duration: 300, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(turn, { toValue: 0, duration: back ? SETTLE : 560, easing: SILK, useNativeDriver: true }),
-      back
-        ? Animated.timing(fly, { toValue: 0, duration: FLY, delay: SETTLE, easing: SILK, useNativeDriver: true })
-        : Animated.timing(fly, { toValue: 1, duration: 0, useNativeDriver: true }),
-      back
-        ? Animated.timing(cardFade, { toValue: 0, duration: 160, delay: SETTLE + FLY - 120, useNativeDriver: true })
-        : Animated.timing(cardFade, { toValue: 1, duration: 0, useNativeDriver: true }),
-      Animated.timing(enter, { toValue: 0, duration: 420, delay: back ? SETTLE : 200, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(dock, { toValue: 0, duration: 200, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(fly, { toValue: 0, duration: 240, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(enter, { toValue: 0, duration: 240, easing: SOFT, useNativeDriver: true }),
     ]).start(() => {
       after?.();
       onLiftChange?.(false);
@@ -420,11 +436,12 @@ export function CardAtelierStudio({
       const horizontal = isHorizontalRef.current;
       const axisDelta = horizontal ? dx : dy;
       const axisVel = horizontal ? vx : vy;
+      const perpDelta = horizontal ? dy : dx;
       const committed =
         gestureMode === 'flip'
-          ? Math.abs(axisDelta) > 42 || Math.abs(axisVel) > 0.32
-          : (Math.abs(axisDelta) > 36 || Math.abs(axisVel) > 0.35) &&
-          Math.abs(axisDelta) > Math.abs(horizontal ? dy : dx) * 1.1;
+          ? Math.abs(axisDelta) > 36 || Math.abs(axisVel) > 0.28
+          : (Math.abs(axisDelta) > 32 || Math.abs(axisVel) > 0.3) &&
+          Math.abs(axisDelta) > Math.abs(perpDelta) * 1.1;
 
       if (committed) {
         const dir: 1 | -1 = axisDelta >= 0 ? 1 : -1;
@@ -462,6 +479,8 @@ export function CardAtelierStudio({
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (e) => {
         const touches = e.nativeEvent.touches || [];
         Animated.timing(glareOpacity, { toValue: 1, duration: 350, useNativeDriver: true }).start();
@@ -495,11 +514,11 @@ export function CardAtelierStudio({
         const horizontal = isHorizontalRef.current;
         const axisDelta = horizontal ? g.dx : g.dy;
         const perpDelta = horizontal ? g.dy : g.dx;
-        if (gestureMode === 'none' && Math.abs(axisDelta) > 10 && Math.abs(axisDelta) > Math.abs(perpDelta) * 1.1) {
+        if (gestureMode === 'none' && Math.abs(axisDelta) > 8 && Math.abs(axisDelta) > Math.abs(perpDelta) * 1.05) {
           gestureMode = 'flip';
         }
         if (gestureMode === 'flip') {
-          const dragDeg = Math.max(-175, Math.min(175, (axisDelta / 165) * 180));
+          const dragDeg = Math.max(-175, Math.min(175, (axisDelta / 150) * 180));
           flip.setValue(dragBaseFlip + dragDeg);
           return;
         }
@@ -507,11 +526,13 @@ export function CardAtelierStudio({
       },
       onPanResponderRelease: (_e, g) => {
         const moved = Math.hypot(g.dx, g.dy);
-        if (gestureMode === 'none' && moved < 8) {
+        if (gestureMode === 'none' && moved < 12) {
           const now = Date.now();
-          if (now - lastTapTs < 280) {
+          if (now - lastTapTs < 320) {
             lastTapTs = 0;
             toggleOrientation();
+            settleGesture(0, 0, 0, 0);
+            return;
           } else {
             lastTapTs = now;
           }
@@ -567,7 +588,7 @@ export function CardAtelierStudio({
             <Rect width="390" height="844" fill="url(#fintechStageWash)" />
           </Svg>
         </Animated.View>
-        <View style={[styles.column, { width: Math.min(winW, 402) }]}>
+        <View style={[styles.column, { width: dockColW }]}>
           {/* ── Top bar ── */}
           <Animated.View style={[styles.header, { opacity: enter }]}>
             <Pressable
@@ -603,11 +624,10 @@ export function CardAtelierStudio({
             <Animated.View
               pointerEvents="none"
               style={{
-                opacity: started ? cardFade : 0,
+                opacity: enter,
                 transform: [
-                  { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [flyFrom?.dx ?? 0, 0] }) },
-                  { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [flyFrom?.dy ?? 0, 0] }) },
-                  { scale: fly.interpolate({ inputRange: [0, 1], outputRange: [flyFrom?.scale ?? 1, 1] }) },
+                  { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+                  { scale: fly.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) },
                   { perspective: 1300 },
                   { rotateX: tiltX.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) },
                   { rotateY: tiltY.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) },
@@ -734,17 +754,23 @@ export function CardAtelierStudio({
             ]}
           >
             {defaultArtId ? (
-                <View style={styles.modeTrack}>
+                <View
+                  style={styles.modeTrack}
+                  onLayout={(e) => {
+                    const w = e.nativeEvent.layout.width;
+                    if (w > 0 && Math.abs(w - modeTrackW) > 0.5) setModeTrackW(w);
+                  }}
+                >
                   <Animated.View
                     style={[
                       styles.modePill,
                       {
-                        width: (contentW - 36 - 8) / 2,
+                        width: modePillW,
                         transform: [
                           {
                             translateX: modeAnim.interpolate({
                               inputRange: [0, 1],
-                              outputRange: [0, (contentW - 36 - 8) / 2],
+                              outputRange: [0, modePillW],
                             }),
                           },
                         ],
@@ -770,43 +796,56 @@ export function CardAtelierStudio({
                   })}
                 </View>
             ) : null}
+            <View style={styles.dockBody}>
                 {useDefault && defaultArtId ? (
               <Animated.View
-                style={{
-                  opacity: modeAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
-                  transform: [{ translateY: modeAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) }],
-                }}
+                style={[
+                  styles.modeHintWrap,
+                  {
+                    opacity: modeAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
+                    transform: [{ translateY: modeAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) }],
+                  },
+                ]}
               >
                 <Text style={styles.modeHint}>Original card art active. Switch to Custom design to personalize finish &amp; palette.</Text>
               </Animated.View>
                 ) : (
                     <Animated.View
-                      style={{
-                        opacity: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0.4, 1] }) : 1,
-                        transform: [
-                          { translateY: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) : 0 },
-                        ],
-                      }}
+                      style={[
+                        styles.customBody,
+                        {
+                          opacity: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0.4, 1] }) : 1,
+                          transform: [
+                            { translateY: defaultArtId ? modeAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) : 0 },
+                          ],
+                        },
+                      ]}
                     >
-                      {/* Minimal icon tabs */}
-                      <View style={styles.tabTrack}>
+                      {/* Full-width segmented icon tabs */}
+                      <View
+                        style={styles.tabTrack}
+                        onLayout={(e) => {
+                          const w = e.nativeEvent.layout.width;
+                          if (w > 0 && Math.abs(w - tabTrackW) > 0.5) setTabTrackW(w);
+                        }}
+                      >
                         <Animated.View
                           style={[
                             styles.tabPill,
                             {
-                              width: (contentW - 36 - 8) / 4,
+                              width: tabPillW,
                               transform: [
                                 {
                                   translateX: tabPill.interpolate({
-                                    inputRange: [0, 3],
-                                    outputRange: [0, ((contentW - 36 - 8) / 4) * 3],
+                                    inputRange: [0, TABS.length - 1],
+                                    outputRange: [0, tabPillW * (TABS.length - 1)],
                                   }),
                                 },
                               ],
                             },
                           ]}
                         />
-                        {TABS.map(({ id, label, Icon }, i) => {
+                        {TABS.map(({ id, label }, i) => {
                           const active = tab === id;
                           return (
                             <Pressable
@@ -816,8 +855,13 @@ export function CardAtelierStudio({
                               accessibilityState={{ selected: active }}
                               style={styles.tabBtn}
                             >
-                              <Icon size={15} color={active ? INK : MUTED_FG} strokeWidth={2.2} />
-                              <Text style={[styles.tabLabel, { color: active ? INK : MUTED_FG }]}>{label}</Text>
+                              <TabIcon id={id} color={active ? INK : MUTED_FG} active={active} />
+                              <Text
+                                style={[styles.tabLabel, active ? styles.tabLabelActive : styles.tabLabelInactive]}
+                                numberOfLines={1}
+                              >
+                                {label}
+                              </Text>
                             </Pressable>
                           );
                         })}
@@ -829,6 +873,7 @@ export function CardAtelierStudio({
                           <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}
+                            style={styles.swatchScroll}
                             contentContainerStyle={styles.swatchRow}
                           >
                             {CARD_PALETTES.map((p) => {
@@ -889,6 +934,7 @@ export function CardAtelierStudio({
 
                   </Animated.View>
             )}
+            </View>
 
                 {/* Bottom actions */}
                 <View style={styles.actions}>
@@ -929,7 +975,7 @@ const styles = StyleSheet.create({
   },
   column: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
   },
   header: {
     height: 44,
@@ -980,24 +1026,44 @@ const styles = StyleSheet.create({
   dock: {
     width: '100%',
     marginTop: 14,
-    borderRadius: 30,
+    borderRadius: 28,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
     backgroundColor: 'rgba(255,255,255,0.97)',
-    padding: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.07,
     shadowRadius: 22,
     elevation: Platform.OS === 'android' ? 8 : 0,
   },
-  tabTrack: {
-    flexDirection: 'row',
-    backgroundColor: '#F2F2F5',
-    borderRadius: 16,
-    padding: 4,
-    height: 44,
+  dockBody: {
+    width: '100%',
+    height: 156,
+  },
+  modeHintWrap: {
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  customBody: {
+    flex: 1,
+    width: '100%',
+  },
+  tabTrack: {
+    width: '100%',
+    flexDirection: 'row',
+    backgroundColor: '#F1F1F4',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.04)',
+    padding: 4,
+    height: 48,
+    alignItems: 'center',
+    position: 'relative',
   },
   tabPill: {
     position: 'absolute',
@@ -1006,10 +1072,12 @@ const styles = StyleSheet.create({
     left: 4,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.05)',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 3,
+    shadowRadius: 4,
     elevation: 2,
   },
   tabBtn: {
@@ -1017,22 +1085,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    height: 36,
+    gap: 5,
+    height: 40,
+    paddingHorizontal: 4,
+    zIndex: 2,
   },
   tabLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
+    letterSpacing: -0.1,
+  },
+  tabLabelActive: {
+    color: INK,
+    fontWeight: '700',
+  },
+  tabLabelInactive: {
+    color: MUTED_FG,
     fontWeight: '600',
   },
   options: {
+    width: '100%',
     marginTop: 16,
-    minHeight: 92,
+    height: 92,
     justifyContent: 'center',
+  },
+  swatchScroll: {
+    marginHorizontal: -12,
   },
   swatchRow: {
     alignItems: 'center',
     gap: 14,
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     paddingVertical: 6,
   },
   swatchItem: {
@@ -1071,6 +1153,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   grid: {
+    width: '100%',
     flexDirection: 'row',
     gap: 9,
   },
@@ -1105,6 +1188,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   modeTrack: {
+    width: '100%',
     flexDirection: 'row',
     backgroundColor: '#F1F1F4',
     borderRadius: 22,

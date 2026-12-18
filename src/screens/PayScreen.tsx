@@ -2,7 +2,7 @@ import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
-import { HoldToDeleteButton } from '@/components/pay/HoldToDeleteButton';
+import { RemoveCardConfirmModal } from '@/components/pay/RemoveCardConfirmModal';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
 import { CardAtelierStudio, OriginRect } from '@/components/pay/atelier/CardAtelierStudio';
 import { getBillerForBank } from '@/constants/bankBillerMap';
@@ -14,6 +14,8 @@ import '@/utils/applyGlobalFont';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { formatReceiptDateShort, formatReceiptDateTime } from '@/utils/dateFormat';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import { clearPendingPayFocus, peekPendingPayFocus } from '@/utils/notificationNavigation';
+import { cardKeyForCard } from '@/services/cardRefetch.service';
 import {
   SelectedBillerItem,
   subscribeSelectedBillers,
@@ -72,6 +74,8 @@ import { getCardDueStatus, isCardTokenized, normalizeCardNetwork, useCards } fro
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
 import type { TestCardArt } from '@/utils/cardBin';
+import { recordVariantChoice, syncCardNetwork, toAppNetwork, type CardIinInfo } from '@/api/cardIin';
+import { bankIdFromName } from '@/constants/cardArtLibrary';
 
 import { runTryAsync } from '@/utils/tryFlow';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -160,6 +164,8 @@ export default function PayScreen({
         };
       });
     }
+    return [] as any[];
+    // eslint-disable-next-line no-unreachable
     return PAYMENT_HISTORY_DATA.flatMap((g) => g.transactions)
       .slice(0, 3)
       .map((tx) => ({
@@ -232,7 +238,7 @@ export default function PayScreen({
   const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard, fetchDueForCard } = useCards();
 
   const resolvedUserName =
-    user?.name && user.name.trim() && user.name.trim().toUpperCase() !== 'DEV'
+    user?.name && user.name.trim()
       ? user.name.trim().toUpperCase()
       : undefined;
 
@@ -442,6 +448,19 @@ export default function PayScreen({
     outputRange: [24, 0],
   });
 
+  // Deep link focus (cikka://pay/bill/{id}[?boost=golden_hour]): select the card whose id or server card key matches.
+  useEffect(() => {
+    const focus = peekPendingPayFocus();
+    if (!focus || cards.length === 0) return;
+    const ref = String(focus.cardRef).toLowerCase();
+    const idx = cards.findIndex((c: any) => {
+      const key = (cardKeyForCard(c) || '').toLowerCase();
+      return String(c.id).toLowerCase() === ref || (key && key === ref);
+    });
+    clearPendingPayFocus();
+    if (idx >= 0) setCurrentCardIdx(idx);
+  }, [cards, data]);
+
   const currentCard = cards[currentCardIdx];
   const currentGlobalCard = globalCards.find((g) => g.id === currentCard?.id);
   // Card Art is unlocked by a real Razorpay token, or (TEMPORARY) by a Card Art test card.
@@ -457,6 +476,14 @@ export default function PayScreen({
   const [variantMode, setVariantMode] = useState<'pick' | 'customize'>('pick');
   /** TEMPORARY: test card entered in Add Art, waiting for the user to pick a variant. */
   const [pendingTestCard, setPendingTestCard] = useState<TestCardArt | null>(null);
+  /** IIN lookup result for the card being unlocked (null = unavailable / not looked up). Drives network + variant list. */
+  const [cardIin, setCardIinState] = useState<CardIinInfo | null>(null);
+  const cardIinRef = useRef<CardIinInfo | null>(null);
+  const cardIinSuggestions = React.useMemo(() => (cardIin?.suggestions || []).map((s) => s.artId), [cardIin]);
+  const setCardIin = (v: CardIinInfo | null) => {
+    cardIinRef.current = v;
+    setCardIinState(v);
+  };
   const currentHasArt = !!currentGlobalCard?.artId || !!(currentCard && cardArtMap[currentCard.id]);
   const cardFormBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
   // The card form sits inside this screen, so hide the floating tab nav while it is open.
@@ -507,6 +534,7 @@ export default function PayScreen({
     if (!currentCard) return;
     if (!isCurrentCardSaved) return openSaveCardSheet();
     setPendingTestCard(null);
+    setCardIin(null);
     // Art already applied: go straight to the customise studio (bank design + custom design).
     if (currentHasArt) return openCardAtelier();
     setVariantMode('pick');
@@ -536,6 +564,7 @@ export default function PayScreen({
     if (!cardFormBridgeRef.current) return;
     const last4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
     tokenizeCardRef.current = { id: currentCard.id, last4 };
+    setCardIin(null);
     setSaveSheetVisible(false);
     setForceHideNav(true);
     cardFormBridgeRef.current.openCardForm({
@@ -549,6 +578,7 @@ export default function PayScreen({
       defaultName: (currentCard.cardholder || user?.name || '').toUpperCase(),
       verifyExtra: { last4 },
       onTestCard: handleTestCardArt,
+      onIinInfo: (iin) => setCardIin(iin),
       onRequestOrder: async (): Promise<RazorpayOrderInfo> => {
         const res = await apiRequest<{
           success: boolean;
@@ -577,13 +607,16 @@ export default function PayScreen({
     const card = result?.rawResponse?.card;
     if (!target || !card?.tokenId) return;
     const net = normalizeCardNetwork(card.cardNetwork);
-    const deckNetwork = (['VISA', 'MASTERCARD', 'RUPAY', 'AMEX'].includes(net) ? net.toLowerCase() : undefined) as
+    // The IIN lookup (first 6 digits) is the primary source of the real network; Razorpay's token is the fallback.
+    const iinNet = toAppNetwork(cardIinRef.current?.network);
+    const deckNetwork = (iinNet || (['VISA', 'MASTERCARD', 'RUPAY', 'AMEX'].includes(net) ? net.toLowerCase() : undefined)) as
       | 'visa' | 'mastercard' | 'rupay' | 'amex' | undefined;
     await updateGlobalCard(target.id, {
       razorpayTokenId: card.tokenId,
       tokenNetwork: net,
       ...(deckNetwork ? { network: deckNetwork } : {}),
     });
+    syncCardNetwork(target.id, iinNet); // server copy; only when the IIN lookup knew the network
     // Card Art unlocks immediately: show the matching Bank + Network designs.
     setVariantMode('pick');
     setVariantSheetVisible(true);
@@ -610,6 +643,8 @@ export default function PayScreen({
   const handleAddCardVariant = async (artId: string) => {
     if (!currentCard) return;
     const pending = pendingTestCard;
+    const iin = cardIinRef.current;
+    if (iin?.iin) recordVariantChoice(iin.iin, artId); // fire-and-forget
     await updateGlobalCard(currentCard.id, pending ? { artId, testCardArt: true } : { artId });
     clearCustomArt(currentCard.id);
     setVariantSheetVisible(false);
@@ -623,6 +658,7 @@ export default function PayScreen({
       gradient: currentCard.gradient,
       network: currentCard.network,
     });
+    setCardIin(null);
   };
 
   // TEMPORARY (no BIN/IIN lookup yet): a Card Art test card skips tokenisation and applies its
@@ -635,12 +671,19 @@ export default function PayScreen({
     gradient?: readonly string[];
     network?: string;
   } | null>(null);
-  const handleTestCardArt = async (testCard: TestCardArt) => {
+  const handleTestCardArt = async (testCard: TestCardArt, iin: CardIinInfo | null = null) => {
     const target = tokenizeCardRef.current;
     setForceHideNav(isExpandedRef.current);
     if (!target) return;
-    // Unlock Card Art for this card, then let the user choose from the variants for it.
-    await updateGlobalCard(target.id, { testCardArt: true });
+    setCardIin(iin);
+    // Unlock Card Art for this card (and store its real network when the IIN lookup knows it), then
+    // let the user choose from the variants for it.
+    const iinNet = toAppNetwork(iin?.network);
+    await updateGlobalCard(target.id, {
+      testCardArt: true,
+      ...(iinNet ? { network: iinNet, tokenNetwork: iinNet.toUpperCase() } : {}),
+    });
+    syncCardNetwork(target.id, iinNet);
     setPendingTestCard(testCard);
     setVariantMode('pick');
     setVariantSheetVisible(true);
@@ -772,6 +815,7 @@ export default function PayScreen({
       <ScrollView
         ref={mainScrollViewRef}
         scrollEnabled={!isDeckDragging && !isExpanded}
+        keyboardShouldPersistTaps="handled"
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
@@ -1346,9 +1390,9 @@ export default function PayScreen({
                   </TouchableOpacity>
                 </View>
 
-                {displayedRecentHistory.map((item) => (
+                {displayedRecentHistory.map((item, idx) => (
                   <TouchableOpacity
-                    key={item.id}
+                    key={`${item.id}-${idx}`}
                     style={[
                       styles.historyCard,
                       isTablet && {
@@ -1457,6 +1501,7 @@ export default function PayScreen({
           onSuccess={handleTokenizeSuccess}
           onFailure={handleTokenizeFailure}
           onCancel={() => setForceHideNav(isExpandedRef.current)}
+          onVisibleChange={(visible) => setForceHideNav(visible || (isExpandedRef.current && isActive !== false))}
         />
       ) : null}
       {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
@@ -1464,7 +1509,10 @@ export default function PayScreen({
         visible={variantSheetVisible}
         mode={variantMode}
         bankName={pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name}
-        network={currentGlobalCard?.tokenNetwork || currentCard?.network}
+        bankId={cardIin?.bankId || bankIdFromName(pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name)}
+        cardType={cardIin?.type}
+        suggestedArtIds={cardIinSuggestions}
+        network={toAppNetwork(cardIin?.network)?.toUpperCase() || currentGlobalCard?.tokenNetwork}
         last4={currentCard?.last4}
         currentArtId={pendingTestCard?.art || currentGlobalCard?.artId}
         hasCustomArt={!!(currentCard && cardArtMap[currentCard.id])}
@@ -1477,6 +1525,7 @@ export default function PayScreen({
         onClose={() => {
           setVariantSheetVisible(false);
           setPendingTestCard(null);
+          setCardIin(null);
         }}
       />
       {/* ── Card Art test card added (TEMPORARY, tokenisation skipped) ── */}
@@ -1535,94 +1584,15 @@ export default function PayScreen({
       </Modal>
 
       {/* ── 2. CARD REMOVAL BLURRED WARNING POPUP ── */}
-      <Modal
-        visible={!!cardToRemove}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCardToRemove(null)}
-      >
-        <View style={styles.blurModalOverlay}>
-          <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
-            <BlurView
-              intensity={12}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-          </TouchableWithoutFeedback>
-
-          <BottomSlideSheet visible={Boolean(cardToRemove)} style={[styles.warningCardSheet, isTablet && { maxWidth: 440, borderRadius: 32, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 24 }]}>
-            <TouchableOpacity
-              style={[styles.warningCloseBtn, isTablet && { top: 20, right: 20, width: 36, height: 36, borderRadius: 18 }]}
-              activeOpacity={0.7}
-              onPress={() => setCardToRemove(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <Svg width={isTablet ? 18 : 16} height={isTablet ? 18 : 16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-
-            <View style={{ marginBottom: isTablet ? 16 : 12, alignItems: 'center', justifyContent: 'center' }}>
-              <Svg width={isTablet ? 32 : 26} height={isTablet ? 32 : 26} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="3 6 5 6 21 6" />
-                <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                <Line x1="10" y1="11" x2="10" y2="17" />
-                <Line x1="14" y1="11" x2="14" y2="17" />
-              </Svg>
-            </View>
-
-            <Text style={[styles.warningSheetTitle, isTablet && { fontSize: 23 }]}>Remove Card</Text>
-
-            {cardToRemove ? (
-              <View style={[styles.warningCardPill, isTablet && { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12, marginBottom: 14 }]}>
-                <Svg width={isTablet ? 16 : 14} height={isTablet ? 16 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="2" y="5" width="20" height="14" rx="2" />
-                  <Line x1="2" y1="10" x2="22" y2="10" />
-                </Svg>
-                <Text style={[styles.warningCardPillName, isTablet && { fontSize: 15 }]} numberOfLines={1}>
-                  {cardToRemove.name || 'Card'}
-                </Text>
-                {cardToRemove.last4 ? (
-                  <Text style={[styles.warningCardPillDigits, isTablet && { fontSize: 14 }]}>
-                    •••• {cardToRemove.last4}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-
-            <Text style={[styles.warningSheetDesc, isTablet && { fontSize: 16, lineHeight: 23, maxWidth: 340 }]}>
-              This card will be unlinked from Cikka Pay. You can add it again anytime.
-            </Text>
-
-            <View style={{ width: '100%', gap: isTablet ? 10 : 8, marginTop: isTablet ? 26 : 22 }}>
-              <HoldToDeleteButton
-                label="Hold to delete"
-                deletingLabel="Removing..."
-                height={isTablet ? 56 : 50}
-                borderRadius={isTablet ? 18 : 15}
-                fontSize={isTablet ? 17 : 15}
-                onComplete={async () => {
-                  if (cardToRemove) {
-                    await removeGlobalCard(cardToRemove.id);
-                    setCardToRemove(null);
-                    setIsExpanded(false);
-                  }
-                }}
-              />
-
-              <TouchableOpacity
-                style={[styles.warningCancelBtn, isTablet && { height: 48 }]}
-                activeOpacity={0.65}
-                onPress={() => setCardToRemove(null)}
-              >
-                <Text style={[styles.warningCancelBtnText, isTablet && { fontSize: 16 }]}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </BottomSlideSheet>
-        </View>
-      </Modal>
+      <RemoveCardConfirmModal
+        card={cardToRemove}
+        onClose={() => setCardToRemove(null)}
+        onConfirm={async (c) => {
+          await removeGlobalCard(c.id);
+          setCardToRemove(null);
+          setIsExpanded(false);
+        }}
+      />
       {/* ── 3. CARD ATELIER STUDIO (premium card customization) ── */}
       <CardAtelierStudio
         visible={cardArtModalVisible}

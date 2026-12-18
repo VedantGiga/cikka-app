@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
-import { getMatchingCardArts } from '@/constants/cardArtLibrary';
+import { bankIdFromName, filterCardArtLibrary } from '@/constants/cardArtLibrary';
 import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 
 /**
@@ -16,6 +16,7 @@ const VariantTile = React.memo(function VariantTile({
   active,
   tileW,
   tileH,
+  popular,
   onSelect,
 }: {
   artId: string;
@@ -23,19 +24,21 @@ const VariantTile = React.memo(function VariantTile({
   active: boolean;
   tileW: number;
   tileH: number;
+  popular?: boolean;
   onSelect: (artId: string) => void;
 }) {
   const thumb = CARD_ART_THUMBS[artId];
   return (
-    <TouchableOpacity activeOpacity={0.85} onPress={() => onSelect(artId)} style={[styles.tile, { width: tileW }, active && styles.tileActive]}>
-      <View style={[styles.artBox, { width: tileW - 8, height: tileH }]}>
+    <TouchableOpacity activeOpacity={0.85} onPress={() => onSelect(artId)} style={[styles.tile, { width: tileW }]}>
+      <View style={[styles.artBox, active && styles.artBoxActive, { width: tileW - 4, height: tileH }]}>
         {thumb ? (
-          <Image source={thumb} style={{ width: tileW - 8, height: tileH }} resizeMode="cover" fadeDuration={0} />
+          <Image source={thumb} style={{ width: tileW - 4, height: tileH }} resizeMode="cover" fadeDuration={0} />
         ) : (
-          <CardArtLayer artId={artId} width={tileW - 8} height={tileH} />
+          <CardArtLayer artId={artId} width={tileW - 4} height={tileH} />
         )}
       </View>
       <Text style={[styles.tileName, active && styles.tileNameActive]} numberOfLines={1}>{name}</Text>
+      {popular ? <Text style={styles.popularTag}>Popular for your card</Text> : null}
     </TouchableOpacity>
   );
 });
@@ -50,6 +53,12 @@ export interface CardVariantPickerSheetProps {
   /** Bank and network as reported by Razorpay for the tokenised card. */
   bankName?: string;
   network?: string;
+  /** Cikka bank id detected from the card number (IIN lookup). Falls back to the bank name. */
+  bankId?: string | null;
+  /** Detected card type from the IIN lookup (credit | debit | prepaid | unknown). */
+  cardType?: string | null;
+  /** Art ids other users with this card picked most, shown first. */
+  suggestedArtIds?: string[];
   last4?: string;
   currentArtId?: string;
   onAddCard: (artId: string) => void;
@@ -74,6 +83,9 @@ export function CardVariantPickerSheet({
   onChangeVariant,
   bankName,
   network,
+  bankId,
+  cardType,
+  suggestedArtIds,
   last4,
   currentArtId,
   onAddCard,
@@ -82,12 +94,23 @@ export function CardVariantPickerSheet({
 }: CardVariantPickerSheetProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const variants = useMemo(() => getMatchingCardArts(bankName, network), [bankName, network]);
+  const [showAll, setShowAll] = useState(false);
+  const resolvedBankId = bankId || bankIdFromName(bankName);
+  const filtered = useMemo(
+    () => filterCardArtLibrary({ bankId: resolvedBankId, network, cardType, suggestions: suggestedArtIds, showAll }),
+    [resolvedBankId, network, cardType, suggestedArtIds, showAll]
+  );
+  const variants = filtered.variants;
   const [selected, setSelected] = useState<string | undefined>(currentArtId);
 
   useEffect(() => {
     if (visible) setSelected(currentArtId);
   }, [visible, currentArtId]);
+
+  // Never keep "show all" across cards/opens: each card starts with the filtered view.
+  useEffect(() => {
+    setShowAll(false);
+  }, [visible, resolvedBankId, network, cardType]);
 
   const tileW = Math.min(230, Math.round(Math.min(width, 480) * 0.58));
   const tileH = Math.round(tileW / 1.586);
@@ -108,8 +131,8 @@ export function CardVariantPickerSheet({
               {currentArtId && !hasCustomArt ? (
                 <VariantTile artId={currentArtId} name="Applied design" active tileW={tileW} tileH={tileH} onSelect={() => onClose()} />
               ) : null}
-              <TouchableOpacity activeOpacity={0.85} onPress={onCustomize} style={[styles.tile, { width: tileW }, hasCustomArt && styles.tileActive]}>
-                <View style={[styles.artBox, styles.customBox, { width: tileW - 8, height: tileH }]}>
+              <TouchableOpacity activeOpacity={0.85} onPress={onCustomize} style={[styles.tile, { width: tileW }]}>
+                <View style={[styles.artBox, styles.customBox, hasCustomArt && styles.artBoxActive, { width: tileW - 4, height: tileH }]}>
                   <Text style={styles.customPlus}>+</Text>
                   <Text style={styles.customText}>{hasCustomArt ? 'Edit custom design' : 'Custom design'}</Text>
                 </View>
@@ -134,16 +157,39 @@ export function CardVariantPickerSheet({
               {[bankName, networkLabel, last4 ? `•••• ${last4}` : ''].filter(Boolean).join(' · ')}
             </Text>
                 {variants.length > 0 ? (
+              <>
+              <Text style={styles.countLine}>
+                {showAll
+                  ? `Showing all ${filtered.bankTotal} ${bankName || 'bank'} variants`
+                  : `Showing ${variants.length} variant${variants.length === 1 ? '' : 's'} for your card`}
+              </Text>
               <ScrollView horizontal contentContainerStyle={styles.row} showsHorizontalScrollIndicator={false}>
                 {variants.map((v) => (
-                  <VariantTile key={v.artId} artId={v.artId} name={v.name} active={selected === v.artId} tileW={tileW} tileH={tileH} onSelect={setSelected} />
+                  <VariantTile key={v.artId} artId={v.artId} name={v.name} active={selected === v.artId} tileW={tileW} tileH={tileH} popular={v.popular} onSelect={setSelected} />
                 ))}
               </ScrollView>
+              {filtered.hiddenCount > 0 && !showAll ? (
+                <TouchableOpacity activeOpacity={0.8} onPress={() => setShowAll(true)} style={styles.showAll}>
+                  <Text style={styles.showAllText}>Show all {bankName || 'bank'} variants</Text>
+                </TouchableOpacity>
+              ) : null}
+              </>
             ) : (
               <View style={styles.empty}>
-                <Text style={styles.emptyText}>
-                  We don't have {bankName || 'this bank'}'s card designs yet. You can still style your card your way.
-                </Text>
+                {filtered.reason === 'filtered' ? (
+                  <>
+                    <Text style={styles.emptyText}>No variants match your card's network.</Text>
+                    <TouchableOpacity activeOpacity={0.8} onPress={() => setShowAll(true)} style={styles.showAll}>
+                      <Text style={styles.showAllText}>Show all {bankName || 'bank'} variants</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <Text style={styles.emptyText}>
+                    {filtered.reason === 'bank_has_no_arts'
+                      ? `Card art for ${bankName || 'this bank'} is coming soon. Your card is linked with the default look, and you can still style it your way.`
+                      : "We couldn't tell which bank issued this card. Your card is linked with the default look, and you can still style it your way."}
+                  </Text>
+                )}
               </View>
             )}
             {variants.length > 0 ? (
@@ -168,20 +214,49 @@ export function CardVariantPickerSheet({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(9,9,15,0.45)' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 22, paddingTop: 10 },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 14 },
-  title: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
-  subtitle: { fontSize: 12.5, fontWeight: '600', color: '#64748b', marginTop: 3, marginBottom: 14 },
-  row: { flexDirection: 'row', gap: 12, paddingBottom: 6, paddingRight: 8 },
-  customBox: { backgroundColor: '#f1f5f9', borderWidth: 1.5, borderColor: '#cbd5e1', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  sheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 14,
+  },
+  handle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 16 },
+  title: { fontSize: 18, fontWeight: '800', color: '#0f172a', letterSpacing: -0.3 },
+  subtitle: { fontSize: 12.5, fontWeight: '600', color: '#64748b', marginTop: 3, marginBottom: 16 },
+  row: { flexDirection: 'row', gap: 14, paddingBottom: 8, paddingRight: 8 },
+  customBox: { backgroundColor: '#f8fafc', borderWidth: 1.5, borderColor: '#cbd5e1', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   customPlus: { fontSize: 28, fontWeight: '300', color: '#0f172a', lineHeight: 30 },
   customText: { marginTop: 2, fontSize: 12.5, fontWeight: '700', color: '#0f172a' },
-  tile: { padding: 4, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
-  tileActive: { borderColor: '#0f172a' },
-  artBox: { borderRadius: 10, overflow: 'hidden', backgroundColor: '#0f172a' },
-  tileName: { marginTop: 6, fontSize: 12, fontWeight: '600', color: '#334155', textAlign: 'center' },
-  tileNameActive: { color: '#0f172a', fontWeight: '800' },
+  tile: { alignItems: 'center' },
+  artBox: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+  },
+  artBoxActive: {
+    borderWidth: 2,
+    borderColor: '#18181b',
+    shadowColor: '#09090b',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  tileName: { marginTop: 8, fontSize: 12, fontWeight: '600', color: '#475569', textAlign: 'center' },
+  popularTag: { marginTop: 2, fontSize: 10.5, fontWeight: '700', color: '#7c3aed' },
+  tileNameActive: { color: '#09090b', fontWeight: '800' },
   empty: { paddingVertical: 18 },
+  countLine: { fontSize: 12, fontWeight: '600', color: '#64748b', marginBottom: 8 },
+  showAll: { alignSelf: 'flex-start', paddingVertical: 8 },
+  showAllText: { fontSize: 13, fontWeight: '700', color: '#7c3aed' },
   emptyText: { fontSize: 13, color: '#475569', lineHeight: 19 },
   cta: { marginTop: 14, height: 50, borderRadius: 25, backgroundColor: '#1c1a27', alignItems: 'center', justifyContent: 'center' },
   ctaDisabled: { opacity: 0.4 },

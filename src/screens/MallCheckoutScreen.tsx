@@ -1,4 +1,5 @@
 import { useRewardsConfig } from '@/services/rewardsConfig';
+import { CardArtLayer, hasCardArt } from '@/components/card/LifestyleCardArt';
 import { apiRequest, isApiError } from '@/api/client';
 import { GPayLogo, PhonePeLogo, PaytmLogo, UpiAppLogo } from '../components/pay/UpiBrandLogos';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -37,6 +38,7 @@ import {
 import type { RazorpayMethodsResponse, UpiAppId } from '@/services/razorpayCustomCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
+import { useAppResumeGuard } from '@/utils/useAppResumeGuard';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -367,6 +369,8 @@ export interface CardItem {
   cardHolderName?: string;
   expiryMonth?: string;
   expiryYear?: string;
+  /** Card art the user unlocked for this card (shown instead of the bank logo). */
+  artId?: string;
 }
 
 /** Friendly message for an exchange eligibility / request error code. */
@@ -784,11 +788,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         name: wc.bankName || wc.name || 'Card',
         bankName: wc.bankName || wc.name || 'Card',
         last: cleanLast4,
-        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'VISA').toUpperCase(),
+        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'UNKNOWN').toUpperCase(),
         dueText: matchedBackend?.dueText || 'Credit card',
         cardHolderName: wc.cardholder || matchedBackend?.cardHolderName,
         expiryMonth: expiryParts[0] || matchedBackend?.expiryMonth,
         expiryYear: expiryParts[1] || matchedBackend?.expiryYear,
+        artId: wc.artId,
       };
     });
     const walletLast4Set = new Set(mapped.map((m) => m.last).filter(Boolean));
@@ -821,6 +826,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const cardHolderRef = useRef<TextInput>(null);
   const cardSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
+  const isResuming = useAppResumeGuard(keyboardShiftAnim);
 
   // Delivery address input refs
   const addrPhoneRef = useRef<TextInput>(null);
@@ -1086,6 +1092,20 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const currentPincode = activeAddress?.pincode || '';
 
+  const resolvedContactPhone = useMemo(() => {
+    for (const candidate of [activeAddress?.phone, welcomePhone]) {
+      const digits = String(candidate || '').replace(/\D/g, '').slice(-10);
+      if (/^[6-9]\d{9}$/.test(digits)) return digits;
+    }
+    return '';
+  }, [activeAddress?.phone, welcomePhone]);
+
+  useEffect(() => {
+    if (resolvedContactPhone && errorMsg && /10-digit mobile number|valid mobile number/i.test(errorMsg)) {
+      setErrorMsg('');
+    }
+  }, [resolvedContactPhone, errorMsg]);
+
   // ── 1. Dynamic User Addresses are driven directly by AddressContext (connected with Profile Saved Addresses) ──
 
   // ── 2. Fetch Razorpay customer tokens (only to enrich Cikka Pay wallet cards) ──
@@ -1096,7 +1116,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         key_id?: string | null;
         customer_id?: string | null;
         cards?: any[];
-      }>(welcomePhone ? `/cards/saved?phone=${encodeURIComponent(welcomePhone)}` : '/cards/saved');
+      }>(welcomePhone ? `/cards/saved?scope=mall&phone=${encodeURIComponent(welcomePhone)}` : '/cards/saved?scope=mall');
       if (res?.key_id) setRzpKeyId(res.key_id);
       setCustomerId(res?.customer_id || null);
       const mapped: CardItem[] = (res?.cards || [])
@@ -1190,8 +1210,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           method: 'POST',
           body: JSON.stringify({
             bankName: addCardBank.name,
-            cardNetwork: addCardBank.network,
+            cardNetwork: 'UNKNOWN',
             cardType: 'credit',
+            // Mall-only legacy sheet: never adds to the Cikka Pay deck (Pay cards come from the Add Card / bill fetch flow).
+            savedFor: 'MALL',
             last4: cleanLast4,
             cardholderName: cleanHolder,
             expiryMonth: expiryMatch[1],
@@ -1211,7 +1233,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           name: res.card.bankName || addCardBank.name,
           bankName: res.card.bankName || addCardBank.name,
           last: res.card.last4 || cleanLast4,
-          cardNetwork: (res.card.cardNetwork || addCardBank.network).toUpperCase(),
+          cardNetwork: (res.card.cardNetwork || 'UNKNOWN').toUpperCase(),
           dueText: res.card.cardType
             ? `${String(res.card.cardType).charAt(0).toUpperCase()}${String(res.card.cardType).slice(1)} card`
             : 'Credit card',
@@ -1220,16 +1242,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           expiryYear: expiryMatch[2],
         };
 
-        await addCardToWallet({
-          name: `${createdCard.bankName} Credit Card`,
-          bankName: createdCard.bankName,
-          last4: createdCard.last,
-          expiry: `${expiryMatch[1]}/${expiryMatch[2]}`,
-          cardholder: cleanHolder,
-          network: (addCardBank.network.toLowerCase() as any) || 'visa',
-          gradient: [addCardBank.bgGradient[0], addCardBank.bgGradient[2]],
-          color: addCardBank.bgGradient[1],
-        }).catch(() => { });
         setOneTimeCard(null);
         setBackendCards((prev) => [createdCard, ...prev.filter((c) => c.id !== createdCard.id)]);
         setSelectedCardIdx(walletCards.length);
@@ -1239,7 +1251,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           name: addCardBank.name,
           bankName: addCardBank.name,
           last: cleanLast4,
-          cardNetwork: addCardBank.network.toUpperCase(),
+          cardNetwork: 'UNKNOWN',
           dueText: 'One-time card',
           cardHolderName: cleanHolder,
           expiryMonth: expiryMatch[1],
@@ -1308,6 +1320,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
         keyboardShiftAnim.stopAnimation();
+        if (isResuming()) {
+          keyboardShiftAnim.setValue(0);
+          return;
+        }
         Animated.timing(keyboardShiftAnim, {
           toValue: 0,
           duration: Platform.OS === 'ios' ? (e?.duration || 250) : 100,
@@ -1701,7 +1717,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     compactSnapshot({
       customer_name: activeAddress?.name || panName || 'Customer',
       customer_email: userEmail,
-      customer_phone: activeAddress?.phone || welcomePhone || '',
+      customer_phone: resolvedContactPhone || activeAddress?.phone || welcomePhone || '',
       delivery_address: activeAddress?.fullAddr || '',
       pincode: currentPincode || '',
       city: activeAddress?.city || '',
@@ -2074,6 +2090,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       return;
     }
 
+    if (!resolvedContactPhone) {
+      setErrorMsg('Please add a valid 10-digit mobile number to your delivery address to continue.');
+      setPaying(false);
+      resetSlider();
+      setShowNewAddressForm(true);
+      openAddressSheet();
+      return;
+    }
+
     if (blockedItems.length > 0) {
       setErrorMsg(NOT_PURCHASABLE_MESSAGE);
       resetSlider();
@@ -2177,7 +2202,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         customBridgeRef.current.openCardForm({
           amountRupees: finalTotal,
           email: userEmail,
-          contact: activeAddress?.phone || welcomePhone || '',
+          contact: resolvedContactPhone,
           defaultName: (card?.cardHolderName || panName || activeAddress?.name?.replace(/^.*·\s*/, '') || '').trim().toUpperCase(),
           verifyExtra: buildVerificationPayload(),
           onRequestOrder: async () => {
@@ -2350,7 +2375,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         return;
       }
 
-      const contact = activeAddress?.phone || welcomePhone || '';
+      const contact = resolvedContactPhone;
       const methodPayload =
         paymentMode === 'upi'
           ? (customUpiVpa.trim()
@@ -2450,6 +2475,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     if (!activeAddress || !activeAddress.fullAddr) {
       setErrorMsg('Please add or select a delivery address to proceed.');
+      setPaying(false);
+      resetSlider();
+      setShowNewAddressForm(true);
+      openAddressSheet();
+      return;
+    }
+
+    if (!resolvedContactPhone) {
+      setErrorMsg('Please add a valid 10-digit mobile number to your delivery address to continue.');
       setPaying(false);
       resetSlider();
       setShowNewAddressForm(true);
@@ -3008,7 +3042,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         activeOpacity={0.85}
                       >
                         <View style={styles.cardItemLeft}>
-                          <BankLogo name={c.bankName || c.name} size={36} />
+                          {c.artId && hasCardArt(c.artId) ? (
+                            <View style={{ width: 56, height: 36, borderRadius: 6, overflow: 'hidden' }}>
+                              <CardArtLayer artId={c.artId} width={56} height={36} />
+                            </View>
+                          ) : (
+                            <BankLogo name={c.bankName || c.name} size={36} />
+                          )}
                           <View style={styles.cardItemTextWrap}>
                             <View style={styles.cardNameRow}>
                               <Text style={styles.cardItemName}>
@@ -3502,7 +3542,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
-        <CikkaBlurBackdrop onPress={closeAddressSheet} />
+        <CikkaBlurBackdrop inModal darkness="rgba(15, 23, 42, 0.45)" onPress={closeAddressSheet} />
         <View style={styles.sheetModalContainer} pointerEvents="box-none">
           <Animated.View
             style={[
@@ -3517,14 +3557,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-            {/* Solid mist bottom skirt extending below so no blur/gap shows when lifted */}
-            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#F3F3F6' }]} pointerEvents="none" />
-            <LinearGradient
-              colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
-              locations={[0, 0.2, 0.42, 0.72]}
-              style={StyleSheet.absoluteFillObject}
-              pointerEvents="none"
-            />
+            {/* Solid white bottom skirt extending below so no gap shows when lifted */}
+            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#ffffff' }]} pointerEvents="none" />
             <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
             <View style={styles.sheetHeaderRow}>
               <View style={styles.addrHeaderLeft}>
@@ -3886,7 +3920,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 <View style={styles.addCardLast4Row}>
                   <TextInput
                     style={styles.addCardLast4Input}
-                    placeholder="4532 8910 2345 4820"
+                    placeholder="0000 0000 0000 0000"
                     placeholderTextColor="#94a3b8"
                     keyboardType="number-pad"
                     maxLength={19}
@@ -5113,10 +5147,10 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   addrGradientSheet: {
-    backgroundColor: '#F3F3F6',
+    backgroundColor: '#ffffff',
     overflow: 'hidden',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.65)',
+    borderTopColor: 'rgba(15, 23, 42, 0.06)',
   },
   sheetHandle: {
     width: 36,
@@ -5149,7 +5183,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    backgroundColor: '#f1f5f9',
   },
   addrDonePillText: {
     fontSize: 12.5,

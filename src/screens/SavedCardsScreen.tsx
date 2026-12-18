@@ -17,7 +17,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Line } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
+import { RemoveCardConfirmModal } from '@/components/pay/RemoveCardConfirmModal';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import CardStack, { CardStackItem, mapSavedCardsToStackItems } from '@/components/card/CardStack';
@@ -28,6 +28,21 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export interface SavedCardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+}
+
+function TapHint({ bottom }: { bottom: number }) {
+  const o = useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    Animated.timing(o, { toValue: 1, duration: 700, delay: 400, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [o]);
+  return (
+    <Animated.Text
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, right: 0, bottom, textAlign: 'center', fontSize: 12, letterSpacing: 0.3, color: 'rgba(71,85,105,0.8)', opacity: o }}
+    >
+      Tap on the card for details
+    </Animated.Text>
+  );
 }
 
 export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScreenProps) {
@@ -184,6 +199,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
               style={{ backgroundColor: 'transparent' }}
             />
           )}
+          {cards.length > 0 && !selectedCard ? <TapHint bottom={Math.max(insets.bottom, 12) + 16} /> : null}
         </Animated.View>
 
         {selectedCard && (
@@ -283,13 +299,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                     {selectedCard.dueText || selectedCard.dueDate || 'Up to date'}
                   </Text>
                 </View>
-                {selectedCard.limit ? (
-                  <View style={styles.detailCell}>
-                    <Text style={styles.detailLabel}>Credit Limit</Text>
-                    <Text style={styles.detailValue}>{selectedCard.limit}</Text>
-                  </View>
-                ) : null}
-                <View style={styles.detailCell}>
+                <View style={[styles.detailCell, { width: '100%' }]}>
                   <Text style={styles.detailLabel}>Cardholder</Text>
                   <Text style={styles.detailValue} numberOfLines={1}>
                     {selectedCard.cardholder || 'Cikka Member'}
@@ -323,73 +333,17 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
       </View>
 
       {/* ── CARD REMOVAL BLURRED WARNING POPUP ── */}
-      <Modal
-        visible={!!cardToRemove}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCardToRemove(null)}
-      >
-        <View style={styles.blurModalOverlay}>
-          <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
-            <BlurView
-              intensity={Platform.OS === 'ios' ? 45 : 30}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-          </TouchableWithoutFeedback>
-
-          <BottomSlideSheet visible={Boolean(cardToRemove)} style={styles.warningCardSheet}>
-            <View style={styles.warningIconCircle}>
-              <Svg
-                width={28}
-                height={28}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <Line x1="12" y1="9" x2="12" y2="13" />
-                <Line x1="12" y1="17" x2="12.01" y2="17" />
-              </Svg>
-            </View>
-
-            <Text style={styles.warningSheetTitle}>Remove Card</Text>
-            <Text style={styles.warningSheetDesc}>
-              Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
-            </Text>
-
-            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
-              <TouchableOpacity
-                style={styles.warningConfirmBtn}
-                activeOpacity={0.88}
-                onPress={async () => {
-                  if (cardToRemove) {
-                    const removedId = cardToRemove.id;
-                    await removeCard(removedId);
-                    setCardToRemove(null);
-                    if (selectedCard?.id === removedId) {
-                      handleCloseCardDetail();
-                    }
-                  }
-                }}
-              >
-                <Text style={styles.warningConfirmBtnText}>OK, understand</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.warningCancelBtn}
-                activeOpacity={0.7}
-                onPress={() => setCardToRemove(null)}
-              >
-                <Text style={styles.warningCancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </BottomSlideSheet>
-        </View>
-      </Modal>
+      <RemoveCardConfirmModal
+        card={cardToRemove}
+        onClose={() => setCardToRemove(null)}
+        onConfirm={async (c) => {
+          await removeCard(c.id);
+          setCardToRemove(null);
+          if (selectedCard?.id === c.id) {
+            handleCloseCardDetail();
+          }
+        }}
+      />
     </View>
   );
 }

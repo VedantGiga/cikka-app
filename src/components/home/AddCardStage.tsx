@@ -26,8 +26,8 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
 
-  const [last4, setLast4] = useState('4820');
-  const [expiry, setExpiry] = useState('12/28');
+  const [last4, setLast4] = useState('');
+  const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
   const [cardholder, setCardholder] = useState('CIKKA MEMBER');
 
@@ -45,6 +45,8 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
   };
 
   const handleSubmit = () => {
+    // Only ever create the card from what the user really entered.
+    if (!/^\d{4}$/.test(last4)) return;
     onSuccess({
       bank: selectedBank.name,
       last4,
@@ -128,7 +130,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
             </View>
             <View style={{ alignItems: 'center' }}>
               <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-              <Text style={styles.cardMetaVal}>{expiry || '12/28'}</Text>
+              <Text style={styles.cardMetaVal}>{expiry || '••/••'}</Text>
             </View>
           </View>
         </View>
@@ -166,7 +168,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
               onChangeText={handleLast4Change}
               keyboardType="number-pad"
               maxLength={4}
-              placeholder="4820"
+              placeholder="••••"
               placeholderTextColor="#999"
             />
           </View>

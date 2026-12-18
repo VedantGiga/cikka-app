@@ -3,7 +3,6 @@ import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Location from 'expo-location';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -92,9 +91,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
               ? Platform.Version
               : parseInt(String(Platform.Version), 10) || 30;
 
-          const perms: any[] = [
-            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          ];
+          const perms: any[] = [];
 
           if (apiLevel >= 33) {
             perms.push('android.permission.POST_NOTIFICATIONS');
@@ -105,11 +102,6 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           } catch (e) {
             console.warn('[Permissions] Android requestMultiple error:', e);
           }
-        } else {
-          // iOS Prompts: Location for BBPS / Financial Security
-          try {
-            await Location.requestForegroundPermissionsAsync();
-          } catch (e) { }
         }
       }, async (err) => {
         console.warn('[Permissions] Sequential error:', err);

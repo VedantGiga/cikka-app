@@ -7,7 +7,11 @@
  * `networks`: the networks this variant is issued on. Leave it out when unknown — the design is then
  * offered for every network of that bank. Add tags here as they are confirmed with the bank.
  */
-import { BANK_CARD_ARTS } from './bankCardArts.generated';
+import { BANK_CARD_ARTS, EXTRA_ART_META } from './bankCardArts.generated';
+import { filterCardArts, type CardArtFilterOptions, type CardArtFilterResult } from '../utils/cardArtFilter';
+
+export { filterCardArts };
+export type { CardArtFilterOptions, CardArtFilterResult };
 
 export interface CardArtVariant {
   /** Key in CARD_ART_XML / CARD_ART_IMAGES (src/components/card/LifestyleCardArt.tsx). */
@@ -15,10 +19,10 @@ export interface CardArtVariant {
   /** Cikka bank id (matches CIKKA_BANKS ids). */
   bankId: string;
   name: string;
-  networks?: ('VISA' | 'MASTERCARD' | 'RUPAY' | 'AMEX' | 'DINERS')[];
+  networks?: string[];
 }
 
-export const CARD_ART_LIBRARY: CardArtVariant[] = [
+const RAW_ART_LIBRARY: CardArtVariant[] = [
   { artId: 'hdfc_regalia_gold', bankId: 'hdfc', name: 'Regalia Gold' },
   { artId: 'hdfc_moneyback_plus', bankId: 'hdfc', name: 'MoneyBack+' },
   { artId: 'hdfc_millennia', bankId: 'hdfc', name: 'Millennia' },
@@ -44,8 +48,19 @@ export const CARD_ART_LIBRARY: CardArtVariant[] = [
   { artId: 'hdfc_diners_club_rewardz', bankId: 'hdfc', name: 'Diners Club Rewardz' },
   { artId: 'hdfc_other_cards', bankId: 'hdfc', name: 'HDFC Bank · Other cards' },
   // Axis, BOBCARD, ICICI, IDFC FIRST, Kotak, RBL and SBI official designs (from cardsfilesart/).
-  ...BANK_CARD_ARTS.map(({ artId, bankId, name }) => ({ artId, bankId, name })),
+  ...BANK_CARD_ARTS.map(({ artId, bankId, name, networks, cardTypes }) => ({
+    artId,
+    bankId,
+    name,
+    ...(networks ? { networks } : {}),
+    ...(cardTypes ? { cardTypes } : {}),
+  })),
 ];
+
+/** Library with scripts/cardart/variant-meta.csv metadata applied (hand-written HDFC arts included). */
+export const CARD_ART_LIBRARY: CardArtVariant[] = RAW_ART_LIBRARY.map((v) =>
+  EXTRA_ART_META[v.artId] ? { ...v, ...EXTRA_ART_META[v.artId] } : v
+);
 
 const BANK_ALIASES: Record<string, string[]> = {
   hdfc: ['hdfc'],
@@ -57,6 +72,11 @@ const BANK_ALIASES: Record<string, string[]> = {
   idfc: ['idfc'],
   rbl: ['rbl', 'ratnakar'],
   bob: ['bob', 'bank of baroda', 'baroda'],
+  yes: ['yes bank'],
+  hsbc: ['hsbc'],
+  indusind: ['indusind'],
+  canara: ['canara'],
+  pnb: ['punjab national'],
 };
 
 /** Cikka bank id from a bank / issuer name (e.g. Razorpay issuer "HDFC" or "HDFC Bank"). */
@@ -68,12 +88,21 @@ export function bankIdFromName(name?: string | null): string | null {
   return null;
 }
 
+/** Library filter for one bank (rules: src/utils/cardArtFilter.ts). */
+export function filterCardArtLibrary(opts: CardArtFilterOptions): CardArtFilterResult<CardArtVariant> {
+  return filterCardArts(CARD_ART_LIBRARY, opts);
+}
+
+/** Designs for this bank + network via the shared filter (an unknown network hides nothing). */
+export function getCardArtsForBank(
+  bankId: string | null | undefined,
+  network?: string | null,
+  suggestedArtIds: string[] = []
+): (CardArtVariant & { popular?: boolean })[] {
+  return filterCardArtLibrary({ bankId, network, suggestions: suggestedArtIds }).variants;
+}
+
 /** Designs for this bank + network (untagged designs match any network). */
 export function getMatchingCardArts(bankName?: string | null, network?: string | null): CardArtVariant[] {
-  const bankId = bankIdFromName(bankName);
-  if (!bankId) return [];
-  const net = String(network || '').toUpperCase();
-  return CARD_ART_LIBRARY.filter(
-    (v) => v.bankId === bankId && (!v.networks || !net || v.networks.includes(net as any))
-  );
+  return getCardArtsForBank(bankIdFromName(bankName), network);
 }

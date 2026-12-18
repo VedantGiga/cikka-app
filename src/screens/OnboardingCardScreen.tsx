@@ -49,8 +49,9 @@ export interface OnboardingCardScreenProps {
 }
 
 /** Max time (from submit) to wait for the BBPS bill fetch before saving the card without it.
- *  Leaves ~1.2s for saving the card before the reflecting animation completes at 7.25s. */
-const LINKING_DEADLINE_MS = 6000;
+ *  The server fetch (Setu link + form + up to 8 polls) takes ~8-15 s, so this must be longer than that
+ *  (same 28 s as the Add Card screens; the request itself times out at 25 s). */
+const LINKING_DEADLINE_MS = 28000;
 
 export default function OnboardingCardScreen({
   onSuccess,
@@ -84,7 +85,7 @@ export default function OnboardingCardScreen({
   // Shown on the preview until Setu returns the real cardholder name.
   const getInitialName = () => {
     const raw = registeredName || user?.name || '';
-    if (raw && raw.toUpperCase() !== 'DEV') {
+    if (raw) {
       return raw.trim().toUpperCase();
     }
     return 'CIKKA MEMBER';
@@ -380,7 +381,7 @@ export default function OnboardingCardScreen({
         last4: (last4 || '').replace(/\D/g, '').slice(-4),
         expiry: expiry || '',
         cardholder: finalCardholder,
-        network: (selectedBank.network.toLowerCase() as any) || 'visa',
+        network: 'unknown',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
@@ -806,6 +807,9 @@ export default function OnboardingCardScreen({
                 placeholder="Last 4 digits"
                 placeholderTextColor="#52525B"
                 keyboardType="number-pad"
+                autoComplete="off"
+                textContentType="none"
+                importantForAutofill="noExcludeDescendants"
                 maxLength={4}
                 style={styles.last4TextInput}
                 returnKeyType="done"

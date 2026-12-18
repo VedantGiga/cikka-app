@@ -3,20 +3,16 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import type * as NotificationsTypes from 'expo-notifications';
 import { apiRequest } from '@/api/client';
-import {
-  computeDueReminders,
-  DUE_REMINDER_MILESTONES,
-  dueReminderId,
-  dueReminderText,
-  reminderAmount,
-  type ReminderCardLike,
-} from '@/services/dueReminders';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 let handlerConfigured = false;
 const presentedNotificationIds = new Set<string>();
+const handledTapKeys = new Set<string>();
 
 export interface PushTapPayload {
   notificationId?: string;
+  url?: string;
+  priority?: string;
   category?: string;
   screen?: string;
   params?: Record<string, any>;
@@ -128,77 +124,31 @@ export async function sendLocalCardNotification(
   }
 }
 
+const LEGACY_DUE_CLEANUP_KEY = '@cikka_legacy_due_reminders_cancelled_v1';
+
 /**
- * Cancel every pending due reminder of a card: the stable ids (due_<cardId>_<milestone>) AND any legacy
- * BILL_DUE reminder scheduled for it by older app versions. Never prompts, never throws.
+ * One-time cleanup: the server now sends due-date reminders (cron, T-10/7/3/1/0 IST), so cancel any
+ * on-device due reminders scheduled by older app versions (ids "due_<cardId>_<n>" or BILL_DUE data
+ * with daysBefore) to avoid double notifications. Runs once per install; never prompts or throws.
  */
-export async function cancelCardDueReminders(cardId: string): Promise<void> {
-  const Notifications = getLocalNotificationsModule();
-  if (!Notifications || !cardId) return;
+export async function cancelLegacyLocalDueReminders(): Promise<void> {
   try {
-    for (const m of DUE_REMINDER_MILESTONES) {
-      await Notifications.cancelScheduledNotificationAsync(dueReminderId(cardId, m)).catch(() => {});
-    }
+    if (await AsyncStorage.getItem(LEGACY_DUE_CLEANUP_KEY)) return;
+    const Notifications = getLocalNotificationsModule();
+    if (!Notifications) return;
     const pending = await Notifications.getAllScheduledNotificationsAsync();
     for (const n of pending || []) {
       const d: any = n?.content?.data;
-      if (d?.type === 'BILL_DUE' && d?.cardId === cardId && n.identifier) {
+      const isLegacyDue =
+        (typeof n?.identifier === 'string' && n.identifier.startsWith('due_')) ||
+        (d?.type === 'BILL_DUE' && (d?.daysBefore !== undefined || d?.cardId));
+      if (isLegacyDue && n.identifier) {
         await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
       }
     }
+    await AsyncStorage.setItem(LEGACY_DUE_CLEANUP_KEY, '1');
   } catch {
-    // Non-blocking
-  }
-}
-
-/**
- * (Re)schedule the local due reminders of one card: 10, 7, 5, 3, 2, 1 days before the due date at 09:00,
- * future times only, none if the bill is paid. Idempotent (cancels the card's pending reminders first).
- * Local only: it never fetches a bill and never asks for notification permission.
- */
-export async function scheduleCardDueReminders(card: ReminderCardLike & {
-  bankName?: string;
-  name?: string;
-  last4: string;
-}): Promise<void> {
-  const Notifications = getLocalNotificationsModule();
-  if (!Notifications) return;
-
-  await cancelCardDueReminders(card.id);
-  const reminders = computeDueReminders(card);
-  if (reminders.length === 0) return;
-
-  configureForegroundNotificationHandler();
-  await ensureAndroidNotificationChannels();
-  try {
-    const { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') return;
-  } catch {
-    return;
-  }
-
-  const label = card.bankName || card.name || 'Credit Card';
-  const amount = reminderAmount(card);
-  for (const r of reminders) {
-    const text = dueReminderText(label, card.last4, amount, r.milestone);
-    try {
-      await Notifications.scheduleNotificationAsync({
-        identifier: r.id,
-        content: {
-          title: text.title,
-          body: text.body,
-          sound: 'default',
-          data: { screen: 'pay', cardId: card.id, type: 'BILL_DUE', daysBefore: r.milestone },
-          ...(Platform.OS === 'android' ? { channelId: 'bills' } : {}),
-        },
-        trigger: {
-          type: (Notifications as any).SchedulableTriggerInputTypes?.DATE ?? 'date',
-          date: r.at,
-        } as any,
-      });
-    } catch {
-      // Non-blocking
-    }
+    // Non-blocking; retried next launch
   }
 }
 
@@ -246,6 +196,13 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
         lightColor: '#7c3aed',
         sound: 'default',
       }),
+      Notifications.setNotificationChannelAsync('promotions', {
+        name: 'Offers & Promotions',
+        description: 'Promotional offers. Mute this channel without affecting bill or order alerts.',
+        importance: Notifications.AndroidImportance.DEFAULT,
+        lightColor: '#7c3aed',
+        sound: 'default',
+      }),
       Notifications.setNotificationChannelAsync('deals', {
         name: 'Deals & Drops',
         importance: Notifications.AndroidImportance.HIGH,
@@ -262,6 +219,7 @@ function resolveChannelId(category?: string): string {
   const norm = String(category || '').toLowerCase();
   if (norm === 'orders') return 'orders';
   if (norm === 'bills') return 'bills';
+  if (norm === 'promotions' || norm === 'promotional' || norm === 'promo') return 'promotions';
   if (norm === 'rewards' || norm === 'deals') return 'deals';
   return 'default';
 }
@@ -432,8 +390,13 @@ export function subscribeToNotificationTaps(
   const handleResponse = (response: NotificationsTypes.NotificationResponse | null | undefined) => {
     const data = response?.notification?.request?.content?.data as PushTapPayload | undefined;
     if (!data) return;
+    const tapKey = String(response?.notification?.request?.identifier || '') + ':' + String((response as any)?.notification?.date || '');
+    if (handledTapKeys.has(tapKey)) return;
+    handledTapKeys.add(tapKey);
     onTap({
       notificationId: data.notificationId,
+      url: typeof data.url === 'string' ? data.url : undefined,
+      priority: typeof data.priority === 'string' ? data.priority : undefined,
       category: data.category,
       screen: data.screen,
       params: data.params,

@@ -95,11 +95,11 @@ function getBankLogoSvg(bankIdRaw?: string, bankNameRaw?: string): string {
 // Pure GPU-compositor CSS @keyframes version of the wallet card reveal animation (zero GSAP JS overhead, 60fps on all devices)
 export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): string {
   const bankName = escapeHtml((params?.bankName || 'HDFC Bank').trim());
-  const rawLast4 = (params?.last4 || '4820').replace(/\D/g, '').slice(-4);
-  const last4 = escapeHtml((rawLast4 || '4820').padEnd(4, '•').slice(0, 4));
+  const rawLast4 = (params?.last4 || '').replace(/\D/g, '').slice(-4);
+  const last4 = escapeHtml(rawLast4.padEnd(4, '•').slice(0, 4));
   const cardholder = escapeHtml((params?.cardholder || 'CIKKA MEMBER').trim().toUpperCase());
   const expiry = escapeHtml((params?.expiry || '12/28').trim());
-  const network = escapeHtml((params?.network || 'VISA').trim().toUpperCase());
+  const network = escapeHtml((params?.network || '').trim().toUpperCase());
   const grad = params?.bgGradient && params.bgGradient.length >= 2
     ? params.bgGradient
     : ['#1c1c24', '#0f0f14', '#181820'];

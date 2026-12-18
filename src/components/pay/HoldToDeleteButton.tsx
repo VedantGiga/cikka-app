@@ -1,11 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   LayoutChangeEvent,
   Platform,
-  Pressable,
   StyleProp,
   StyleSheet,
   Text,
@@ -67,21 +66,24 @@ export function HoldToDeleteButton({
   };
 
   const handlePressIn = () => {
-    if (isDeleting || completedRef.current) return;
+    if (isDeleting || completedRef.current || pressingRef.current) return;
     pressingRef.current = true;
 
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
 
+    scale.stopAnimation();
     Animated.timing(scale, {
       toValue: 0.97,
-      duration: 140,
+      duration: 130,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
 
     fillAnimRef.current?.stop();
+    progress.stopAnimation();
+    progress.setValue(0);
     const anim = Animated.timing(progress, {
       toValue: 1,
       duration: durationMs,
@@ -111,6 +113,7 @@ export function HoldToDeleteButton({
       } finally {
         if (mountedRef.current) {
           completedRef.current = false;
+          pressingRef.current = false;
           setIsDeleting(false);
           progress.setValue(0);
         }
@@ -119,6 +122,7 @@ export function HoldToDeleteButton({
   };
 
   const handlePressOut = () => {
+    if (!pressingRef.current) return;
     pressingRef.current = false;
     if (completedRef.current) return;
 
@@ -142,18 +146,38 @@ export function HoldToDeleteButton({
   };
 
   const sweepWidth = btnWidth > 0 ? btnWidth : 320;
+  const sweepTranslateX = useMemo(
+    () =>
+      progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-sweepWidth, 0],
+      }),
+    [progress, sweepWidth],
+  );
   const iconSize = Math.round(fontSize * 1.15);
 
   return (
     <Animated.View style={[{ width: '100%', transform: [{ scale }] }, style]}>
-      <Pressable
+      <View
         onLayout={handleLayout}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        disabled={isDeleting}
+        onStartShouldSetResponder={() => !isDeleting}
+        onMoveShouldSetResponder={() => !isDeleting}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={handlePressIn}
+        onResponderRelease={handlePressOut}
+        onResponderTerminate={handlePressOut}
+        {...(Platform.OS === 'web'
+          ? ({
+              onMouseDown: handlePressIn,
+              onMouseUp: handlePressOut,
+              onMouseLeave: handlePressOut,
+            } as any)
+          : {})}
+        accessible
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint="Press and hold to delete"
+        accessibilityState={{ disabled: isDeleting }}
         style={[
           styles.button,
           { height, borderRadius },
@@ -174,14 +198,7 @@ export function HoldToDeleteButton({
             styles.fillSweep,
             {
               width: sweepWidth,
-              transform: [
-                {
-                  translateX: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [-sweepWidth, 0],
-                  }),
-                },
-              ],
+              transform: [{ translateX: sweepTranslateX }],
             },
           ]}
         />
@@ -210,7 +227,7 @@ export function HoldToDeleteButton({
             {isDeleting ? deletingLabel : label}
           </Text>
         </View>
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }

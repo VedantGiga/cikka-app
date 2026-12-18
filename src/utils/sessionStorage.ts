@@ -83,6 +83,7 @@ function isUserSessionKey(key: string): boolean {
  * while preserving public non-user catalog caches. Never throws.
  */
 export async function clearUserSessionStorage(): Promise<void> {
+  await (await import('./secureToken')).clearAuthToken();
   const keysToRemove = new Set<string>(STATIC_USER_KEYS);
 
   try {
@@ -115,6 +116,7 @@ export async function clearUserSessionStorage(): Promise<void> {
 }
 
 export async function clearAuthStorageOnly(): Promise<void> {
+  await (await import('./secureToken')).clearAuthToken();
   try {
     await AsyncStorage.multiRemove([
       AUTH_STORAGE_KEYS.TOKEN,

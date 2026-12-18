@@ -4,6 +4,7 @@ import { apiRequest, setAuthToken } from '../api/client';
 import { SecurityService } from '../services/security.service';
 import { clearPendingInviteCode, getPendingInviteCode } from '../utils/deepLinks';
 import { deviceIdHeaders } from '../utils/deviceId';
+import { getAuthToken, saveAuthToken } from '../utils/secureToken';
 import { AUTH_STORAGE_KEYS, clearUserSessionStorage } from '../utils/sessionStorage';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function loadStorage() {
       return await runTryAsync(async () => {
-        const savedToken = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.TOKEN);
+        const savedToken = await getAuthToken();
         const savedUser = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
 
         if (savedToken && savedUser) {
@@ -67,11 +68,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             ]);
           } else {
             const parsed = JSON.parse(savedUser);
-            // Purge any stale mock names from earlier testing
-            if (parsed?.name && parsed.name.includes('DEV BYPASS')) {
-              parsed.name = '';
-              AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(parsed)).catch(() => { });
-            }
             setToken(savedToken);
             setAuthToken(savedToken);
             setUser(parsed);
@@ -140,7 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthToken(res.token);
       setUser(res.user);
 
-      await AsyncStorage.setItem(AUTH_STORAGE_KEYS.TOKEN, res.token);
+      await saveAuthToken(res.token);
       await AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(res.user));
     }
     return res;

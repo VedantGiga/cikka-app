@@ -304,7 +304,7 @@ export default function CouponDetailScreen({ group, onBack }: CouponDetailScreen
                 <Text style={styles.ticketLeaderKey}>Status</Text>
                 <View style={styles.ticketLeaderDots} />
                 <Text style={styles.ticketLeaderVal}>
-                  {voucher.status === 'REDEEMED' ? 'Used' : 'Active'}
+                  {voucher.status === 'REDEEMED' ? 'Used' : voucher.status === 'EXPIRED' ? 'Expired' : 'Active'}
                 </Text>
               </View>
               <View style={styles.ticketLeaderRow}>

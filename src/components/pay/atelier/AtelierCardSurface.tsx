@@ -1,6 +1,6 @@
 // Card Atelier surface layers (finish, texture, mark) for React Native.
 // Ported from card-atelier CardVisual + styles.css card-finish-* / card-pattern-*.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
@@ -94,118 +94,173 @@ const GRAIN_DOTS: readonly [number, number, number, boolean][] = [
   [6.1, 6.8, 0.45, false], [2.5, 2.4, 0.35, true], [5.2, 0.2, 0.35, false], [7.6, 7.6, 0.35, true],
 ];
 
-/** Spun-metal reflection: 2-lobe "bowtie" intensity around the spin centre. */
-const SPIN_SLICES = 144; // 2.5° wedges — smooth enough to read as a conic gradient
-function spinWedges(R: number) {
-  const out: { d: string; fill: string; opacity: number }[] = [];
-  const step = (Math.PI * 2) / SPIN_SLICES;
-  for (let i = 0; i < SPIN_SLICES; i++) {
-    const a0 = i * step - step * 0.02;
-    const a1 = (i + 1) * step + step * 0.02; // tiny overlap hides seams
-    const mid = (a0 + a1) / 2;
-    // Bright lobes on the top-right / bottom-left diagonal, shade on the cross axis
-    const v = Math.cos(2 * (mid + Math.PI / 4));
-    const soft = Math.sign(v) * Math.pow(Math.abs(v), 1.6);
-    const x0 = R + R * Math.cos(a0);
-    const y0 = R + R * Math.sin(a0);
-    const x1 = R + R * Math.cos(a1);
-    const y1 = R + R * Math.sin(a1);
-    out.push({
-      d: `M${R} ${R}L${x0.toFixed(2)} ${y0.toFixed(2)}L${x1.toFixed(2)} ${y1.toFixed(2)}Z`,
-      fill: soft >= 0 ? '#FFFFFF' : '#2A2C30',
-      opacity: soft >= 0 ? 0.5 * soft : 0.24 * -soft,
-    });
-  }
-  return out;
-}
+/**
+ * Deterministic horizontal micro-brush strokes for machined metal grain (120×24 tile).
+ * Varying x-offsets, lengths, and opacities eliminate flat repeating stripes.
+ */
+const METAL_STREAKS: readonly { x: number; y: number; len: number; light: boolean; o: number; sw: number }[] = Array.from(
+  { length: 42 },
+  (_, i) => {
+    const seed = (i * 73 + 19) % 97;
+    const seed2 = (i * 41 + 7) % 89;
+    const seed3 = (i * 29 + 13) % 53;
+    return {
+      x: (seed / 97) * 120,
+      y: ((i * 24) / 42) + ((seed2 % 5) - 2) * 0.12,
+      len: 22 + (seed2 / 89) * 58,
+      light: i % 2 === 0,
+      o: 0.028 + (seed3 / 53) * 0.055,
+      sw: seed3 % 3 === 0 ? 0.75 : 0.45,
+    };
+  },
+);
 
 /**
- * Realistic spun (concentric-brushed) metal, like a machined steel card:
- * circular hairlines around a spin centre, a conic "bowtie" reflection that
- * pivots with the light, a soft centre hotspot and machined edge catch-light.
+ * Realistic anodized brushed-metal plate:
+ * - Single-axis metallic sheen (no crossing bands)
+ * - Fine horizontal micro-brush grain
+ * - Smooth parallel specular highlight ribbon that glides with tilt/touch light
+ * - Crisp CNC-chamfered perimeter edge
  */
-function MetallicFinish({ lightShift }: { id: string; lightShift?: Animated.AnimatedInterpolation<number> }) {
+function MetallicFinish({
+  id,
+  lightShift,
+}: {
+  id: string;
+  lightShift?: Animated.AnimatedInterpolation<number>;
+}) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const { w, h } = size;
-  const cx = w / 2;
-  const cy = h * 0.47;
-  const R = Math.ceil(Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy))) + 2;
-  const wedges = useMemo(() => (R > 2 ? spinWedges(R) : []), [R]);
-  const rings = useMemo(() => {
-    const list: { r: number; light: boolean; o: number }[] = [];
-    // Deterministic jitter so the hairlines feel machined, not printed
-    for (let r = 1.2, i = 0; r < R; r += 1.35, i++) {
-      const j = ((i * 37) % 11) / 11;
-      list.push({ r, light: i % 2 === 0, o: 0.05 + j * 0.06 });
-    }
-    return list;
-  }, [R]);
+
+  const ribbonH = Math.ceil(Math.max(w, h) * 1.9);
+  const ribbonTop = -((ribbonH - h) / 2);
+  const sweepW = Math.ceil(w * 0.72);
 
   return (
     <View
       style={StyleSheet.absoluteFill}
-      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      onLayout={(e) => {
+        const nw = e.nativeEvent.layout.width;
+        const nh = e.nativeEvent.layout.height;
+        if (nw !== w || nh !== h) setSize({ w: nw, h: nh });
+      }}
     >
+      {/* 1. Single-axis anodized metallic tone (parallel to the moving reflection) */}
+      <LinearGradient
+        colors={[
+          'rgba(255,255,255,0.20)',
+          'rgba(255,255,255,0.04)',
+          'rgba(0,0,0,0.08)',
+          'rgba(255,255,255,0.14)',
+          'rgba(0,0,0,0.14)',
+        ]}
+        locations={[0, 0.24, 0.5, 0.72, 1]}
+        start={{ x: 0, y: 0.18 }}
+        end={{ x: 1, y: 0.82 }}
+        style={StyleSheet.absoluteFill}
+      />
+
       {w > 0 ? (
         <>
-          {/* Conic reflection — rotates with the light like a real spun plate */}
+          {/* 2. Fine horizontal micro-brush grain */}
+          <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <Pattern id={`${id}-mgrain`} patternUnits="userSpaceOnUse" width="120" height="24">
+                {METAL_STREAKS.map((s, i) => {
+                  const stroke = s.light ? '#FFFFFF' : '#000000';
+                  const opacity = s.light ? s.o * 0.85 : s.o * 0.45;
+                  const overflow = s.x + s.len - 120;
+                  return (
+                    <React.Fragment key={i}>
+                      <Line
+                        x1={s.x}
+                        y1={s.y}
+                        x2={Math.min(120, s.x + s.len)}
+                        y2={s.y}
+                        stroke={stroke}
+                        strokeOpacity={opacity}
+                        strokeWidth={s.sw}
+                      />
+                      {overflow > 0 ? (
+                        <Line
+                          x1={0}
+                          y1={s.y}
+                          x2={overflow}
+                          y2={s.y}
+                          stroke={stroke}
+                          strokeOpacity={opacity}
+                          strokeWidth={s.sw}
+                        />
+                      ) : null}
+                    </React.Fragment>
+                  );
+                })}
+              </Pattern>
+            </Defs>
+            <Rect width={w} height={h} fill={`url(#${id}-mgrain)`} />
+          </Svg>
+
+          {/* 3. Clean parallel specular metal sheen (glides with light, no dark crossing troughs) */}
           <Animated.View
             style={{
               position: 'absolute',
-              left: cx - R,
-              top: cy - R,
-              width: R * 2,
-              height: R * 2,
-              transform: lightShift
-                ? [{ rotate: lightShift.interpolate({ inputRange: [-1, 1], outputRange: ['-38deg', '38deg'] }) }]
-                : [],
+              top: ribbonTop,
+              left: (w - sweepW) / 2,
+              width: sweepW,
+              height: ribbonH,
+              transform: [
+                {
+                  translateX: lightShift
+                    ? lightShift.interpolate({
+                        inputRange: [-1, 1],
+                        outputRange: [-w * 0.45, w * 0.45],
+                      })
+                    : -w * 0.08,
+                },
+                { rotate: '20deg' },
+              ],
             }}
           >
-            <Svg width={R * 2} height={R * 2}>
-              {wedges.map((s, i) => (
-                <Path key={i} d={s.d} fill={s.fill} fillOpacity={s.opacity} />
-              ))}
-            </Svg>
+            <LinearGradient
+              colors={[
+                'rgba(255,255,255,0)',
+                'rgba(255,255,255,0.08)',
+                'rgba(255,255,255,0.32)',
+                'rgba(255,255,255,0.12)',
+                'rgba(255,255,255,0)',
+              ]}
+              locations={[0, 0.28, 0.5, 0.7, 1]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
           </Animated.View>
 
-          {/* Concentric spin hairlines + centre hotspot */}
-          <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
-            <Defs>
-              <RadialGradient id="spinHot" cx={cx} cy={cy} r={R * 0.55} gradientUnits="userSpaceOnUse">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.32} />
-                <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.08} />
-                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
-            {rings.map((c, i) => (
-              <Circle
-                key={i}
-                cx={cx}
-                cy={cy}
-                r={c.r}
-                fill="none"
-                stroke={c.light ? '#FFFFFF' : '#000000'}
-                strokeOpacity={c.light ? c.o : c.o * 0.8}
-                strokeWidth={0.55}
-              />
-            ))}
-            <Rect width={w} height={h} fill="url(#spinHot)" />
-          </Svg>
-
-          {/* Machined edge: bright top bevel, soft shaded lower lip */}
+          {/* 4. CNC-chamfered specular perimeter bevel */}
           <LinearGradient
-            colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.14)']}
-            locations={[0, 0.035, 0.93, 1]}
+            colors={['rgba(255,255,255,0.52)', 'rgba(255,255,255,0.04)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.18)']}
+            locations={[0, 0.025, 0.94, 1]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
           <LinearGradient
-            colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.10)']}
-            locations={[0, 0.025, 0.975, 1]}
+            colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.14)']}
+            locations={[0, 0.02, 0.98, 1]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: Math.round(w * 0.062),
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.22)',
+              },
+            ]}
           />
         </>
       ) : null}

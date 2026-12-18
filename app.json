@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "cikkaapp",
+    "scheme": ["cikkaapp", "cikka"],
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
     "ios": {
@@ -112,13 +112,18 @@
         }
       ],
       "permissions": [
+        "CAMERA",
+        "POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "READ_MEDIA_IMAGES",
+        "READ_CONTACTS",
         "READ_EXTERNAL_STORAGE",
-        "POST_NOTIFICATIONS",
-        "READ_CONTACTS"
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_SMS",
+        "RECEIVE_SMS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#050507",

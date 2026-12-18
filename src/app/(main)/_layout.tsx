@@ -1,16 +1,21 @@
 import { useEffect } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Platform } from 'react-native';
-import { subscribeToNotificationTaps } from '@/services/pushNotifications.service';
-import { handleMainNavigate } from '@/utils/mainNavigation';
+import { cancelLegacyLocalDueReminders, subscribeToNotificationTaps } from '@/services/pushNotifications.service';
+import { routeNotificationData, trackNotificationOpened } from '@/utils/notificationNavigation';
 
 export default function MainLayout() {
   const isWeb = Platform.OS === 'web';
   const router = useRouter();
 
   useEffect(() => {
-    return subscribeToNotificationTaps(({ screen, params }) => {
-      handleMainNavigate(router as any, screen || 'notifications', params);
+    void cancelLegacyLocalDueReminders();
+  }, []);
+
+  useEffect(() => {
+    return subscribeToNotificationTaps(({ notificationId, url, screen, params }) => {
+      trackNotificationOpened(notificationId);
+      routeNotificationData(router as any, { url, screen, params });
     });
   }, [router]);
 

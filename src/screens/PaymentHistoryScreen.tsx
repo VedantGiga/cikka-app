@@ -288,7 +288,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       ? data.initialFilter
       : 'all';
   const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities' | 'failed'>(initialFilterParam);
-  const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>(PAYMENT_HISTORY_DATA);
+  const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncingSetu, setIsSyncingSetu] = useState(true);
   const [isInitialGateOpen, setIsInitialGateOpen] = useState(false);
@@ -467,10 +468,10 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         }
         setHistoryData(Array.from(groupsMap.entries()).map(([month, transactions]) => ({ month, transactions })));
       } else {
-        setHistoryData(PAYMENT_HISTORY_DATA);
+        setHistoryData([]);
       }
     }, async (_err) => {
-      setHistoryData((prev) => (prev.length > 0 ? prev : PAYMENT_HISTORY_DATA));
+      setHistoryData((prev) => (prev));
     }, async () => {
       setIsLoading(false);
       initialHistoryLoadedRef.current = true;

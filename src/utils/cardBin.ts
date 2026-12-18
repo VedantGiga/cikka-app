@@ -133,6 +133,39 @@ const TEST_CARD_ART: Record<string, TestCardArt> = {
   ),
 };
 
+/**
+ * Test cards only work in non-production builds: dev client, or a staging build that sets
+ * EXPO_PUBLIC_ENABLE_TEST_CARDS=1. In production a test number is just a normal card number.
+ */
+export function isTestCardAllowed(): boolean {
+  return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_ENABLE_TEST_CARDS === '1';
+}
+
+let testPrefixes: { p6: Set<string>; p8: Set<string> } | null = null;
+function testCardPrefixes() {
+  if (!testPrefixes) {
+    const nums = Object.keys(TEST_CARD_ART);
+    testPrefixes = { p6: new Set(nums.map((n) => n.slice(0, 6))), p8: new Set(nums.map((n) => n.slice(0, 8))) };
+  }
+  return testPrefixes;
+}
+
+/**
+ * The IIN prefix to look up for what has been typed: exactly 6 digits, or (non-production only) 8
+ * digits when the number starts like a Card Art test card (the dev backend keys its mock on 8).
+ * null = nothing to look up yet (fewer than 6 digits, or waiting for digits 7-8 of a test prefix).
+ */
+export function iinPrefixFor(input: string): string | null {
+  const d = digitsOnly(input);
+  if (d.length < 6) return null;
+  if (isTestCardAllowed()) {
+    const t = testCardPrefixes();
+    if (d.length >= 8 && t.p8.has(d.slice(0, 8))) return d.slice(0, 8);
+    if (d.length < 8 && t.p6.has(d.slice(0, 6))) return null;
+  }
+  return d.slice(0, 6);
+}
+
 export interface TestCardArt {
   art: string;
   bankName: string;
@@ -141,16 +174,16 @@ export interface TestCardArt {
 
 /** TEMPORARY: the test card behind this number, if any (skips tokenisation in Cikka Pay → Card Art). */
 export function testCardArtFor(input: string): TestCardArt | undefined {
-  return TEST_CARD_ART[digitsOnly(input)];
+  return isTestCardAllowed() ? TEST_CARD_ART[digitsOnly(input)] : undefined;
 }
 
 export function cardArtForNumber(input: string): string | undefined {
-  return TEST_CARD_ART[digitsOnly(input)]?.art;
+  return testCardArtFor(input)?.art;
 }
 
 /** Bank name to show for a test art card (shown as text only, no logo). */
 export function testCardBankName(input: string): string | undefined {
-  return TEST_CARD_ART[digitsOnly(input)]?.bankName;
+  return testCardArtFor(input)?.bankName;
 }
 
 /** Card art chosen for a saved card. */
@@ -166,6 +199,7 @@ const normBank = (v: string) => String(v || '').toLowerCase().replace(/bank|card
  * (scripts/cardart/TEST_CARDS.md), the card is added locally without the Setu bill fetch.
  */
 export function testCardForBankLast4(bankName: string, last4: string): (TestCardArt & { number: string }) | undefined {
+  if (!isTestCardAllowed()) return undefined;
   const l4 = digitsOnly(last4).slice(-4);
   const bank = normBank(bankName);
   if (l4.length !== 4 || !bank) return undefined;

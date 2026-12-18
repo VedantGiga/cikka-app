@@ -11,6 +11,8 @@ import {
 import '@/utils/applyGlobalFont';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { resolveNotificationTarget } from '@/utils/notificationRouting';
+import { routeNotificationData, trackNotificationOpened } from '@/utils/notificationNavigation';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -123,6 +125,7 @@ function isCreditCardReminder(item: NotificationItem): boolean {
 }
 
 export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
+  const router = useRouter();
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const {
@@ -187,10 +190,16 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
       if (!item.read) {
         contextMarkAsRead(item.id);
       }
+      trackNotificationOpened(item.id);
+      const url = item.url || (typeof item.metadata?.url === 'string' ? item.metadata.url : '');
+      if (url) {
+        routeNotificationData(router as any, { url });
+        return;
+      }
       const target = resolveNotificationTarget(item);
       onNavigate?.(target.screen, target.params);
     },
-    [contextMarkAsRead, onNavigate]
+    [contextMarkAsRead, onNavigate, router]
   );
 
   const visibleNotifications = useMemo(() => {

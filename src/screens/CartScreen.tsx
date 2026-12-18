@@ -1,10 +1,8 @@
 import { useRouter } from 'expo-router';
 import { CachedImage as Image } from '../components/ui/CachedImage';
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { useWishlist } from '@/context/WishlistContext';
 import {
   getCIPointsForPrice,
   getRedemptionPointsForPrice,
@@ -58,9 +56,8 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { cartItems, addToCart, updateQuantity, removeFromCart, clearCart } = useCart();
   const { wallet, refreshWallet } = useWallet();
-  const { isFavorite, toggleWishlist } = useWishlist();
   const { products: catalogProducts } = useMallProducts({ autoFetch: true });
 
   const [applyCashback, setApplyCashback] = useState(false);
@@ -402,8 +399,8 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
                 <Text style={styles.toggleSub}>
                   {hasCashback
-                    ? `Available ${formatRupees(realCashbackBalance)} • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee`
-                    : 'Available ₹0 • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee'}
+                    ? `Available ${formatRupees(realCashbackBalance)}`
+                    : 'Available ₹0'}
                 </Text>
                 {!hasCashback && walletOnlyCashback > 0 ? (
                   <TouchableOpacity
@@ -497,7 +494,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     );
                     const simPts = getCIPointsForPrice(Number(sim.price || 0), 1, simSpecial);
                     const simCardBg = simSpecial ? '#DBEAFE' : '#EDF3F9';
-                    const isSimFav = isFavorite(sim.id);
+                    const isInBag = cartItems.some((c) => c.product.id === sim.id);
 
                     return (
                       <View key={sim.id} style={styles.similarCardOuter}>
@@ -538,13 +535,22 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                           </View>
                         </TouchableOpacity>
 
-                        <AnimatedHeartButton
-                          isFav={isSimFav}
-                          onPress={() => toggleWishlist(sim.id)}
-                          size={15}
-                          buttonSize={32}
-                          style={styles.similarHeartBtn}
-                        />
+                        <TouchableOpacity
+                          style={[styles.similarAddBtn, isInBag && styles.similarAddBtnAdded]}
+                          activeOpacity={0.85}
+                          onPress={() =>
+                            addToCart(
+                              sim,
+                              1,
+                              Array.isArray(sim.sizes) && sim.sizes.length > 0 ? sim.sizes[0] : undefined,
+                              Array.isArray(sim.colors) && sim.colors.length > 0 ? sim.colors[0]?.name : undefined
+                            )
+                          }
+                        >
+                          <Text style={[styles.similarAddBtnText, isInBag && styles.similarAddBtnTextAdded]}>
+                            {isInBag ? 'Added' : '+ Add'}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     );
                   })}
@@ -1254,11 +1260,31 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  similarHeartBtn: {
+  similarAddBtn: {
     position: 'absolute',
     top: 8,
     right: 8,
     zIndex: 25,
+    backgroundColor: '#09090b',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  similarAddBtnAdded: {
+    backgroundColor: '#059669',
+  },
+  similarAddBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  similarAddBtnTextAdded: {
+    color: '#ffffff',
   },
   similarInfoWrap: {
     backgroundColor: '#EDF3F9',

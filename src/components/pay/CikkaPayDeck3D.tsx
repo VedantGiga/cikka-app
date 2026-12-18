@@ -1,4 +1,5 @@
 import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
@@ -6,10 +7,12 @@ import { type AppCardItem } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
 import { cardArtForSavedCard } from '@/utils/cardBin';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   PanResponder,
   Platform,
   StyleSheet,
@@ -37,7 +40,7 @@ export interface CardItem {
   registeredNumber?: string;
   billNumber?: string;
   gradient: [string, string];
-  network: 'mastercard' | 'visa' | 'rupay' | 'amex';
+  network: 'mastercard' | 'visa' | 'rupay' | 'amex' | 'diners' | 'unknown';
   /** Full stored card (fetch state, billAmount, lastFetchedAt, isPrimary, streakCount...) for the on-card fetch row. */
   source?: AppCardItem;
 }
@@ -67,6 +70,8 @@ export const CARD_W = 280;
 /** Real card proportions (ISO/IEC 7810 ID-1: 85.6 × 53.98 mm → 1.586). */
 export const CARD_H = 177;
 export const SPACING = 290;
+/** Silky critically-damped settle: glides smoothly into place without jitter. */
+const DECK_SPRING = { damping: 26, stiffness: 195, mass: 0.85, overshootClamping: true } as const;
 
 function getHexLuminance(hex: string): number | null {
   const clean = hex.trim().replace('#', '');
@@ -99,7 +104,7 @@ export function resolveBankGradient(card: CardItem): [string, string, ...string[
 
   if (match) return match.bgGradient;
   if (card.gradient && card.gradient.length >= 2) return card.gradient;
-  return ['#18181b', '#27272a', '#09090b'];
+  return ['#475569', '#334155'];
 }
 
 export interface CikkaPayCardFaceProps {
@@ -206,7 +211,16 @@ export function CikkaPayCardFace({
     >
       {presetArt ? (
         <View pointerEvents="none" style={[styles.artClip, { borderRadius: cardRadius }]}>
-          <CardArtLayer artId={presetArt} width={cardW} height={cardH} />
+          {CARD_ART_THUMBS[presetArt] ? (
+            <Image
+              source={CARD_ART_THUMBS[presetArt]}
+              style={{ width: cardW, height: cardH }}
+              resizeMode="cover"
+              fadeDuration={0}
+            />
+          ) : (
+            <CardArtLayer artId={presetArt} width={cardW} height={cardH} />
+          )}
         </View>
       ) : null}
       {art ? (
@@ -335,9 +349,7 @@ export function CikkaPayDeck3D({
     animatingToIndexRef.current = null;
     Animated.spring(animX, {
       toValue: -currentIndex * spacing,
-      damping: 24,
-      stiffness: 240,
-      mass: 0.8,
+      ...DECK_SPRING,
       useNativeDriver: true,
     }).start();
   }, [currentIndex, spacing]);
@@ -433,15 +445,16 @@ export function CikkaPayDeck3D({
       animatingToIndexRef.current = nextIndex;
       onDragEnd?.();
 
+      const clampedVx = Math.max(-2.2, Math.min(2.2, gesture.vx || 0));
       Animated.spring(animX, {
         toValue: -nextIndex * activeSpacing,
-        damping: 24,
-        stiffness: 240,
-        mass: 0.8,
+        velocity: clampedVx,
+        ...DECK_SPRING,
         useNativeDriver: true,
       }).start();
 
       if (nextIndex !== curIdx) {
+        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
         onCardChange(nextIndex);
       }
 
@@ -459,9 +472,7 @@ export function CikkaPayDeck3D({
 
       Animated.spring(animX, {
         toValue: -curIdx * activeSpacing,
-        damping: 24,
-        stiffness: 240,
-        mass: 0.8,
+        ...DECK_SPRING,
         useNativeDriver: true,
       }).start();
 
@@ -501,29 +512,22 @@ export function CikkaPayDeck3D({
     />
   );
 
-  // PERF: build each card's Animated interpolation graph once per position instead of on every
-  // render. Recreating ~15 native-driven nodes per card on each re-render forced the native
-  // animation graph to detach/reattach, causing a hitch right as a swipe settled. Same values.
-  const cardAnimNodes = React.useMemo(() => cards.map((_card, index) => {
+  // PERF: build the swipe interpolation graph once per card/spacing — NEVER rebuild it on
+  // currentIndex changes so swiping left/right stays 100% native-driven with zero hitching.
+  const swipeAnimNodes = React.useMemo(() => cards.map((_card, index) => {
     const cardOffset = index * spacing;
     const relativeX = Animated.add(animX, cardOffset);
 
-    // 1:1 linear physical horizontal translation with zero distortion
-    const translateX = relativeX;
-
-    // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
     const rotateY = relativeX.interpolate({
       inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
       outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
     });
 
-    // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
     const scale = relativeX.interpolate({
       inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
       outputRange: [0.78, 0.88, 1, 0.88, 0.78],
     });
 
-    // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
     const opacity = relativeX.interpolate({
       inputRange: [
         -spacing * 2.2,
@@ -537,6 +541,11 @@ export function CikkaPayDeck3D({
       outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
     });
 
+    return { translateX: relativeX, rotateY, scale, opacity };
+  }), [cards.length, spacing, animX]);
+
+  const cardAnimNodes = React.useMemo(() => cards.map((_card, index) => {
+    const swipe = swipeAnimNodes[index];
     const isCurrentCenter = index === currentIndex;
     const translateY = isCurrentCenter
       ? expandAnim.interpolate({
@@ -570,10 +579,6 @@ export function CikkaPayDeck3D({
       })
       : 1;
 
-    const flipRotateX = '0deg';
-
-    const flipRotateZ = '0deg';
-
     const frontFlipRotateY = isCurrentCenter
       ? flipAnim.interpolate({
         inputRange: [0, 1],
@@ -604,11 +609,24 @@ export function CikkaPayDeck3D({
       })
       : 1;
 
-    const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
-    const finalOpacity = Animated.multiply(opacity, expandOpacity);
-    const finalTranslateX = Animated.add(translateX, expandTranslateX);
-    return { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY };
-  }), [cards.length, currentIndex, spacing, tScale, animX, expandAnim, flipAnim]);
+    const finalScale = isExpanded
+      ? Animated.multiply(Animated.multiply(swipe.scale, expandScale), flipScale)
+      : swipe.scale;
+    const finalOpacity = isExpanded ? Animated.multiply(swipe.opacity, expandOpacity) : swipe.opacity;
+    const finalTranslateX = isExpanded ? Animated.add(swipe.translateX, expandTranslateX) : swipe.translateX;
+
+    return {
+      isCurrentCenter,
+      translateY,
+      rotateY: swipe.rotateY,
+      expandRotateZ,
+      finalScale,
+      finalOpacity,
+      finalTranslateX,
+      frontFlipRotateY,
+      backFlipRotateY,
+    };
+  }), [swipeAnimNodes, cards.length, currentIndex, tScale, expandAnim, flipAnim, isExpanded]);
 
   // Strictly 3 cards: indices 0, 1, 2
   // We map each card index i to its dynamic position:
@@ -626,12 +644,12 @@ export function CikkaPayDeck3D({
       {...(!isExpanded ? panResponder.panHandlers : {})}
     >
       {cards.map((card, index) => {
-        const { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, flipRotateX, flipRotateZ, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
+        const { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
         const zIndex = isCurrentCenter ? 50 : 20;
 
         return (
           <Animated.View
-            key={card.id || index}
+            key={card.id || `deck-${index}`}
             ref={isCurrentCenter ? (activeCardRef as any) : undefined}
             collapsable={false}
             style={[
@@ -713,27 +731,27 @@ export function CikkaPayDeck3D({
                 } as any),
               ]}
             >
-              {isCurrentCenter ? (
-                <View style={[styles.flipContainer, isTablet && { width: cardW, height: cardH }]}>
-                  {/* Front face: rotates 90deg to portrait when expanded, and flips left-to-right around screen Y-axis */}
-                  <Animated.View
-                    style={[
-                      styles.flipFace,
-                      isTablet && { width: cardW, height: cardH },
-                      {
-                        transform: [
-                          { perspective: 1000 },
-                          { rotateY: frontFlipRotateY },
-                          { rotateZ: expandRotateZ },
-                        ],
-                      },
-                    ]}
-                  >
-                    {renderCardContent(card, true, isExpanded)}
-                  </Animated.View >
+              <View style={[styles.flipContainer, isTablet && { width: cardW, height: cardH }]}>
+                {/* Front face: kept mounted in the same tree structure for all cards so swipes never hitch */}
+                <Animated.View
+                  style={[
+                    styles.flipFace,
+                    isTablet && { width: cardW, height: cardH },
+                    {
+                      transform: [
+                        { perspective: 1000 },
+                        { rotateY: frontFlipRotateY },
+                        { rotateZ: expandRotateZ },
+                      ],
+                    },
+                  ]}
+                >
+                  {renderCardContent(card, isCurrentCenter, isCurrentCenter && isExpanded)}
+                </Animated.View>
 
-                  {/* Back face: upright portrait layout when card is 90deg vertical, flipping left-to-right */}
-                  < Animated.View
+                {/* Back face: only mounted for the active center card */}
+                {isCurrentCenter ? (
+                  <Animated.View
                     style={
                       [
                         styles.flipFaceBackPortrait,
@@ -751,7 +769,7 @@ export function CikkaPayDeck3D({
                       ]}
                   >
                     {/* Rotated card skin background matching the vertical front card */}
-                    < View
+                    <View
                       pointerEvents="none"
                       style={{
                         position: 'absolute',
@@ -762,8 +780,7 @@ export function CikkaPayDeck3D({
                         borderRadius: cardRadius,
                         overflow: 'hidden',
                         transform: [{ rotateZ: '90deg' }],
-                      }
-                      }
+                      }}
                     >
                       <LinearGradient
                         colors={resolveBankGradient(card)}
@@ -777,12 +794,24 @@ export function CikkaPayDeck3D({
                           </View>
                         ) : (cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)]) ? (
                           <View style={[styles.artClip, { borderRadius: cardRadius }]}>
-                            <CardArtLayer artId={(cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)])} width={cardW} height={cardH} />
+                            {(() => {
+                              const backArtId = (cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)])!;
+                              return CARD_ART_THUMBS[backArtId] ? (
+                                <Image
+                                  source={CARD_ART_THUMBS[backArtId]}
+                                  style={{ width: cardW, height: cardH }}
+                                  resizeMode="cover"
+                                  fadeDuration={0}
+                                />
+                              ) : (
+                                <CardArtLayer artId={backArtId} width={cardW} height={cardH} />
+                              );
+                            })()}
                             <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(7,17,36,0.42)' }]} />
                           </View>
                         ) : null}
                       </LinearGradient>
-                    </View >
+                    </View>
 
                     {/* Upright portrait card details */}
                     < View style={[styles.cardBackBody, { padding: isTablet ? Math.round(16 * tScale) : 14 }]} >
@@ -847,16 +876,14 @@ export function CikkaPayDeck3D({
                         <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
                           <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>CARD NETWORK</Text>
                           <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                            {(card.network || 'visa').toUpperCase()}
+                            {card.network && card.network !== 'unknown' ? card.network.toUpperCase() : '—'}
                           </Text>
                         </View>
                       </View>
                     </View >
-                  </Animated.View >
-                </View >
-              ) : (
-                renderCardContent(card)
-              )}
+                  </Animated.View>
+                ) : null}
+              </View>
             </TouchableOpacity >
           </Animated.View >
         );
@@ -895,11 +922,6 @@ const styles = StyleSheet.create({
     right: 24,
     height: 28,
     borderRadius: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 6,
   },
   centerGradientShadowPool: {
     bottom: -16,
@@ -907,11 +929,6 @@ const styles = StyleSheet.create({
     right: 20,
     height: 32,
     borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.32,
-    shadowRadius: 16,
-    elevation: 8,
   },
   touchArea: {
     width: '100%',

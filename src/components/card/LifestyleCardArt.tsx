@@ -119,6 +119,8 @@ function CardArtLayerImpl({ artId, width, height }: { artId: string; width?: num
     // the card's base colour show at the corners. The card clips the art to its own corners instead.
     const square = (x: string) =>
       x
+        .replace(/(<svg\b[^>]*?)\s+width="[^"]*"/i, '$1')
+        .replace(/(<svg\b[^>]*?)\s+height="[^"]*"/i, '$1')
         .replace(/(<clipPath\b[^>]*>\s*<rect\b[^>]*?)\s+rx="[^"]*"/g, '$1')
         .replace(/(<clipPath\b[^>]*>\s*<rect\b[^>]*?)\s+ry="[^"]*"/g, '$1');
     if (ids.size === 0) return square(xml);
