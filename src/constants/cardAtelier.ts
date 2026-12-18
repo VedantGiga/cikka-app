@@ -54,8 +54,8 @@ export const CARD_PALETTES: readonly CardPalette[] = [
     colors: ['#D7D9DC', '#C4C7CB', '#B3B6BB', '#C9CCD0'],
     locations: [0, 0.4, 0.75, 1],
     swatch: ['#E2E4E7', '#A9ACB1'],
-    ink: '#4A4D52',
-    accent: '#55585D',
+    ink: '#1F2328',
+    accent: '#2D3239',
     lightSurface: true,
   },
   {

@@ -35,6 +35,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -2108,16 +2109,36 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               end={{ x: 1, y: 0.8 }}
               style={StyleSheet.absoluteFill}
             />
-            <View style={{ flex: 1, paddingRight: 14 }}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.proTitle}>
-                {profileCompletion?.profileComplete ? 'Profile complete' : 'Complete your profile'}
+                {profileCompletion?.profileComplete ||
+                profileCompletion?.bonus.credited ||
+                (profileCompletion &&
+                  profileCompletion.items.email.state === 'done' &&
+                  profileCompletion.items.address.state === 'done')
+                  ? 'Profile complete'
+                  : 'Complete your profile'}
               </Text>
-              <Text style={styles.proSubtitle}>
+              <Text style={styles.proSubtitle} numberOfLines={2}>
                 {profileCompletion?.bonus.credited
-                  ? 'Your welcome bonus has been credited to your Rewards Wallet.'
-                  : profileCompletion?.profileComplete
-                    ? 'All done. Your rewards are being unlocked.'
-                    : `Complete your profile details, and get 50 CI points & ${profileCompletion?.boost.displayLabel || profileCompletion?.boost.label || 'Up to 2X'} rewards on next transaction`}
+                  ? 'Welcome bonus credited to your Rewards Wallet.'
+                  : profileCompletion?.profileComplete ||
+                      (profileCompletion &&
+                        profileCompletion.items.email.state === 'done' &&
+                        profileCompletion.items.address.state === 'done')
+                    ? 'Your required profile details are saved.'
+                    : (() => {
+                        const pts = profileCompletion?.bonus.ciPoints ?? 0;
+                        const boostLabel =
+                          profileCompletion?.boost.displayLabel || profileCompletion?.boost.label || '';
+                        if (pts > 0 && boostLabel) {
+                          return `Get ${pts} CI points & ${boostLabel} rewards on next transaction`;
+                        }
+                        if (pts > 0) {
+                          return `Add your email and address to earn ${pts} CI points`;
+                        }
+                        return 'Add your email and address to finish setting up your account.';
+                      })()}
               </Text>
             </View>
             <TouchableOpacity
@@ -2125,7 +2146,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               onPress={() => handleProfileItem('CompleteProfile')}
               activeOpacity={0.8}
             >
-              <Text style={styles.proBtnText}>{profileCompletion?.profileComplete ? 'View' : 'Complete'}</Text>
+              <Text style={styles.proBtnText}>
+                {profileCompletion?.profileComplete ||
+                profileCompletion?.bonus.credited ||
+                (profileCompletion &&
+                  profileCompletion.items.email.state === 'done' &&
+                  profileCompletion.items.address.state === 'done')
+                  ? 'View'
+                  : 'Complete'}
+              </Text>
               <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                 <Polyline points="9 18 15 12 9 6" />
               </Svg>
@@ -2606,37 +2635,36 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
             ]}
           >
-            {displayCards.map((c, i) => (
+            {displayCards.map((c, i) => {
+              const cardArtId = (c as any).artId as string | undefined;
+              const gradColors: readonly [string, string, string] =
+                i === 0
+                  ? ['#07152b', '#004c8f', '#031b38']
+                  : i === 1
+                    ? ['#2b0b08', '#a32a19', '#40100c']
+                    : ['#280816', '#861f41', '#3b091e'];
+              const contrast = resolveCardContrast({ artId: cardArtId, colors: gradColors });
+              const halo = cardArtId ? textHaloForInk(contrast.inkColor) : null;
+              return (
               <View
                 key={c.id}
                 style={[
                   styles.metalCreditCard,
                   {
-                    backgroundColor:
-                      i === 0
-                        ? '#07152b'
-                        : i === 1
-                          ? '#2b0b08'
-                          : '#280816',
+                    backgroundColor: gradColors[0],
                   },
                 ]}
               >
                 {/* Rich Bank Gradient */}
                 <LinearGradient
-                  colors={
-                    i === 0
-                      ? ['#07152b', '#004c8f', '#031b38']
-                      : i === 1
-                        ? ['#2b0b08', '#a32a19', '#40100c']
-                        : ['#280816', '#861f41', '#3b091e']
-                  }
+                  colors={gradColors}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
 
                 {/* Card art (rotated to fit this vertical card) */}
-                {(c as any).artId ? (
+                {cardArtId ? (
                   <View
                     pointerEvents="none"
                     style={{
@@ -2648,13 +2676,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       transform: [{ rotate: '90deg' }],
                     }}
                   >
-                    <CardArtLayer artId={(c as any).artId} width={420} height={CARD_WIDTH} />
+                    <CardArtLayer artId={cardArtId} width={420} height={CARD_WIDTH} />
                   </View>
                 ) : null}
 
                 {/* Ambient Metallic Gloss Overlay */}
                 <LinearGradient
-                  colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']}
+                  colors={
+                    contrast.isLight
+                      ? ['rgba(255,255,255,0.26)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.20)']
+                      : ['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']
+                  }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -2663,8 +2695,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 {/* Top Row: Bank Name */}
                 <View style={styles.cardTopRow}>
                   <View>
-                    <Text style={styles.cardBankTitle}>{c.name || 'CREDIT CARD'}</Text>
-                    <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
+                    <Text style={[styles.cardBankTitle, { color: contrast.inkColor }, halo]}>
+                      {c.name || 'CREDIT CARD'}
+                    </Text>
+                    <Text style={[styles.cardVerifiedTag, { color: contrast.inkSoftColor }, halo]}>
+                      LINKED &amp; VERIFIED
+                    </Text>
                   </View>
                 </View>
 
@@ -2685,7 +2721,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                     </View>
 
                     {/* Contactless Wave SVG */}
-                    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={withAlpha(contrast.inkColor, 0.8)} strokeWidth={2}>
                       <Path d="M8.5 14.5A4.5 4.5 0 0 0 12 16a4.5 4.5 0 0 0 3.5-1.5" />
                       <Path d="M6 12a8.5 8.5 0 0 1 12 0" />
                       <Path d="M3.5 9.5a12.5 12.5 0 0 1 17 0" />
@@ -2693,41 +2729,58 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   </View>
 
                   {/* Monospace Masked Card Number */}
-                  <Text style={styles.cardMaskedDigits}>•••• •••• •••• {c.last || '4821'}</Text>
+                  <Text style={[styles.cardMaskedDigits, { color: contrast.inkColor }, halo]}>
+                    •••• •••• •••• {c.last || '4821'}
+                  </Text>
                 </View>
 
                 {/* Bottom Section: Cardholder, Outstanding & Remove Card Button */}
                 <View style={styles.cardBottomRow}>
                   <View style={styles.cardMetaRow}>
                     <View>
-                      <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                      <Text style={styles.cardMetaValue}>
+                      <Text style={[styles.cardMetaLabel, { color: contrast.inkSoftColor }, halo]}>
+                        CARDHOLDER
+                      </Text>
+                      <Text style={[styles.cardMetaValue, { color: contrast.inkColor }, halo]}>
                         {c.cardholder || (userName ? userName.toUpperCase() : 'CIKKA MEMBER')}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.cardMetaLabel}>OUTSTANDING</Text>
-                      <Text style={styles.cardOutstandingValue}>{c.balance || '₹28,450.00'}</Text>
+                      <Text style={[styles.cardMetaLabel, { color: contrast.inkSoftColor }, halo]}>
+                        OUTSTANDING
+                      </Text>
+                      <Text style={[styles.cardOutstandingValue, { color: contrast.inkColor }, halo]}>
+                        {c.balance || '₹28,450.00'}
+                      </Text>
                     </View>
                   </View>
 
                   {/* Minimal & Visible Remove Saved Card Button (Only if more than 1 card exists) */}
                   {displayCards.length > 1 && (
                     <TouchableOpacity
-                      style={styles.cardRemoveBtn}
+                      style={[
+                        styles.cardRemoveBtn,
+                        contrast.isLight && {
+                          backgroundColor: 'rgba(15, 23, 42, 0.10)',
+                          borderColor: 'rgba(15, 23, 42, 0.18)',
+                        },
+                      ]}
                       activeOpacity={0.75}
                       onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
                     >
-                      <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke={contrast.inkColor} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="3 6 5 6 21 6" />
                         <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                       </Svg>
-                      <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
+                      <Text style={[styles.cardRemoveBtnText, { color: contrast.inkColor }]}>
+                        Remove Saved Card
+                      </Text>
                     </TouchableOpacity>
                   )}
                 </View>
               </View>
-            ))}
+              );
+            })}
           </ScrollView>
         )}
 
@@ -5504,8 +5557,8 @@ const styles = StyleSheet.create({
   proBanner: {
     width: '100%',
     borderRadius: 22,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -5527,10 +5580,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   proSubtitle: {
-    fontSize: 12,
-    color: 'rgba(233, 213, 255, 0.85)',
-    marginTop: 4,
-    lineHeight: 17,
+    fontSize: 11.5,
+    color: 'rgba(233, 213, 255, 0.88)',
+    marginTop: 3,
+    lineHeight: 16.5,
     fontWeight: '500',
   },
   proBtn: {

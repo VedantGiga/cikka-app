@@ -155,7 +155,7 @@ export default function PayScreen({
           name,
           category,
           amount,
-          dateDisplay: [dateShort, category].filter(Boolean).join(' • '),
+          dateDisplay: dateShort,
           dateFull,
           isFailed,
           statusLabel,
@@ -1446,18 +1446,6 @@ export default function PayScreen({
                           <Polyline points="9 18 15 12 9 6" />
                         </Svg>
                       </View>
-                      {item.isFailed && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
-                          <Svg width={isTablet ? Math.round(11 * tScale) : 11} height={isTablet ? Math.round(11 * tScale) : 11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                            <Circle cx="12" cy="12" r="10" />
-                            <Line x1="15" y1="9" x2="9" y2="15" />
-                            <Line x1="9" y1="9" x2="15" y2="15" />
-                          </Svg>
-                          <Text style={{ fontSize: isTablet ? Math.round(11 * tScale) : 11, fontWeight: '700', color: '#e11d48' }}>
-                            Failed
-                          </Text>
-                        </View>
-                      )}
                     </View>
                   </TouchableOpacity>
                 ))}

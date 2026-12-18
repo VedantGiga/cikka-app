@@ -64,7 +64,7 @@ export function CikkaPayFlightControls({
   const fetchUi = fetchCard ? getCardFetchUi(fetchCard, nowMs) : { state: 'eligible' as const };
   const isExhausted = fetchUi.state === 'exhausted' || fetchUi.state === 'dead';
   const isCooldown = fetchUi.state === 'cooldown' || fetchUi.state === 'locked';
-  const lastFetchedLabel = formatLastFetchedAgo(fetchCard?.lastFetchedAt, nowMs) || 'Not fetched yet';
+  const lastFetchedLabel = formatLastFetchedAgo(fetchCard?.lastFetchedAt, nowMs);
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
   const isCompactTabletHeight = isTablet && winHeight < 860;
@@ -183,13 +183,12 @@ export function CikkaPayFlightControls({
                 styles.fetchDuePillBtn,
                 isCooldown && styles.fetchDuePillBtnCooldown,
                 isTablet && {
-                  height: Math.round(44 * tScale),
-                  borderRadius: Math.round(22 * tScale),
-                  paddingHorizontal: Math.round(22 * tScale),
-                  gap: Math.round(8 * tScale),
+                  height: Math.round(32 * tScale),
+                  paddingHorizontal: Math.round(10 * tScale),
+                  gap: Math.round(6 * tScale),
                 },
               ]}
-              activeOpacity={isCooldown ? 1 : 0.8}
+              activeOpacity={isCooldown ? 1 : 0.75}
               disabled={fetchingDue || isCooldown}
               onPress={handleFetchDuePress}
             >
@@ -197,8 +196,8 @@ export function CikkaPayFlightControls({
                 <ActivityIndicator size="small" color="#0f172a" />
               ) : (
                 <Svg
-                  width={isTablet ? Math.round(16 * tScale) : 16}
-                  height={isTablet ? Math.round(16 * tScale) : 16}
+                  width={isTablet ? Math.round(13.5 * tScale) : 13.5}
+                  height={isTablet ? Math.round(13.5 * tScale) : 13.5}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke={isCooldown ? '#64748b' : '#0f172a'}
@@ -214,7 +213,7 @@ export function CikkaPayFlightControls({
                 style={[
                   styles.fetchDuePillText,
                   isCooldown && styles.fetchDuePillTextCooldown,
-                  isTablet && { fontSize: Math.round(15 * tScale) },
+                  isTablet && { fontSize: Math.round(13.5 * tScale) },
                 ]}
               >
                 {fetchingDue ? 'Fetching Due...' : isCooldown ? 'Due Cooldown' : 'Fetch Due'}
@@ -528,22 +527,19 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   fetchDuePillBtn: {
-    height: 44,
-    paddingHorizontal: 22,
-    borderRadius: 22,
-    backgroundColor: '#f3f5f9',
-    borderWidth: 1,
-    borderColor: '#e5e9f2',
+    height: 30,
+    paddingHorizontal: 8,
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   fetchDuePillBtnCooldown: {
     opacity: 0.72,
   },
   fetchDuePillText: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#0f172a',
     letterSpacing: 0.1,

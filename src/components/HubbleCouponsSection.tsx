@@ -2,8 +2,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import {
   ActivityIndicator,
   Alert,
@@ -24,15 +35,6 @@ import {
   useWindowDimensions,
   View
 } from 'react-native';
-import Reanimated, {
-  Easing as ReanimatedEasing,
-  runOnJS,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
@@ -41,13 +43,13 @@ import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useWallet } from '../context/WalletContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
-import { setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
-import { smartSearchCoupons } from '../utils/smartCouponSearch';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { getFloatingNavMetrics } from './home/FloatingBottomNav';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
+import { setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
+import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
 import { runTryAsync } from '@/utils/tryFlow';
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -104,17 +106,7 @@ const FLOAT_BURGER_IMG = require('../../assets/images/rewards-float-burger.png')
 const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.png');
 const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
 const FLOAT_CONTROLLER_IMG = require('../../assets/images/rewards-float-gaming-controller.png');
-const REWARD_TICKET_BARCODE_IMG = require('../../assets/images/reward-ticket-barcode.png');
-
-const TicketBarcode: React.FC = () => (
-  <View style={{ width: '100%', alignItems: 'center' }}>
-    <ExpoImage
-      source={REWARD_TICKET_BARCODE_IMG}
-      style={{ width: '100%', height: 38 }}
-      contentFit="fill"
-    />
-  </View>
-);
+const TICKET_BARCODE_IMG = require('../../assets/images/ticket-barcode.png');
 
 const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
 const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
@@ -1170,45 +1162,40 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const cancelAnim = useState(() => new Animated.Value(0))[0];
   const tickerOpacityAnim = useState(() => new Animated.Value(externalSearch ? 0 : 1))[0];
 
-  // Expandable hero search pill: starts as a compact search-icon circle and expands on tap
+  // Expandable hero search pill: 100% UI-thread GPU transforms (no layout/width animation jank on phone)
   const [isHeroSearchExpanded, setIsHeroSearchExpanded] = useState(Boolean(externalSearch));
-  const heroSearchExpandAnim = useState(() => new Animated.Value(externalSearch ? 1 : 0))[0];
+  const heroExpandedRef = useRef(Boolean(externalSearch));
+  const heroSearchProgress = useSharedValue(externalSearch ? 1 : 0);
 
   const expandHeroSearch = useCallback(() => {
+    if (heroExpandedRef.current) return;
+    heroExpandedRef.current = true;
     setIsHeroSearchExpanded(true);
-    Animated.timing(heroSearchExpandAnim, {
-      toValue: 1,
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished) {
-        searchInputRef.current?.focus();
-      }
+    heroSearchProgress.value = withTiming(1, {
+      duration: 280,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
-  }, [heroSearchExpandAnim]);
+  }, [heroSearchProgress]);
 
   const collapseHeroSearch = useCallback(() => {
     searchInputRef.current?.blur();
     Keyboard.dismiss();
-    Animated.timing(heroSearchExpandAnim, {
-      toValue: 0,
+    if (!heroExpandedRef.current) return;
+    heroExpandedRef.current = false;
+    setIsHeroSearchExpanded(false);
+    heroSearchProgress.value = withTiming(0, {
       duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished) {
-        setIsHeroSearchExpanded(false);
-      }
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
-  }, [heroSearchExpandAnim]);
+  }, [heroSearchProgress]);
 
   useEffect(() => {
-    if (searchTerm.trim().length > 0 && !isHeroSearchExpanded) {
+    if (searchTerm.trim().length > 0 && !heroExpandedRef.current) {
+      heroExpandedRef.current = true;
       setIsHeroSearchExpanded(true);
-      heroSearchExpandAnim.setValue(1);
+      heroSearchProgress.value = 1;
     }
-  }, [searchTerm, isHeroSearchExpanded, heroSearchExpandAnim]);
+  }, [searchTerm, heroSearchProgress]);
 
   // Auto-dismiss keyboard, blur search input, and reset search overlay when tab becomes inactive
   useEffect(() => {
@@ -1223,11 +1210,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }
       if (!searchTerm) {
         tickerOpacityAnim.setValue(1);
+        heroExpandedRef.current = false;
         setIsHeroSearchExpanded(false);
-        heroSearchExpandAnim.setValue(0);
+        heroSearchProgress.value = 0;
       }
     }
-  }, [isActive, isSearchOpen, searchTerm, onSearchOpenChange, searchOverlayAnim, cancelAnim, tickerOpacityAnim, heroSearchExpandAnim]);
+  }, [isActive, isSearchOpen, searchTerm, onSearchOpenChange, searchOverlayAnim, cancelAnim, tickerOpacityAnim, heroSearchProgress]);
 
   const openSearch = useCallback(() => {
     tickerOpacityAnim.setValue(0);
@@ -3205,65 +3193,173 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const heroSearchExpandedWidth = isTablet
     ? Math.max(heroSearchCollapsedWidth + 120, Math.min(winWidth - Math.round(48 * rScale), Math.round(460 * rScale)))
     : Math.max(heroSearchCollapsedWidth + 80, Math.min(winWidth - 32, 368));
-  const animatedHeroPillWidth = heroSearchExpandAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [heroSearchCollapsedWidth, heroSearchExpandedWidth],
-  });
-  const animatedHeroClearOpacity = heroSearchExpandAnim.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [0, 0, 1],
-    extrapolate: 'clamp',
+  const heroSearchInset = (heroSearchExpandedWidth - heroSearchCollapsedWidth) / 2;
+  const heroSearchBarSpan = Math.max(1, heroSearchExpandedWidth - heroSearchHeight + 2);
+  const heroSearchBarMinScale = Math.max(
+    0.01,
+    (heroSearchCollapsedWidth - heroSearchHeight + 2) / heroSearchBarSpan
+  );
+  const heroSearchShadowMinScale = Math.max(0.01, heroSearchCollapsedWidth / heroSearchExpandedWidth);
+
+  const heroPillLeftCapStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillRightCapStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillCenterBarStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scaleX: interpolate(
+          heroSearchProgress.value,
+          [0, 1],
+          [heroSearchBarMinScale, 1],
+          Extrapolation.CLAMP
+        ),
+      },
+    ],
+  }));
+  const heroPillShadowStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scaleX: interpolate(
+          heroSearchProgress.value,
+          [0, 1],
+          [heroSearchShadowMinScale, 1],
+          Extrapolation.CLAMP
+        ),
+      },
+    ],
+  }));
+  const heroPillLeadStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillClearStyle = useAnimatedStyle(() => {
+    const o = interpolate(heroSearchProgress.value, [0.35, 1], [0, 1], Extrapolation.CLAMP);
+    const s = interpolate(heroSearchProgress.value, [0.35, 1], [0.72, 1], Extrapolation.CLAMP);
+    return {
+      opacity: o,
+      transform: [{ translateX: -heroSearchInset * (1 - heroSearchProgress.value) }, { scale: s }],
+    };
   });
 
   return (
     <View style={headlessDetailOnly ? undefined : styles.container}>
       {!headlessDetailOnly && (
         <>
-          {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
-          <View style={styles.contentContainer}>
-            {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
-            <ScrollView
-              ref={gridScrollRef}
-              style={[styles.mainFeedWrap, { overflow: 'hidden' }]}
-              contentContainerStyle={{
-                height: winHeight,
-                paddingTop: topHeroPad,
-                paddingBottom: bottomDockPad,
-                justifyContent: 'space-between',
-              }}
-              scrollEnabled={false}
-              bounces={false}
-              overScrollMode="never"
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
+      {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
+      <View style={styles.contentContainer}>
+        {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
+        <ScrollView
+          ref={gridScrollRef}
+          style={[styles.mainFeedWrap, { overflow: 'hidden' }]}
+          contentContainerStyle={{
+            height: winHeight,
+            paddingTop: topHeroPad,
+            paddingBottom: bottomDockPad,
+            justifyContent: 'space-between',
+          }}
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* 1. Expandable Pill Search Bar (GPU-composited UI-thread capsule expansion) */}
+          <View
+            style={[
+              styles.whiteGreetingPillOuter,
+              { paddingHorizontal: isTablet ? Math.round(24 * rScale) : 16 },
+            ]}
+          >
+            <View
+              style={[
+                styles.whiteSearchOnlyPill,
+                {
+                  width: heroSearchExpandedWidth,
+                  height: heroSearchHeight,
+                },
+              ]}
             >
-              {/* 1. Expandable Pill Search Bar (Compact pill initially, widens on tap/focus) */}
-              <View
+              {/* Soft ambient shadow layer (scaled on GPU, zero seam lines) */}
+              <Reanimated.View
+                pointerEvents="none"
                 style={[
-                  styles.whiteGreetingPillOuter,
-                  { paddingHorizontal: isTablet ? Math.round(24 * rScale) : 16 },
+                  {
+                    position: 'absolute',
+                    left: 4,
+                    right: 4,
+                    top: 5,
+                    height: heroSearchHeight - 4,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: 'rgba(10, 75, 156, 0.12)',
+                  },
+                  heroPillShadowStyle,
                 ]}
+              />
+
+              {/* Seamless 3-piece capsule background: left cap + scaled center + right cap */}
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: heroSearchHeight,
+                    height: heroSearchHeight,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillLeftCapStyle,
+                ]}
+              />
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    right: 0,
+                    top: 0,
+                    width: heroSearchHeight,
+                    height: heroSearchHeight,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillRightCapStyle,
+                ]}
+              />
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    left: heroSearchHeight / 2 - 1,
+                    right: heroSearchHeight / 2 - 1,
+                    top: 0,
+                    height: heroSearchHeight,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillCenterBarStyle,
+                ]}
+              />
+
+              {/* Foreground content row (fixed layout, pure GPU transforms) */}
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingLeft: heroSearchPad,
+                  paddingRight: isTablet ? 16 : 12,
+                }}
               >
-                <Animated.View
-                  style={[
-                    styles.whiteSearchOnlyPill,
-                    {
-                      width: animatedHeroPillWidth,
-                      height: heroSearchHeight,
-                      paddingLeft: heroSearchPad,
-                      paddingRight: isTablet ? 16 : 12,
-                      gap: 10,
-                    },
-                  ]}
-                >
+                <Reanimated.View style={heroPillLeadStyle}>
                   <TouchableOpacity
                     activeOpacity={0.78}
                     onPress={() => {
-                      if (!isHeroSearchExpanded) {
-                        expandHeroSearch();
-                      } else {
-                        searchInputRef.current?.focus();
-                      }
+                      expandHeroSearch();
+                      searchInputRef.current?.focus();
                     }}
                     accessibilityRole="button"
                     accessibilityLabel="Search"
@@ -3282,7 +3378,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       color="#2B8AE8"
                     />
                   </TouchableOpacity>
+                </Reanimated.View>
 
+                <Reanimated.View style={[{ flex: 1, minWidth: 0, height: '100%', marginLeft: 10 }, heroPillLeadStyle]}>
                   <TextInput
                     ref={searchInputRef}
                     style={[
@@ -3295,11 +3393,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     placeholderTextColor="#64748B"
                     cursorColor="#2B8AE8"
                     selectionColor="rgba(43, 138, 232, 0.25)"
-                    onFocus={() => {
-                      if (!isHeroSearchExpanded) {
-                        expandHeroSearch();
-                      }
-                    }}
+                    onFocus={expandHeroSearch}
                     onChangeText={(text) => {
                       setSearchTerm(text);
                     }}
@@ -3317,334 +3411,311 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       }
                     }}
                   />
+                </Reanimated.View>
 
-                  <Animated.View
-                    pointerEvents={isHeroSearchExpanded || searchTerm.length > 0 ? 'auto' : 'none'}
-                    style={{
-                      opacity: searchTerm.length > 0 ? 1 : animatedHeroClearOpacity,
-                      width: isHeroSearchExpanded || searchTerm.length > 0 ? undefined : 0,
-                      overflow: 'hidden',
+                <Reanimated.View
+                  pointerEvents={isHeroSearchExpanded || searchTerm.length > 0 ? 'auto' : 'none'}
+                  style={[{ marginLeft: 6 }, heroPillClearStyle]}
+                >
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (searchTerm.length > 0) {
+                        setSearchTerm('');
+                        setActiveGalleryIndex(0);
+                        searchInputRef.current?.focus();
+                      } else {
+                        collapseHeroSearch();
+                      }
                     }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                    style={styles.whiteSearchClearBtn}
                   >
-                    <TouchableOpacity
-                      onPress={() => {
-                        if (searchTerm.length > 0) {
-                          setSearchTerm('');
-                          setActiveGalleryIndex(0);
-                          searchInputRef.current?.focus();
-                        } else {
-                          collapseHeroSearch();
-                        }
-                      }}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      activeOpacity={0.7}
-                      style={styles.whiteSearchClearBtn}
-                    >
-                      <CikkaIcon name="X" size={12} color="#475569" />
-                    </TouchableOpacity>
-                  </Animated.View>
-                </Animated.View>
+                    <CikkaIcon name="X" size={12} color="#475569" />
+                  </TouchableOpacity>
+                </Reanimated.View>
               </View>
+            </View>
+          </View>
 
-              {/* 2. Sky-Blue Hero Showcase with Floating 3D Icons & Available CI Points */}
-              <View style={[styles.heroShowcaseStage, { height: heroStageHeight }]}>
-                {/* Top-Left: Floating 3D Burger */}
-                <Animated.View
+          {/* 2. Sky-Blue Hero Showcase with Floating 3D Icons & Available CI Points */}
+          <View style={[styles.heroShowcaseStage, { height: heroStageHeight }]}>
+            {/* Top-Left: Floating 3D Burger */}
+            <Animated.View
+              style={[
+                styles.floatAssetBurger,
+                {
+                  width: Math.round(118 * floatScale),
+                  height: Math.round(110 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  top: Math.round(-12 * floatScale),
+                },
+                { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Dining')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_BURGER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Top-Right: Floating 3D Airplane */}
+            <Animated.View
+              style={[
+                styles.floatAssetAirplane,
+                {
+                  width: Math.round(196 * floatScale),
+                  height: Math.round(128 * floatScale),
+                  right: isTablet ? Math.round(-10) : -32,
+                  top: Math.round(-16 * floatScale),
+                },
+                { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Travel')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_AIRPLANE_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Bottom-Left: Floating 3D Travel Bag */}
+            <Animated.View
+              style={[
+                styles.floatAssetTravelBag,
+                {
+                  width: Math.round(122 * floatScale),
+                  height: Math.round(142 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  bottom: Math.round(-46 * floatScale),
+                },
+                { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Fashion')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_TRAVEL_BAG_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Bottom-Right: Floating 3D Gaming Controller */}
+            <Animated.View
+              style={[
+                styles.floatAssetController,
+                {
+                  width: Math.round(128 * floatScale),
+                  height: Math.round(112 * floatScale),
+                  right: isTablet ? Math.round(winWidth * 0.02) : -16,
+                  bottom: Math.round(-38 * floatScale),
+                },
+                { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Gaming')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_CONTROLLER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Center Points Hero matching Reference Screenshot */}
+            <View style={styles.heroCenterStats} pointerEvents="none">
+              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: Math.round(14 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 12 }]}>
+                Available CI Points
+              </Text>
+              <Text
+                style={[
+                  styles.heroPointsBigValue,
+                  isCompactPhone && { fontSize: 52, lineHeight: 56 },
+                  isTablet && {
+                    fontSize: Math.round(72 * Math.min(1.32, rScale)),
+                    lineHeight: Math.round(78 * Math.min(1.32, rScale)),
+                  },
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {availablePointsFormatted}
+              </Text>
+            </View>
+          </View>
+
+          {/* Fixed-height status/breadcrumb slot so Categories & Category Coupons stay at the exact same vertical level */}
+          <View style={styles.categoryBreadcrumbRow}>
+            {isLiveSearching ? (
+              <TouchableOpacity
+                style={styles.categoryBreadcrumbChip}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setSearchTerm('');
+                  setActiveGalleryIndex(0);
+                }}
+              >
+                <Text style={styles.categoryBreadcrumbText}>
+                  {searchSpinResolution.matchCount > 0
+                    ? isSearchRelatedFallback
+                      ? `Related to "${searchTerm.trim()}" · ${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'brand' : 'brands'}`
+                      : `${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'match' : 'matches'} · "${searchSpinResolution.matchedLabel}"`
+                    : `No match for "${searchTerm.trim()}"`}
+                </Text>
+                <CikkaIcon name="X" size={13} color="#FFFFFF" />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.categoryBreadcrumbChip}
+                activeOpacity={0.8}
+                onPress={() => onNavigate?.('all-categories')}
+              >
+                <Text
                   style={[
-                    styles.floatAssetBurger,
-                    {
-                      width: Math.round(118 * floatScale),
-                      height: Math.round(110 * floatScale),
-                      left: isTablet ? Math.round(winWidth * 0.03) : -12,
-                      top: Math.round(-12 * floatScale),
-                    },
-                    { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
+                    styles.categoryBreadcrumbText,
+                    isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
                   ]}
                 >
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => handleSelectCategoryShortcut('Dining')}
-                    style={StyleSheet.absoluteFillObject}
-                  >
-                    <ExpoImage source={FLOAT_BURGER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
-                  </TouchableOpacity>
-                </Animated.View>
+                  521 Brands  •  All Brands
+                </Text>
+                <CikkaIcon name="ChevronRight" size={isTablet ? 16 : 14} color="#FFFFFF" />
+              </TouchableOpacity>
+            )}
+          </View>
 
-                {/* Top-Right: Floating 3D Airplane */}
-                <Animated.View
+          {/* 3. Tilted Glassmorphic 3D Arc Carousel: Categories Mode -> Category Products/Brands Mode / Search Results */}
+          {!isLiveSearching && !isCategoryBrowseMode && loading && brands.length === 0 ? (
+            <View style={[styles.carouselFallbackWrap, { height: carouselContainerHeight }]}>
+              <ActivityIndicator size="large" color="#FFFFFF" />
+            </View>
+          ) : effectiveCarouselItems.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <CikkaIcon name={isLiveSearching ? 'Search' : 'Gift'} size={40} color="#FFFFFF" />
+              <Text style={styles.emptyText}>
+                {isLiveSearching
+                  ? `No coupons or categories found for "${searchTerm.trim()}"`
+                  : `No brands found in ${activeCategory}`}
+              </Text>
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={() => {
+                  if (isLiveSearching) {
+                    setSearchTerm('');
+                    setActiveGalleryIndex(0);
+                  } else {
+                    handleSelectCategoryShortcut('All Categories');
+                  }
+                }}
+              >
+                <Text style={styles.resetBtnText}>
+                  {isLiveSearching ? 'Clear Search' : 'Back to Categories'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={{ width: '100%', alignItems: 'center', zIndex: 10 }}>
+              <CircularGallery
+                items={effectiveCarouselItems}
+                isActive={isActive}
+                bend={5.6}
+                gap={-0.07}
+                textColor="#ffffff"
+                borderRadius={0.05}
+                scrollEase={0.08}
+                containerHeight={carouselContainerHeight}
+                resetKey={`${activeCategory}::${isLiveSearching ? searchTerm.trim().toLowerCase() : ''}`}
+                jumpRequest={galleryJumpRequest}
+                onActiveChange={handleCarouselActiveChange}
+                onItemClick={(item, index) => {
+                  if (item.cardMode === 'category' && item.catKey) {
+                    handleSelectCategoryShortcut(item.catKey);
+                    return;
+                  }
+                  const pool = [...allCatalogBrands, ...realCouponSource, ...INITIAL_FEATURED_BRANDS];
+                  const found =
+                    (item.id && pool.find((b) => b.id === item.id)) ||
+                    displayedBrands[index] ||
+                    realCouponSource[index];
+                  if (found) handleSelectBrand(found);
+                }}
+              />
+
+              {/* Pagination Dots matching Image 2 */}
+              {maxVisibleDots > 1 && (
+                <View style={styles.paginationDotsRow}>
+                  {Array.from({ length: maxVisibleDots }).map((_, dotIdx) => {
+                    const isActiveDot = dotIdx === activeDotIdx;
+                    return (
+                      <TouchableOpacity
+                        key={`dot_${dotIdx}`}
+                        activeOpacity={0.8}
+                        onPress={() => handlePaginationDotPress(dotIdx)}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                      >
+                        <View
+                          style={[
+                            styles.paginationDot,
+                            isActiveDot && styles.paginationDotActive,
+                          ]}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Primary Pill CTA Button matching Image 2 */}
+              {activeCarouselItem && (
+                <TouchableOpacity
                   style={[
-                    styles.floatAssetAirplane,
-                    {
-                      width: Math.round(196 * floatScale),
-                      height: Math.round(128 * floatScale),
-                      right: isTablet ? Math.round(-10) : -32,
-                      top: Math.round(-16 * floatScale),
+                    styles.primaryCtaPillBtn,
+                    isTablet && {
+                      paddingLeft: Math.round(20 * Math.min(1.25, rScale)),
+                      paddingRight: Math.round(14 * Math.min(1.25, rScale)),
+                      paddingVertical: Math.round(10 * Math.min(1.25, rScale)),
+                      gap: 10,
                     },
-                    { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
                   ]}
+                  activeOpacity={0.88}
+                  onPress={handlePrimaryCtaPress}
                 >
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => handleSelectCategoryShortcut('Travel')}
-                    style={StyleSheet.absoluteFillObject}
-                  >
-                    <ExpoImage source={FLOAT_AIRPLANE_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Bottom-Left: Floating 3D Travel Bag */}
-                <Animated.View
-                  style={[
-                    styles.floatAssetTravelBag,
-                    {
-                      width: Math.round(122 * floatScale),
-                      height: Math.round(142 * floatScale),
-                      left: isTablet ? Math.round(winWidth * 0.03) : -12,
-                      bottom: Math.round(-46 * floatScale),
-                    },
-                    { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => handleSelectCategoryShortcut('Fashion')}
-                    style={StyleSheet.absoluteFillObject}
-                  >
-                    <ExpoImage source={FLOAT_TRAVEL_BAG_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Bottom-Right: Floating 3D Gaming Controller */}
-                <Animated.View
-                  style={[
-                    styles.floatAssetController,
-                    {
-                      width: Math.round(128 * floatScale),
-                      height: Math.round(112 * floatScale),
-                      right: isTablet ? Math.round(winWidth * 0.02) : -16,
-                      bottom: Math.round(-38 * floatScale),
-                    },
-                    { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => handleSelectCategoryShortcut('Gaming')}
-                    style={StyleSheet.absoluteFillObject}
-                  >
-                    <ExpoImage source={FLOAT_CONTROLLER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
-                  </TouchableOpacity>
-                </Animated.View>
-
-                {/* Center Points Hero matching Reference Screenshot */}
-                <View style={styles.heroCenterStats} pointerEvents="none">
-                  <Text style={[styles.heroPointsCaption, isTablet && { fontSize: Math.round(14 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 12 }]}>
-                    Available CI Points
-                  </Text>
                   <Text
                     style={[
-                      styles.heroPointsBigValue,
-                      isCompactPhone && { fontSize: 52, lineHeight: 56 },
+                      styles.primaryCtaPillText,
                       isTablet && {
-                        fontSize: Math.round(72 * Math.min(1.32, rScale)),
-                        lineHeight: Math.round(78 * Math.min(1.32, rScale)),
+                        fontSize: Math.round(14 * Math.min(1.25, rScale)),
+                        maxWidth: 280,
                       },
                     ]}
                     numberOfLines={1}
-                    adjustsFontSizeToFit
                   >
-                    {availablePointsFormatted}
+                    {activeCarouselItem.cardMode === 'category'
+                      ? `Explore ${activeCarouselItem.text || 'category'}`
+                      : `Redeem ${activeCarouselItem.text || 'voucher'}`}
                   </Text>
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={openWalletWithdraw}
-                    style={styles.heroWithdrawBtn}
-                    accessibilityRole="button"
+                  <View
+                    style={[
+                      styles.primaryCtaArrowBox,
+                      isTablet && {
+                        width: Math.round(21 * Math.min(1.2, rScale)),
+                        height: Math.round(21 * Math.min(1.2, rScale)),
+                      },
+                    ]}
                   >
-                    <Text
-                      style={[
-                        styles.heroWithdrawBtnText,
-                        isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
-                        isCompactPhone && { fontSize: 11.5 },
-                      ]}
-                    >
-                      Withdraw from Rewards Wallet &gt;
-                    </Text>
-                  </TouchableOpacity>
-                  {walletOnlyPoints > 0 && availableCiPoints < Math.max(calculatedPts, 1) ? (
-                    <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 6, textAlign: 'center' }}>
-                      {`Rewards Wallet has ${walletOnlyPoints.toLocaleString('en-IN')} pts. Withdraw points from Rewards Wallet to spend them here.`}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              {/* Fixed-height status/breadcrumb slot so Categories & Category Coupons stay at the exact same vertical level */}
-              <View style={styles.categoryBreadcrumbRow}>
-                {isLiveSearching ? (
-                  <TouchableOpacity
-                    style={styles.categoryBreadcrumbChip}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setSearchTerm('');
-                      setActiveGalleryIndex(0);
-                    }}
-                  >
-                    <Text style={styles.categoryBreadcrumbText}>
-                      {searchSpinResolution.matchCount > 0
-                        ? isSearchRelatedFallback
-                          ? `Related to "${searchTerm.trim()}" · ${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'brand' : 'brands'}`
-                          : `${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'match' : 'matches'} · "${searchSpinResolution.matchedLabel}"`
-                        : `No match for "${searchTerm.trim()}"`}
-                    </Text>
-                    <CikkaIcon name="X" size={13} color="#FFFFFF" />
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    style={styles.categoryBreadcrumbChip}
-                    activeOpacity={0.8}
-                    onPress={() => onNavigate?.('all-categories')}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryBreadcrumbText,
-                        isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
-                      ]}
-                    >
-                      521 Brands  •  All Brands
-                    </Text>
-                    <CikkaIcon name="ChevronRight" size={isTablet ? 16 : 14} color="#FFFFFF" />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* 3. Tilted Glassmorphic 3D Arc Carousel: Categories Mode -> Category Products/Brands Mode / Search Results */}
-              {!isLiveSearching && !isCategoryBrowseMode && loading && brands.length === 0 ? (
-                <View style={[styles.carouselFallbackWrap, { height: carouselContainerHeight }]}>
-                  <ActivityIndicator size="large" color="#FFFFFF" />
-                </View>
-              ) : effectiveCarouselItems.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <CikkaIcon name={isLiveSearching ? 'Search' : 'Gift'} size={40} color="#FFFFFF" />
-                  <Text style={styles.emptyText}>
-                    {isLiveSearching
-                      ? `No coupons or categories found for "${searchTerm.trim()}"`
-                      : `No brands found in ${activeCategory}`}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.resetBtn}
-                    onPress={() => {
-                      if (isLiveSearching) {
-                        setSearchTerm('');
-                        setActiveGalleryIndex(0);
-                      } else {
-                        handleSelectCategoryShortcut('All Categories');
-                      }
-                    }}
-                  >
-                    <Text style={styles.resetBtnText}>
-                      {isLiveSearching ? 'Clear Search' : 'Back to Categories'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={{ width: '100%', alignItems: 'center', zIndex: 10 }}>
-                  <CircularGallery
-                    items={effectiveCarouselItems}
-                    isActive={isActive}
-                    bend={5.6}
-                    gap={-0.07}
-                    textColor="#ffffff"
-                    borderRadius={0.05}
-                    scrollEase={0.08}
-                    containerHeight={carouselContainerHeight}
-                    resetKey={`${activeCategory}::${isLiveSearching ? searchTerm.trim().toLowerCase() : ''}`}
-                    jumpRequest={galleryJumpRequest}
-                    onActiveChange={handleCarouselActiveChange}
-                    onItemClick={(item, index) => {
-                      if (item.cardMode === 'category' && item.catKey) {
-                        handleSelectCategoryShortcut(item.catKey);
-                        return;
-                      }
-                      const pool = [...allCatalogBrands, ...realCouponSource, ...INITIAL_FEATURED_BRANDS];
-                      const found =
-                        (item.id && pool.find((b) => b.id === item.id)) ||
-                        displayedBrands[index] ||
-                        realCouponSource[index];
-                      if (found) handleSelectBrand(found);
-                    }}
-                  />
-
-                  {/* Pagination Dots matching Image 2 */}
-                  {maxVisibleDots > 1 && (
-                    <View style={styles.paginationDotsRow}>
-                      {Array.from({ length: maxVisibleDots }).map((_, dotIdx) => {
-                        const isActiveDot = dotIdx === activeDotIdx;
-                        return (
-                          <TouchableOpacity
-                            key={`dot_${dotIdx}`}
-                            activeOpacity={0.8}
-                            onPress={() => handlePaginationDotPress(dotIdx)}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          >
-                            <View
-                              style={[
-                                styles.paginationDot,
-                                isActiveDot && styles.paginationDotActive,
-                              ]}
-                            />
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  )}
-
-                  {/* Primary Pill CTA Button matching Image 2 */}
-                  {activeCarouselItem && (
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryCtaPillBtn,
-                        isTablet && {
-                          paddingLeft: Math.round(20 * Math.min(1.25, rScale)),
-                          paddingRight: Math.round(14 * Math.min(1.25, rScale)),
-                          paddingVertical: Math.round(10 * Math.min(1.25, rScale)),
-                          gap: 10,
-                        },
-                      ]}
-                      activeOpacity={0.88}
-                      onPress={handlePrimaryCtaPress}
-                    >
-                      <Text
-                        style={[
-                          styles.primaryCtaPillText,
-                          isTablet && {
-                            fontSize: Math.round(14 * Math.min(1.25, rScale)),
-                            maxWidth: 280,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {activeCarouselItem.cardMode === 'category'
-                          ? `Explore ${activeCarouselItem.text || 'category'}`
-                          : `Redeem ${activeCarouselItem.text || 'voucher'}`}
-                      </Text>
-                      <View
-                        style={[
-                          styles.primaryCtaArrowBox,
-                          isTablet && {
-                            width: Math.round(21 * Math.min(1.2, rScale)),
-                            height: Math.round(21 * Math.min(1.2, rScale)),
-                          },
-                        ]}
-                      >
-                        <CikkaIcon name="ArrowRight" size={isTablet ? 13 : 11} color="#0A4BFF" />
-                      </View>
-                    </TouchableOpacity>
-                  )}
-                </View>
+                    <CikkaIcon name="ArrowRight" size={isTablet ? 13 : 11} color="#0A4BFF" />
+                  </View>
+                </TouchableOpacity>
               )}
-            </ScrollView>
-          </View>
+            </View>
+          )}
+        </ScrollView>
+      </View>
         </>
       )}
 
@@ -3704,7 +3775,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   {selectedBrand.title}
                 </Text>
 
-                {/* Sharing is only offered after redemption; spacer keeps the title centred. */}
+                {/* Sharing only after redemption; spacer keeps title centred. */}
                 <View style={{ width: 38, height: 38 }} />
               </View>
 
@@ -3843,11 +3914,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             style={[
                               styles.heroAmountTextInput,
                               {
-                                // While typing the width must NOT track the digit count: the text would render in the old
-                                // (narrower) box for a frame and the first digit looked hidden. A fixed 6-digit box avoids that.
-                                width: isAmountFocused
-                                  ? 150
-                                  : Math.max(64, (String(denomination).length || 1) * 23 + 12),
+                                width: isAmountFocused ? 150 : Math.max(64, (String(denomination).length || 1) * 23 + 12),
                               },
                             ]}
                             value={isAmountFocused ? customAmountInput : String(denomination)}
@@ -3933,21 +4000,20 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     {/* SECTION 2: Points Breakdown, Validity & Usage Details */}
                     <View style={styles.ticketMiddleSection}>
                       <View style={styles.ticketTimingRow}>
-                        <View style={{ flex: 1, alignItems: 'flex-start' }}>
-                          <Text style={styles.ticketBigStat} numberOfLines={1}>{calculatedPts.toLocaleString()} Pts</Text>
-                          <Text style={styles.ticketSubStat} numberOfLines={1}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.ticketBigStat}>{calculatedPts.toLocaleString()} Pts</Text>
+                          <Text style={styles.ticketSubStat}>
                             {`Face value ₹${Number(denomination).toLocaleString('en-IN')}`}
                           </Text>
                         </View>
 
-                        <View style={[styles.ticketMidDurationWrap, { marginHorizontal: 8 }]}>
+                        <View style={styles.ticketMidDurationWrap}>
                           <Text style={styles.ticketDurationText}>Instant</Text>
                         </View>
 
                         <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                          <Text style={styles.ticketBigStat} numberOfLines={1}>{availableCiPoints.toLocaleString()}</Text>
+                          <Text style={styles.ticketBigStat}>{availableCiPoints.toLocaleString()}</Text>
                           <Text
-                            numberOfLines={1}
                             style={[
                               styles.ticketSubStat,
                               { color: hasSufficientPoints ? '#10B981' : '#EF4444', fontWeight: '700' },
@@ -3955,6 +4021,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                           >
                             {hasSufficientPoints ? 'Available Pts' : `Need ${pointsShortfall.toLocaleString()} more`}
                           </Text>
+                          {!hasSufficientPoints && walletOnlyPoints > 0 ? (
+                            <TouchableOpacity onPress={openWalletWithdraw} activeOpacity={0.8}>
+                              <Text style={[styles.ticketSubStat, { color: '#6366F1', fontWeight: '700' }]}>
+                                Withdraw points from Rewards Wallet
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
                       </View>
 
@@ -4002,7 +4075,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                     {/* SECTION 3: Bottom Ticket Barcode Strip */}
                     <View style={styles.ticketBarcodeSection}>
-                      <TicketBarcode />
+                      <ExpoImage
+                        source={TICKET_BARCODE_IMG}
+                        style={{ width: '100%', height: 42 }}
+                        contentFit="fill"
+                        cachePolicy="memory-disk"
+                      />
                       {redeemError ? (
                         <Text style={styles.redeemErrorText}>{redeemError}</Text>
                       ) : null}
@@ -4187,7 +4265,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* C. INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) */}
               {/* ========================================================================= */}
               {renderInfoBottomSheet(selectedBrand || generatedVoucher?.brand || null)}
-
             </View>
           );
         })()}
@@ -4427,7 +4504,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                     {/* SECTION 3: Bottom Ticket Barcode Strip */}
                     <View style={styles.ticketBarcodeSection}>
-                      <TicketBarcode />
+                      <ExpoImage
+                        source={TICKET_BARCODE_IMG}
+                        style={{ width: '100%', height: 42 }}
+                        contentFit="fill"
+                        cachePolicy="memory-disk"
+                      />
                     </View>
                   </Animated.View>
 
@@ -4722,18 +4804,9 @@ const styles = StyleSheet.create({
     zIndex: 25,
   },
   whiteSearchOnlyPill: {
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 0,
-    overflow: 'hidden',
     position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#0A4B9C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 3,
+    backgroundColor: 'transparent',
+    overflow: 'visible',
   },
   whiteSearchIconCircle: {
     width: 38,
@@ -6122,14 +6195,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
     maxWidth: '100%',
-  },
-  ticketBarcodeCaption: {
-    marginTop: 5,
-    color: '#334155',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 3.2,
-    textAlign: 'center',
   },
   ticketFlipStage: {
     position: 'relative',

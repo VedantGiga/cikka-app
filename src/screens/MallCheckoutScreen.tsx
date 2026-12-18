@@ -3557,8 +3557,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-            {/* Solid white bottom skirt extending below so no gap shows when lifted */}
-            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#ffffff' }]} pointerEvents="none" />
+            {/* Solid mist bottom skirt extending below so no blur/gap shows when lifted */}
+            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#F3F3F6' }]} pointerEvents="none" />
+            <LinearGradient
+              colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+              locations={[0, 0.2, 0.42, 0.72]}
+              style={[StyleSheet.absoluteFillObject, { top: -2 }]}
+              pointerEvents="none"
+            />
             <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
             <View style={styles.sheetHeaderRow}>
               <View style={styles.addrHeaderLeft}>
@@ -5149,8 +5155,7 @@ const styles = StyleSheet.create({
   addrGradientSheet: {
     backgroundColor: '#ffffff',
     overflow: 'hidden',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(15, 23, 42, 0.06)',
+    borderWidth: 0,
   },
   sheetHandle: {
     width: 36,
@@ -5378,19 +5383,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 0,
+    backgroundColor: '#ffffff',
     gap: 10,
   },
   addressItemBoxActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
+    backgroundColor: '#ffffff',
   },
   addressItemBoxInactive: {
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
   },
   addrListIconWrap: {
     width: 32,

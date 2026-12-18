@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -15,13 +15,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Line } from 'react-native-svg';
+import Svg, { Path, Line, Polyline, Rect } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { RemoveCardConfirmModal } from '@/components/pay/RemoveCardConfirmModal';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
+import { HoldToDeleteButton } from '@/components/pay/HoldToDeleteButton';
 import { useCards, AppCardItem } from '@/context/CardContext';
-import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { CardArtLayer, loadPresetArtMap, presetArtKey } from '@/components/card/LifestyleCardArt';
 import CardStack, { CardStackItem, mapSavedCardsToStackItems } from '@/components/card/CardStack';
+import { AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
+import { resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
+import { CardArtMap, getPalette, loadCardArtMap } from '@/constants/cardAtelier';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -50,9 +56,24 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   const { cards, removeCard } = useCards();
   const [cardToRemove, setCardToRemove] = useState<AppCardItem | null>(null);
   const [selectedCard, setSelectedCard] = useState<AppCardItem | null>(null);
+  const [cardArtMap, setCardArtMap] = useState<CardArtMap>({});
+  const [presetArtMap, setPresetArtMap] = useState<Record<string, string>>({});
   const expandAnim = useRef(new Animated.Value(0)).current;
   const isAnimatingRef = useRef(false);
-  const stackCards = useMemo(() => mapSavedCardsToStackItems(cards), [cards]);
+
+  useEffect(() => {
+    let alive = true;
+    loadCardArtMap().then((m) => alive && setCardArtMap(m));
+    loadPresetArtMap().then((m) => alive && setPresetArtMap(m));
+    return () => {
+      alive = false;
+    };
+  }, [cards.length]);
+
+  const stackCards = useMemo(
+    () => mapSavedCardsToStackItems(cards, { artMap: cardArtMap, presetArtMap }),
+    [cards, cardArtMap, presetArtMap]
+  );
 
   const unit = SCREEN_WIDTH / 356;
   const cardW = 296 * unit;
@@ -104,9 +125,29 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     });
   };
 
-  const selectedArtId = selectedCard ? cardArtForSavedCard(selectedCard) : undefined;
+  const selectedAtelierArt = selectedCard ? cardArtMap[selectedCard.id] : undefined;
+  const selectedAtelierPalette = selectedAtelierArt ? getPalette(selectedAtelierArt.paletteId) : null;
+  const selectedArtId =
+    selectedCard && !selectedAtelierArt
+      ? cardArtForSavedCard(selectedCard) || presetArtMap[presetArtKey(selectedCard)]
+      : undefined;
+  const selectedGradient = selectedCard ? resolveBankGradient(selectedCard) : undefined;
   const selectedBgColor =
-    (selectedCard?.gradient && selectedCard.gradient[0]) || selectedCard?.color || '#18181b';
+    (selectedAtelierPalette && selectedAtelierPalette.colors[0]) ||
+    (selectedGradient && selectedGradient[0]) ||
+    (selectedCard?.gradient && selectedCard.gradient[0]) ||
+    selectedCard?.color ||
+    '#18181b';
+  const selectedContrast = useMemo(
+    () =>
+      resolveCardContrast({
+        artId: selectedArtId,
+        palette: selectedAtelierPalette,
+        colors: selectedGradient ?? selectedCard?.gradient,
+        color: selectedBgColor,
+      }),
+    [selectedArtId, selectedAtelierPalette, selectedGradient, selectedCard?.gradient, selectedBgColor]
+  );
 
   const cardTranslateY = expandAnim.interpolate({
     inputRange: [0, 0.45, 1],
@@ -229,28 +270,84 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   },
                 ]}
               >
-                {selectedArtId ? (
+                {!selectedArtId && !selectedAtelierArt && selectedGradient ? (
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={selectedGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
+
+                {selectedAtelierArt ? (
+                  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                    <AtelierSkin art={selectedAtelierArt} />
+                  </View>
+                ) : selectedArtId ? (
                   <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                     <CardArtLayer artId={selectedArtId} />
-                    <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.22)' }]} />
+                    {selectedContrast.artScrimColor ? (
+                      <View
+                        style={[
+                          StyleSheet.absoluteFill,
+                          { backgroundColor: selectedContrast.artScrimColor },
+                        ]}
+                      />
+                    ) : null}
                   </View>
                 ) : null}
 
                 <View style={[styles.vertCardInner, { padding: 18 * unit }]}>
                   <View>
-                    <Text style={[styles.vertBankName, { fontSize: 18 * unit }]} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.vertBankName,
+                        { fontSize: 18 * unit, color: selectedContrast.topLeftInk },
+                        selectedArtId ? textHaloForInk(selectedContrast.topLeftInk) : null,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {selectedCard.bankName || selectedCard.name}
                     </Text>
-                    <Text style={[styles.vertCardStatus, { fontSize: 12 * unit }]} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.vertCardStatus,
+                        {
+                          fontSize: 12 * unit,
+                          color: withAlpha(
+                            selectedContrast.topLeftInk,
+                            selectedContrast.isLight ? 0.74 : 0.78
+                          ),
+                        },
+                        selectedArtId ? textHaloForInk(selectedContrast.topLeftInk) : null,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {selectedCard.name}
                     </Text>
                   </View>
 
                   <View style={styles.vertCardFooter}>
-                    <Text style={[styles.vertCardNumber, { fontSize: 13 * unit }]}>
+                    <Text
+                      style={[
+                        styles.vertCardNumber,
+                        { fontSize: 13 * unit, color: selectedContrast.bottomLeftInk },
+                        selectedArtId ? textHaloForInk(selectedContrast.bottomLeftInk) : null,
+                      ]}
+                    >
                       •••• •••• •••• {selectedCard.last4}
                     </Text>
-                    <Text style={[styles.vertMetaValue, { fontSize: 11 * unit }]}>
+                    <Text
+                      style={[
+                        styles.vertMetaValue,
+                        {
+                          fontSize: 11 * unit,
+                          color: withAlpha(selectedContrast.bottomRightInk, 0.84),
+                        },
+                        selectedArtId ? textHaloForInk(selectedContrast.bottomRightInk) : null,
+                      ]}
+                    >
                       EXP {selectedCard.expiry}
                     </Text>
                   </View>
@@ -581,59 +678,75 @@ const styles = StyleSheet.create({
     shadowRadius: 30,
     elevation: 24,
   },
-  warningIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#fee2e2',
+  warningCloseBtn: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f4f5f8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+  },
+  warningIconPlain: {
+    marginBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   warningSheetTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '800',
     color: '#0f172a',
-    letterSpacing: -0.3,
-    marginBottom: 8,
+    letterSpacing: -0.4,
+    marginBottom: 10,
     textAlign: 'center',
   },
-  warningSheetDesc: {
-    fontSize: 14,
-    color: '#4b5563',
-    lineHeight: 20,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  warningConfirmBtn: {
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: '#09090b',
+  warningCardPill: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 12,
+    maxWidth: '100%',
   },
-  warningConfirmBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.2,
+  warningCardPillName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e293b',
+    flexShrink: 1,
+  },
+  warningCardPillDigits: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748b',
+    fontVariant: ['tabular-nums'],
+  },
+  warningSheetDesc: {
+    fontSize: 13.5,
+    color: '#64748b',
+    lineHeight: 19.5,
+    textAlign: 'center',
+    fontWeight: '500',
+    maxWidth: 256,
   },
   warningCancelBtn: {
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   warningCancelBtnText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
+    fontWeight: '600',
+    color: '#64748b',
   },
   emptyWrap: {
     alignItems: 'center',

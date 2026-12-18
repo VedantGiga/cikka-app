@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
@@ -11,10 +12,14 @@ import Reanimated, {
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
-import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { LinearGradient } from 'expo-linear-gradient';
+import { CardArtLayer, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
+import { CardArtMap, CardArtStyle, getPalette } from '@/constants/cardAtelier';
 import { AppCardItem } from '@/context/CardContext';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
 export interface CardStackItem {
   id: string;
@@ -23,8 +28,14 @@ export interface CardStackItem {
   last4?: string;
   expiry?: string;
   color: string;
+  gradient?: readonly [string, string, ...string[]];
   ink: string;
+  topRightInk?: string;
+  bottomLeftInk?: string;
+  bottomRightInk?: string;
+  isLight?: boolean;
   artId?: string;
+  atelierArt?: CardArtStyle;
 }
 
 const SAMPLE_CARDS: CardStackItem[] = [
@@ -65,11 +76,56 @@ const FALLBACK_PALETTES = [
   { color: '#E86C51', ink: '#21120E' },
 ];
 
-export function mapSavedCardsToStackItems(savedCards: AppCardItem[]): CardStackItem[] {
+function resolveSavedCardGradient(
+  card: AppCardItem,
+  fallbackColor: string
+): readonly [string, string, ...string[]] | undefined {
+  const rawName = (card.name || '').toLowerCase().trim();
+  const rawBank = (card.bankName || '').toLowerCase().trim();
+  const rawType = (card.bankType || '').toLowerCase().trim();
+
+  const match = CIKKA_BANKS.find((b) => {
+    if (b.id === 'other') return false;
+    if (rawType && b.id === rawType) return true;
+    if (rawName && (rawName.includes(b.id) || b.name.toLowerCase().includes(rawName))) return true;
+    if (rawBank && (rawBank.includes(b.id) || b.name.toLowerCase().includes(rawBank))) return true;
+    return false;
+  });
+
+  if (match) return match.bgGradient;
+  if (card.gradient && card.gradient.length >= 2) {
+    return card.gradient as readonly [string, string, ...string[]];
+  }
+  if (card.color) return [card.color, fallbackColor];
+  return undefined;
+}
+
+export function mapSavedCardsToStackItems(
+  savedCards: AppCardItem[],
+  options?: { artMap?: CardArtMap; presetArtMap?: Record<string, string> }
+): CardStackItem[] {
   return savedCards.map((card, i) => {
     const palette = FALLBACK_PALETTES[i % FALLBACK_PALETTES.length];
-    const artId = cardArtForSavedCard(card);
-    const bgColor = (card.gradient && card.gradient[0]) || card.color || palette.color;
+    const atelierArt = options?.artMap?.[card.id];
+    const atelierPalette = atelierArt ? getPalette(atelierArt.paletteId) : null;
+    const artId = !atelierArt
+      ? cardArtForSavedCard(card) || options?.presetArtMap?.[presetArtKey(card)]
+      : undefined;
+    const gradient = resolveSavedCardGradient(card, palette.color);
+    const bgColor =
+      (atelierPalette && atelierPalette.colors[0]) ||
+      (gradient && gradient[0]) ||
+      (card.gradient && card.gradient[0]) ||
+      card.color ||
+      palette.color;
+
+    const contrast = resolveCardContrast({
+      artId,
+      palette: atelierPalette,
+      colors: gradient ?? card.gradient,
+      color: bgColor,
+    });
+
     return {
       id: card.id,
       title: card.bankName || card.name || 'Credit Card',
@@ -77,8 +133,14 @@ export function mapSavedCardsToStackItems(savedCards: AppCardItem[]): CardStackI
       last4: card.last4,
       expiry: card.expiry,
       color: bgColor,
-      ink: artId ? '#FFFFFF' : palette.ink,
+      gradient,
+      ink: contrast.inkColor,
+      topRightInk: contrast.topRightInk,
+      bottomLeftInk: contrast.bottomLeftInk,
+      bottomRightInk: contrast.bottomRightInk,
+      isLight: contrast.isLight,
       artId,
+      atelierArt,
     };
   });
 }
@@ -150,6 +212,24 @@ const StackCard = React.memo(function StackCard({
     ],
   }));
 
+  const contrast = useMemo(
+    () =>
+      resolveCardContrast({
+        artId: card.artId,
+        palette: card.atelierArt ? getPalette(card.atelierArt.paletteId) : null,
+        colors: card.gradient,
+        color: card.color,
+        preferredInk: card.ink,
+      }),
+    [card.artId, card.atelierArt, card.gradient, card.color, card.ink]
+  );
+
+  const titleInk = card.ink ? contrast.topLeftInk : contrast.inkColor;
+  const subInk = withAlpha(titleInk, contrast.isLight ? 0.74 : 0.78);
+  const numberInk = card.bottomLeftInk ?? contrast.bottomLeftInk;
+  const expiryInk = withAlpha(card.bottomRightInk ?? contrast.bottomRightInk, 0.82);
+  const hasArtOverlay = Boolean(card.artId);
+
   return (
     <Reanimated.View
       pointerEvents="none"
@@ -168,21 +248,47 @@ const StackCard = React.memo(function StackCard({
         animatedStyle,
       ]}
     >
-      {card.artId ? (
+      {!card.artId && !card.atelierArt && card.gradient && card.gradient.length >= 2 ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={card.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+
+      {card.atelierArt ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <AtelierSkin art={card.atelierArt} />
+        </View>
+      ) : card.artId ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <CardArtLayer artId={card.artId} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.08)' }]} />
+          {contrast.artScrimColor ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: contrast.artScrimColor }]} />
+          ) : null}
         </View>
       ) : null}
 
       <View style={[styles.cardInner, { padding: 18 * unit }]}>
         <View>
-          <Text numberOfLines={1} style={[styles.title, { color: card.ink, fontSize: 18 * unit }]}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.title,
+              { color: titleInk, fontSize: 18 * unit },
+              hasArtOverlay ? textHaloForInk(titleInk) : null,
+            ]}
+          >
             {card.title}
           </Text>
           <Text
             numberOfLines={1}
-            style={{ color: card.ink, opacity: 0.78, fontSize: 12 * unit, marginTop: 2 * unit }}
+            style={[
+              { color: subInk, fontSize: 12 * unit, marginTop: 2 * unit },
+              hasArtOverlay ? textHaloForInk(titleInk) : null,
+            ]}
           >
             {card.subtitle}
           </Text>
@@ -190,11 +296,23 @@ const StackCard = React.memo(function StackCard({
 
         {card.last4 ? (
           <View style={styles.cardBottomRow}>
-            <Text style={[styles.cardNumber, { color: card.ink, fontSize: 13 * unit }]}>
+            <Text
+              style={[
+                styles.cardNumber,
+                { color: numberInk, fontSize: 13 * unit },
+                hasArtOverlay ? textHaloForInk(numberInk) : null,
+              ]}
+            >
               •••• •••• •••• {card.last4}
             </Text>
             {card.expiry ? (
-              <Text style={[styles.cardExpiry, { color: card.ink, opacity: 0.75, fontSize: 11 * unit }]}>
+              <Text
+                style={[
+                  styles.cardExpiry,
+                  { color: expiryInk, fontSize: 11 * unit },
+                  hasArtOverlay ? textHaloForInk(card.bottomRightInk ?? contrast.bottomRightInk) : null,
+                ]}
+              >
                 EXP {card.expiry}
               </Text>
             ) : null}

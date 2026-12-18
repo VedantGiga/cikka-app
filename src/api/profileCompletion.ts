@@ -30,13 +30,19 @@ export async function saveProfileDetails(input: { email?: string }): Promise<Pro
 }
 
 export async function sendAlternatePhoneOtp(phone: string): Promise<{ sentTo: string | null; mock?: boolean }> {
-  const res: any = await apiRequest(`${BASE}/alternate-phone/send-otp`, { method: 'POST', body: JSON.stringify({ phone }) });
+  const res: any = await apiRequest(`${BASE}/alternate-phone/send-otp`, {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
   return res?.data ?? res;
 }
 
 export async function verifyAlternatePhoneOtp(phone: string, otp: string): Promise<ProfileCompletionStatus> {
   return unwrap(
-    await apiRequest(`${BASE}/alternate-phone/verify`, { method: 'POST', body: JSON.stringify({ phone, otp }) })
+    await apiRequest(`${BASE}/alternate-phone/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ phone, otp }),
+    })
   );
 }
 

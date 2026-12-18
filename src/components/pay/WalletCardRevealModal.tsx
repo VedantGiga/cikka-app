@@ -163,6 +163,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
         network: cardDetails?.network,
         bgGradient: cardDetails?.bgGradient,
         logoUri: logoDataUri,
+        artId,
         artSvg: artXml,
         artImageUri,
       }),
@@ -175,6 +176,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
       cardDetails?.network,
       cardDetails?.bgGradient,
       logoDataUri,
+      artId,
       artXml,
       artImageUri,
     ]
