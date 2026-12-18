@@ -3522,7 +3522,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <LinearGradient
               colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
               locations={[0, 0.2, 0.42, 0.72]}
-              style={StyleSheet.absoluteFillObject}
+              style={[StyleSheet.absoluteFillObject, { top: -2 }]}
               pointerEvents="none"
             />
             <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
@@ -5115,8 +5115,7 @@ const styles = StyleSheet.create({
   addrGradientSheet: {
     backgroundColor: '#F3F3F6',
     overflow: 'hidden',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.65)',
+    borderWidth: 0,
   },
   sheetHandle: {
     width: 36,
@@ -5344,19 +5343,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 0,
+    backgroundColor: '#ffffff',
     gap: 10,
   },
   addressItemBoxActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
+    backgroundColor: '#ffffff',
   },
   addressItemBoxInactive: {
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
   },
   addrListIconWrap: {
     width: 32,

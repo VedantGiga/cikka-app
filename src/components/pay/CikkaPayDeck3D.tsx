@@ -5,6 +5,13 @@ import { CardArtMap, getPalette } from '@/constants/cardAtelier';
 import { type AppCardItem } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import {
+  DARK_CARD_INK,
+  LIGHT_CARD_INK,
+  resolveCardContrast,
+  textHaloForInk,
+  withAlpha,
+} from '@/utils/cardContrast';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -68,22 +75,6 @@ export const CARD_W = 280;
 export const CARD_H = 177;
 export const SPACING = 290;
 
-function getHexLuminance(hex: string): number | null {
-  const clean = hex.trim().replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-const LIGHT_PRESET_ARTS = new Set(['hdfc_pixel_yellow', 'hdfc_pixel_ice_blue']);
-const LIGHT_TOP_RIGHT_PRESET_ARTS: Record<string, string> = {
-  hdfc_pixel_yellow: '#111111',
-  hdfc_pixel_ice_blue: '#111111',
-  hdfc_regalia_gold: '#1E150E',
-};
-
 export function resolveBankGradient(card: CardItem): [string, string, ...string[]] {
   const rawName = (card.name || '').toLowerCase().trim();
   const rawBank = ((card as any).bankName || '').toLowerCase().trim();
@@ -112,7 +103,13 @@ export interface CikkaPayCardFaceProps {
   isTablet?: boolean;
   tScale?: number;
   hideBalance?: boolean;
-  renderOverlay?: (helpers: { ink: any; inkSoft: any }) => React.ReactNode;
+  renderOverlay?: (helpers: {
+    ink: any;
+    inkSoft: any;
+    isLightSurface: boolean;
+    hasSplitBrightZone: boolean;
+    presetArt?: string;
+  }) => React.ReactNode;
   /** When set, the face shows a Fetch Due button (if eligible). Without it only the status text shows. */
   onFetchDue?: (cardId: string) => Promise<any>;
   /** Show the bill-status row (updated ago / chips) on the face. */
@@ -151,41 +148,45 @@ export function CikkaPayCardFace({
         textShadowRadius: 0.5,
       }
       : null;
-  const isLightPreset = !!presetArt && LIGHT_PRESET_ARTS.has(presetArt);
-  const isLightGradient =
-    !artPalette &&
-    !presetArt &&
-    (() => {
-      const lums = cardGradientColors.map(getHexLuminance).filter((v): v is number => v !== null);
-      return lums.length > 0 && lums.reduce((a, b) => a + b, 0) / lums.length > 0.55;
-    })();
+  const contrast = resolveCardContrast({
+    artId: presetArt,
+    palette: artPalette,
+    colors: cardGradientColors,
+  });
 
-  const isLightSurface = Boolean(artPalette?.lightSurface || isLightPreset || isLightGradient);
   const ink = artPalette
-    ? { color: artPalette.ink, ...deboss }
-    : isLightPreset || isLightGradient
-      ? { color: '#111111' }
-      : null;
+    ? { color: contrast.inkColor, ...deboss }
+    : {
+        color: contrast.inkColor,
+        ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
+      };
   const inkSoft = artPalette
-    ? { color: artPalette.ink, opacity: 0.72, ...deboss }
-    : isLightPreset || isLightGradient
-      ? { color: '#111111', opacity: 0.72 }
-      : null;
+    ? { color: contrast.inkColor, opacity: 0.74, ...deboss }
+    : {
+        color: contrast.inkSoftColor,
+        ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
+      };
+
+  const titleInk = artPalette
+    ? { color: contrast.topLeftInk, ...deboss }
+    : {
+        color: contrast.topLeftInk,
+        ...(presetArt ? textHaloForInk(contrast.topLeftInk) : {}),
+      };
+
+  const numberInk = artPalette
+    ? { color: contrast.bottomLeftInk, opacity: 0.76, ...deboss }
+    : {
+        color: withAlpha(contrast.bottomLeftInk, contrast.isLight ? 0.78 : 0.86),
+        ...(presetArt ? textHaloForInk(contrast.bottomLeftInk) : {}),
+      };
 
   const dueTagInk = artPalette
-    ? { color: artPalette.ink, ...deboss }
-    : presetArt
-      ? LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt]
-        ? { color: LIGHT_TOP_RIGHT_PRESET_ARTS[presetArt] }
-        : {
-          color: '#FFFFFF',
-          textShadowColor: 'rgba(0, 0, 0, 0.28)',
-          textShadowOffset: { width: 0, height: 1 },
-          textShadowRadius: 2,
-        }
-      : isLightGradient
-        ? { color: '#111111' }
-        : { color: 'rgba(255, 255, 255, 0.95)' };
+    ? { color: contrast.topRightInk, ...deboss }
+    : {
+        color: contrast.topRightInk,
+        ...(presetArt ? textHaloForInk(contrast.topRightInk) : {}),
+      };
 
   return (
     <LinearGradient
@@ -221,14 +222,20 @@ export function CikkaPayCardFace({
       ) : null}
 
       {renderOverlay ? (
-        renderOverlay({ ink, inkSoft })
+        renderOverlay({
+          ink,
+          inkSoft,
+          isLightSurface: contrast.isLight,
+          hasSplitBrightZone: contrast.hasSplitBrightZone,
+          presetArt,
+        })
       ) : (
         <>
           <View style={styles.cardHeaderRow}>
             <Text
               style={[
                 styles.cardNameText,
-                ink,
+                titleInk,
                 isTablet && {
                   fontSize: Math.round(12.5 * tScale),
                   maxWidth: Math.round(170 * tScale),
@@ -249,7 +256,7 @@ export function CikkaPayCardFace({
             <Text
               style={[
                 styles.cardNumberText,
-                inkSoft,
+                numberInk,
                 isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 },
               ]}
               numberOfLines={1}
@@ -474,14 +481,26 @@ export function CikkaPayDeck3D({
 
   const cardRadius = isTablet ? Math.round(11 * tScale) : 11;
 
-  /** Text colours for the card back so it stays readable on light card-art palettes. */
+  /** Text & scrim colours for the card back so it stays readable on all palettes, gradients and preset arts. */
   const backInkFor = (card: CardItem) => {
     const art = artMap?.[card.id];
-    if (!art) return { label: null, meta: null };
-    const pal = getPalette(art.paletteId);
+    const pal = art ? getPalette(art.paletteId) : null;
+    const presetArt = !art
+      ? cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)]
+      : undefined;
+    const contrast = resolveCardContrast({
+      artId: presetArt,
+      palette: pal,
+      colors: resolveBankGradient(card),
+    });
+    const baseColor = pal ? contrast.inkColor : contrast.isLight ? DARK_CARD_INK : LIGHT_CARD_INK;
+    const halo = presetArt ? textHaloForInk(baseColor) : {};
     return {
-      label: { color: pal.ink, opacity: 0.6 },
-      meta: { color: pal.ink },
+      isLight: contrast.isLight,
+      presetArt,
+      scrimColor: contrast.isLight ? 'rgba(255, 255, 255, 0.56)' : 'rgba(7, 17, 36, 0.46)',
+      label: { color: withAlpha(baseColor, contrast.isLight ? 0.66 : 0.72), ...halo },
+      meta: { color: baseColor, ...halo },
     };
   };
 
@@ -775,10 +794,10 @@ export function CikkaPayDeck3D({
                           <View style={[styles.artClip, { borderRadius: cardRadius }]}>
                             <AtelierSkin art={artMap[card.id]} />
                           </View>
-                        ) : (cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)]) ? (
+                        ) : backInkFor(card).presetArt ? (
                           <View style={[styles.artClip, { borderRadius: cardRadius }]}>
-                            <CardArtLayer artId={(cardArtForSavedCard(card as any) || presetArtMap[presetArtKey(card as any)])} width={cardW} height={cardH} />
-                            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(7,17,36,0.42)' }]} />
+                            <CardArtLayer artId={backInkFor(card).presetArt!} width={cardW} height={cardH} />
+                            <View style={[StyleSheet.absoluteFill, { backgroundColor: backInkFor(card).scrimColor }]} />
                           </View>
                         ) : null}
                       </LinearGradient>

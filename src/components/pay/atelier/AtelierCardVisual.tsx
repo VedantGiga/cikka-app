@@ -6,6 +6,13 @@ import React, { useState } from 'react';
 import { Animated, StyleSheet, Text, View, ViewStyle, StyleProp } from 'react-native';
 import { CardArtStyle, getPalette } from '@/constants/cardAtelier';
 import {
+  DARK_CARD_INK,
+  LIGHT_CARD_INK,
+  isLightCardArt,
+  resolveCardContrast,
+  textHaloForInk,
+} from '@/utils/cardContrast';
+import {
   AtelierBaseGradient,
   AtelierEmblem,
   AtelierOverlays,
@@ -20,6 +27,8 @@ interface AtelierCardVisualProps {
   title?: string;
   /** Force the face text to white and hide the emblem (official bank artwork). */
   whiteText?: boolean;
+  /** Official bank design shown inside this preview (auto-selects dark vs white ink). */
+  bankArtId?: string;
   last4?: string;
   elevation?: AtelierElevation;
   sheenKey?: number;
@@ -61,6 +70,7 @@ export function AtelierCardVisual({
   width,
   title,
   whiteText,
+  bankArtId,
   last4,
   elevation = 'hero',
   sheenKey,
@@ -69,17 +79,27 @@ export function AtelierCardVisual({
   lightShift,
 }: AtelierCardVisualProps) {
   const palette = getPalette(art.paletteId);
-  const ink = whiteText ? '#FFFFFF' : palette.ink;
+  const hasBankArt = Boolean(bankArtId || whiteText);
+  const bankContrast = bankArtId ? resolveCardContrast({ artId: bankArtId }) : null;
+  const ink = bankContrast
+    ? bankContrast.topLeftInk
+    : whiteText
+      ? LIGHT_CARD_INK
+      : palette.ink;
+  const numberInk = bankContrast ? bankContrast.bottomLeftInk : ink;
   // Metal: letters read as debossed into the plate (light lip below, shade inside).
   const deboss =
-    art.finish === 'metallic'
-      ? {
-          textShadowColor: palette.lightSurface ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.22)',
-          textShadowOffset: { width: 0, height: 1 },
-          textShadowRadius: 0.5,
-          opacity: 0.82,
-        }
-      : null;
+    hasBankArt
+      ? textHaloForInk(ink)
+      : art.finish === 'metallic'
+        ? {
+            textShadowColor: palette.lightSurface ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.22)',
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 0.5,
+            opacity: 0.82,
+          }
+        : null;
+  const numberDeboss = hasBankArt ? textHaloForInk(numberInk) : deboss;
   const height = width / ATELIER_CARD_RATIO;
   const radius = Math.round(width * 0.062);
   const [measuredW, setMeasuredW] = useState(0);
@@ -111,11 +131,11 @@ export function AtelierCardVisual({
             ) : (
               <View />
             )}
-            {whiteText ? <View /> : <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(1, width / 340)} />}
+            {hasBankArt ? <View /> : <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(1, width / 340)} />}
           </View>
           <View style={styles.row}>
             {last4 ? (
-              <Text style={[styles.number, { color: ink, fontSize: Math.max(12, width * 0.042) }, deboss]}>
+              <Text style={[styles.number, { color: numberInk, fontSize: Math.max(12, width * 0.042) }, numberDeboss]}>
                 ••••  {last4}
               </Text>
             ) : (
@@ -174,6 +194,12 @@ export function AtelierCardBack({
   style?: StyleProp<ViewStyle>;
 }) {
   const palette = getPalette(art.paletteId);
+  const isLightBankBack = bankArtId ? isLightCardArt(bankArtId) : false;
+  const backInk = bankArtId
+    ? isLightBankBack
+      ? DARK_CARD_INK
+      : LIGHT_CARD_INK
+    : palette.ink;
   const height = width / ATELIER_CARD_RATIO;
   const radius = Math.round(width * 0.062);
   const pad = Math.round(width * 0.055);
@@ -187,7 +213,12 @@ export function AtelierCardBack({
             ) : (
               <CardArtLayer artId={bankArtId} width={width} height={height} />
             )}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: isLightBankBack ? 'rgba(255,255,255,0.24)' : 'rgba(0,0,0,0.22)' },
+              ]}
+            />
           </>
         ) : (
           <>
@@ -205,10 +236,20 @@ export function AtelierCardBack({
           </View>
         </View>
         <View style={[backStyles.footer, { left: pad, right: pad, bottom: pad }]}>
-          <Text style={[styles.number, { color: palette.ink, fontSize: Math.max(11, width * 0.038) }]}>
+          <Text
+            style={[
+              styles.number,
+              { color: backInk, fontSize: Math.max(11, width * 0.038) },
+              bankArtId ? textHaloForInk(backInk) : null,
+            ]}
+          >
             {last4 ? `••••  ${last4}` : ''}
           </Text>
-          <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(0.8, width / 420)} />
+          {bankArtId ? (
+            <View />
+          ) : (
+            <AtelierEmblem emblem={art.emblem} color={palette.accent} scale={Math.max(0.8, width / 420)} />
+          )}
         </View>
       </View>
     </View>

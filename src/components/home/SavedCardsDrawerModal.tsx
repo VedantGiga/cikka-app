@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { cardArtForSavedCard } from '@/utils/cardBin';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -187,7 +188,17 @@ export default function SavedCardsDrawerModal({
                 { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
               ]}
             >
-              {displayCards.map((c, i) => (
+              {displayCards.map((c, i) => {
+                const gradColors: readonly [string, string, string] = /federal/i.test(c.name || '')
+                  ? ['#0d9488', '#083344', '#042f2e']
+                  : i === 0
+                    ? ['#07152b', '#004c8f', '#031b38']
+                    : i === 1
+                      ? ['#2b0b08', '#a32a19', '#40100c']
+                      : ['#280816', '#861f41', '#3b091e'];
+                const contrast = resolveCardContrast({ artId: c.artId, colors: gradColors });
+                const halo = c.artId ? textHaloForInk(contrast.inkColor) : null;
+                return (
                 <View
                   key={c.id}
                   // PERF: cache each static card as a GPU texture so swiping doesn't redraw gradients/shadows
@@ -196,27 +207,13 @@ export default function SavedCardsDrawerModal({
                   style={[
                     styles.metalCreditCard,
                     {
-                      backgroundColor: /federal/i.test(c.name || '')
-                        ? '#042f2e'
-                        : i === 0
-                          ? '#07152b'
-                          : i === 1
-                            ? '#2b0b08'
-                            : '#280816',
+                      backgroundColor: gradColors[0],
                     },
                   ]}
                 >
                   {/* Rich Bank Gradient */}
                   <LinearGradient
-                    colors={
-                      /federal/i.test(c.name || '')
-                        ? ['#0d9488', '#083344', '#042f2e']
-                        : i === 0
-                          ? ['#07152b', '#004c8f', '#031b38']
-                          : i === 1
-                            ? ['#2b0b08', '#a32a19', '#40100c']
-                            : ['#280816', '#861f41', '#3b091e']
-                    }
+                    colors={gradColors}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={StyleSheet.absoluteFill}
@@ -241,7 +238,11 @@ export default function SavedCardsDrawerModal({
 
                   {/* Ambient Metallic Gloss Overlay */}
                   <LinearGradient
-                    colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']}
+                    colors={
+                      contrast.isLight
+                        ? ['rgba(255,255,255,0.26)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.20)']
+                        : ['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']
+                    }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={StyleSheet.absoluteFill}
@@ -250,11 +251,19 @@ export default function SavedCardsDrawerModal({
                   {/* Top Row: Bank Name */}
                   <View style={styles.cardTopRow}>
                     <View>
-                      <Text style={styles.cardBankTitle}>{c.name || 'CREDIT CARD'}</Text>
-                      <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
+                      <Text style={[styles.cardBankTitle, { color: contrast.inkColor }, halo]}>
+                        {c.name || 'CREDIT CARD'}
+                      </Text>
+                      <Text style={[styles.cardVerifiedTag, { color: contrast.inkSoftColor }, halo]}>
+                        LINKED &amp; VERIFIED
+                      </Text>
                     </View>
                     <View style={{ maxWidth: '55%', alignItems: 'flex-end' }}>
-                      <CardFetchRow card={cards.find((x) => x.id === c.id)} onFetch={fetchDueForCard} ink={{ color: '#fff' }} />
+                      <CardFetchRow
+                        card={cards.find((x) => x.id === c.id)}
+                        onFetch={fetchDueForCard}
+                        ink={{ color: contrast.inkColor }}
+                      />
                     </View>
                   </View>
 
@@ -275,7 +284,7 @@ export default function SavedCardsDrawerModal({
                       </View>
 
                       {/* Contactless Wave SVG */}
-                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={withAlpha(contrast.inkColor, 0.8)} strokeWidth={2}>
                         <Path d="M8.5 14.5A4.5 4.5 0 0 0 12 16a4.5 4.5 0 0 0 3.5-1.5" />
                         <Path d="M6 12a8.5 8.5 0 0 1 12 0" />
                         <Path d="M3.5 9.5a12.5 12.5 0 0 1 17 0" />
@@ -283,24 +292,35 @@ export default function SavedCardsDrawerModal({
                     </View>
 
                     {/* Monospace Masked Card Number */}
-                    <Text style={styles.cardMaskedDigits}>•••• •••• •••• {c.last || '4821'}</Text>
+                    <Text style={[styles.cardMaskedDigits, { color: contrast.inkColor }, halo]}>
+                      •••• •••• •••• {c.last || '4821'}
+                    </Text>
                   </View>
 
                   {/* Bottom Section: Cardholder & Outstanding */}
                   <View style={styles.cardBottomRow}>
                     <View style={styles.cardMetaRow}>
                       <View>
-                        <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                        <Text style={styles.cardMetaValue}>{c.cardholder || 'CIKKA MEMBER'}</Text>
+                        <Text style={[styles.cardMetaLabel, { color: contrast.inkSoftColor }, halo]}>
+                          CARDHOLDER
+                        </Text>
+                        <Text style={[styles.cardMetaValue, { color: contrast.inkColor }, halo]}>
+                          {c.cardholder || 'CIKKA MEMBER'}
+                        </Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.cardMetaLabel}>OUTSTANDING</Text>
-                        <Text style={styles.cardOutstandingValue}>{c.balance || '₹28,450.00'}</Text>
+                        <Text style={[styles.cardMetaLabel, { color: contrast.inkSoftColor }, halo]}>
+                          OUTSTANDING
+                        </Text>
+                        <Text style={[styles.cardOutstandingValue, { color: contrast.inkColor }, halo]}>
+                          {c.balance || '₹28,450.00'}
+                        </Text>
                       </View>
                     </View>
                   </View>
                 </View>
-              ))}
+              );
+              })}
             </ScrollView>
           )}
 

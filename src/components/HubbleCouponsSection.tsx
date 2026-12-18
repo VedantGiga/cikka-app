@@ -6,6 +6,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'expo-router';
 import Reanimated, {
   Easing as ReanimatedEasing,
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -1160,44 +1162,40 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const cancelAnim = useState(() => new Animated.Value(0))[0];
   const tickerOpacityAnim = useState(() => new Animated.Value(externalSearch ? 0 : 1))[0];
 
-  // Expandable hero search pill: starts as a compact search-icon circle and expands on tap
+  // Expandable hero search pill: 100% UI-thread GPU transforms (no layout/width animation jank on phone)
   const [isHeroSearchExpanded, setIsHeroSearchExpanded] = useState(Boolean(externalSearch));
-  const heroSearchExpandAnim = useState(() => new Animated.Value(externalSearch ? 1 : 0))[0];
+  const heroExpandedRef = useRef(Boolean(externalSearch));
+  const heroSearchProgress = useSharedValue(externalSearch ? 1 : 0);
 
   const expandHeroSearch = useCallback(() => {
+    if (heroExpandedRef.current) return;
+    heroExpandedRef.current = true;
     setIsHeroSearchExpanded(true);
-    Animated.spring(heroSearchExpandAnim, {
-      toValue: 1,
-      tension: 68,
-      friction: 11,
-      useNativeDriver: false,
-    }).start();
-    setTimeout(() => {
-      searchInputRef.current?.focus();
-    }, 60);
-  }, [heroSearchExpandAnim]);
+    heroSearchProgress.value = withTiming(1, {
+      duration: 280,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+    });
+  }, [heroSearchProgress]);
 
   const collapseHeroSearch = useCallback(() => {
     searchInputRef.current?.blur();
     Keyboard.dismiss();
-    Animated.timing(heroSearchExpandAnim, {
-      toValue: 0,
+    if (!heroExpandedRef.current) return;
+    heroExpandedRef.current = false;
+    setIsHeroSearchExpanded(false);
+    heroSearchProgress.value = withTiming(0, {
       duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished) {
-        setIsHeroSearchExpanded(false);
-      }
+      easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
-  }, [heroSearchExpandAnim]);
+  }, [heroSearchProgress]);
 
   useEffect(() => {
-    if (searchTerm.trim().length > 0 && !isHeroSearchExpanded) {
+    if (searchTerm.trim().length > 0 && !heroExpandedRef.current) {
+      heroExpandedRef.current = true;
       setIsHeroSearchExpanded(true);
-      heroSearchExpandAnim.setValue(1);
+      heroSearchProgress.value = 1;
     }
-  }, [searchTerm, isHeroSearchExpanded, heroSearchExpandAnim]);
+  }, [searchTerm, heroSearchProgress]);
 
   // Auto-dismiss keyboard, blur search input, and reset search overlay when tab becomes inactive
   useEffect(() => {
@@ -1212,11 +1210,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }
       if (!searchTerm) {
         tickerOpacityAnim.setValue(1);
+        heroExpandedRef.current = false;
         setIsHeroSearchExpanded(false);
-        heroSearchExpandAnim.setValue(0);
+        heroSearchProgress.value = 0;
       }
     }
-  }, [isActive, isSearchOpen, searchTerm, onSearchOpenChange, searchOverlayAnim, cancelAnim, tickerOpacityAnim, heroSearchExpandAnim]);
+  }, [isActive, isSearchOpen, searchTerm, onSearchOpenChange, searchOverlayAnim, cancelAnim, tickerOpacityAnim, heroSearchProgress]);
 
   const openSearch = useCallback(() => {
     tickerOpacityAnim.setValue(0);
@@ -3194,14 +3193,54 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const heroSearchExpandedWidth = isTablet
     ? Math.max(heroSearchCollapsedWidth + 120, Math.min(winWidth - Math.round(48 * rScale), Math.round(460 * rScale)))
     : Math.max(heroSearchCollapsedWidth + 80, Math.min(winWidth - 32, 368));
-  const animatedHeroPillWidth = heroSearchExpandAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [heroSearchCollapsedWidth, heroSearchExpandedWidth],
-  });
-  const animatedHeroClearOpacity = heroSearchExpandAnim.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [0, 0, 1],
-    extrapolate: 'clamp',
+  const heroSearchInset = (heroSearchExpandedWidth - heroSearchCollapsedWidth) / 2;
+  const heroSearchBarSpan = Math.max(1, heroSearchExpandedWidth - heroSearchHeight + 2);
+  const heroSearchBarMinScale = Math.max(
+    0.01,
+    (heroSearchCollapsedWidth - heroSearchHeight + 2) / heroSearchBarSpan
+  );
+  const heroSearchShadowMinScale = Math.max(0.01, heroSearchCollapsedWidth / heroSearchExpandedWidth);
+
+  const heroPillLeftCapStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillRightCapStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillCenterBarStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scaleX: interpolate(
+          heroSearchProgress.value,
+          [0, 1],
+          [heroSearchBarMinScale, 1],
+          Extrapolation.CLAMP
+        ),
+      },
+    ],
+  }));
+  const heroPillShadowStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scaleX: interpolate(
+          heroSearchProgress.value,
+          [0, 1],
+          [heroSearchShadowMinScale, 1],
+          Extrapolation.CLAMP
+        ),
+      },
+    ],
+  }));
+  const heroPillLeadStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: heroSearchInset * (1 - heroSearchProgress.value) }],
+  }));
+  const heroPillClearStyle = useAnimatedStyle(() => {
+    const o = interpolate(heroSearchProgress.value, [0.35, 1], [0, 1], Extrapolation.CLAMP);
+    const s = interpolate(heroSearchProgress.value, [0.35, 1], [0.72, 1], Extrapolation.CLAMP);
+    return {
+      opacity: o,
+      transform: [{ translateX: -heroSearchInset * (1 - heroSearchProgress.value) }, { scale: s }],
+    };
   });
 
   return (
@@ -3226,89 +3265,158 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* 1. Expandable Pill Search Bar (Compact pill initially, widens on tap/focus) */}
+          {/* 1. Expandable Pill Search Bar (GPU-composited UI-thread capsule expansion) */}
           <View
             style={[
               styles.whiteGreetingPillOuter,
               { paddingHorizontal: isTablet ? Math.round(24 * rScale) : 16 },
             ]}
           >
-            <Animated.View
+            <View
               style={[
                 styles.whiteSearchOnlyPill,
                 {
-                  width: animatedHeroPillWidth,
+                  width: heroSearchExpandedWidth,
                   height: heroSearchHeight,
-                  paddingLeft: heroSearchPad,
-                  paddingRight: isTablet ? 16 : 12,
-                  gap: 10,
                 },
               ]}
             >
-              <TouchableOpacity
-                activeOpacity={0.78}
-                onPress={() => {
-                  if (!isHeroSearchExpanded) {
-                    expandHeroSearch();
-                  } else {
-                    searchInputRef.current?.focus();
-                  }
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Search"
+              {/* Soft ambient shadow layer (scaled on GPU, zero seam lines) */}
+              <Reanimated.View
+                pointerEvents="none"
                 style={[
-                  styles.whiteSearchIconCircle,
                   {
-                    width: heroSearchIconSize,
-                    height: heroSearchIconSize,
-                    borderRadius: heroSearchIconSize / 2,
+                    position: 'absolute',
+                    left: 4,
+                    right: 4,
+                    top: 5,
+                    height: heroSearchHeight - 4,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: 'rgba(10, 75, 156, 0.12)',
                   },
+                  heroPillShadowStyle,
                 ]}
-              >
-                <CikkaIcon
-                  name="Search"
-                  size={isTablet ? Math.round(16 * Math.min(1.2, rScale)) : isCompactPhone ? 14 : 16}
-                  color="#2B8AE8"
-                />
-              </TouchableOpacity>
-
-              <TextInput
-                ref={searchInputRef}
-                style={[
-                  styles.whiteSearchOnlyInput,
-                  isTablet && { fontSize: Math.round(16 * Math.min(1.2, rScale)) },
-                  isCompactPhone && { fontSize: 13.5 },
-                ]}
-                value={searchTerm}
-                placeholder="Search"
-                placeholderTextColor="#64748B"
-                cursorColor="#2B8AE8"
-                selectionColor="rgba(43, 138, 232, 0.25)"
-                onFocus={() => {
-                  if (!isHeroSearchExpanded) {
-                    expandHeroSearch();
-                  }
-                }}
-                onChangeText={(text) => {
-                  setSearchTerm(text);
-                }}
-                onBlur={() => {
-                  if (!searchTerm.trim()) {
-                    collapseHeroSearch();
-                  }
-                }}
-                returnKeyType="search"
-                autoCapitalize="none"
-                autoCorrect={false}
-                onSubmitEditing={() => {
-                  if (searchTerm.trim()) {
-                    saveRecentSearch(searchTerm.trim());
-                  }
-                }}
               />
 
-              {(isHeroSearchExpanded || searchTerm.length > 0) && (
-                <Animated.View style={{ opacity: searchTerm.length > 0 ? 1 : animatedHeroClearOpacity }}>
+              {/* Seamless 3-piece capsule background: left cap + scaled center + right cap */}
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: heroSearchHeight,
+                    height: heroSearchHeight,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillLeftCapStyle,
+                ]}
+              />
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    right: 0,
+                    top: 0,
+                    width: heroSearchHeight,
+                    height: heroSearchHeight,
+                    borderRadius: heroSearchHeight / 2,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillRightCapStyle,
+                ]}
+              />
+              <Reanimated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    left: heroSearchHeight / 2 - 1,
+                    right: heroSearchHeight / 2 - 1,
+                    top: 0,
+                    height: heroSearchHeight,
+                    backgroundColor: '#FFFFFF',
+                  },
+                  heroPillCenterBarStyle,
+                ]}
+              />
+
+              {/* Foreground content row (fixed layout, pure GPU transforms) */}
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingLeft: heroSearchPad,
+                  paddingRight: isTablet ? 16 : 12,
+                }}
+              >
+                <Reanimated.View style={heroPillLeadStyle}>
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => {
+                      expandHeroSearch();
+                      searchInputRef.current?.focus();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search"
+                    style={[
+                      styles.whiteSearchIconCircle,
+                      {
+                        width: heroSearchIconSize,
+                        height: heroSearchIconSize,
+                        borderRadius: heroSearchIconSize / 2,
+                      },
+                    ]}
+                  >
+                    <CikkaIcon
+                      name="Search"
+                      size={isTablet ? Math.round(16 * Math.min(1.2, rScale)) : isCompactPhone ? 14 : 16}
+                      color="#2B8AE8"
+                    />
+                  </TouchableOpacity>
+                </Reanimated.View>
+
+                <Reanimated.View style={[{ flex: 1, minWidth: 0, height: '100%', marginLeft: 10 }, heroPillLeadStyle]}>
+                  <TextInput
+                    ref={searchInputRef}
+                    style={[
+                      styles.whiteSearchOnlyInput,
+                      isTablet && { fontSize: Math.round(16 * Math.min(1.2, rScale)) },
+                      isCompactPhone && { fontSize: 13.5 },
+                    ]}
+                    value={searchTerm}
+                    placeholder="Search"
+                    placeholderTextColor="#64748B"
+                    cursorColor="#2B8AE8"
+                    selectionColor="rgba(43, 138, 232, 0.25)"
+                    onFocus={expandHeroSearch}
+                    onChangeText={(text) => {
+                      setSearchTerm(text);
+                    }}
+                    onBlur={() => {
+                      if (!searchTerm.trim()) {
+                        collapseHeroSearch();
+                      }
+                    }}
+                    returnKeyType="search"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onSubmitEditing={() => {
+                      if (searchTerm.trim()) {
+                        saveRecentSearch(searchTerm.trim());
+                      }
+                    }}
+                  />
+                </Reanimated.View>
+
+                <Reanimated.View
+                  pointerEvents={isHeroSearchExpanded || searchTerm.length > 0 ? 'auto' : 'none'}
+                  style={[{ marginLeft: 6 }, heroPillClearStyle]}
+                >
                   <TouchableOpacity
                     onPress={() => {
                       if (searchTerm.length > 0) {
@@ -3325,9 +3433,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   >
                     <CikkaIcon name="X" size={12} color="#475569" />
                   </TouchableOpacity>
-                </Animated.View>
-              )}
-            </Animated.View>
+                </Reanimated.View>
+              </View>
+            </View>
           </View>
 
           {/* 2. Sky-Blue Hero Showcase with Floating 3D Icons & Available CI Points */}
@@ -3439,27 +3547,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 {availablePointsFormatted}
               </Text>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={openWalletWithdraw}
-                style={styles.heroWithdrawBtn}
-                accessibilityRole="button"
-              >
-                <Text
-                  style={[
-                    styles.heroWithdrawBtnText,
-                    isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
-                    isCompactPhone && { fontSize: 11.5 },
-                  ]}
-                >
-                  Withdraw from Rewards Wallet &gt;
-                </Text>
-              </TouchableOpacity>
-              {walletOnlyPoints > 0 && availableCiPoints < Math.max(calculatedPts, 1) ? (
-                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 6, textAlign: 'center' }}>
-                  {`Rewards Wallet has ${walletOnlyPoints.toLocaleString('en-IN')} pts. Withdraw points from Rewards Wallet to spend them here.`}
-                </Text>
-              ) : null}
             </View>
           </View>
 
@@ -4745,18 +4832,9 @@ const styles = StyleSheet.create({
     zIndex: 25,
   },
   whiteSearchOnlyPill: {
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 0,
-    overflow: 'hidden',
     position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#0A4B9C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 3,
+    backgroundColor: 'transparent',
+    overflow: 'visible',
   },
   whiteSearchIconCircle: {
     width: 38,

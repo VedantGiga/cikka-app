@@ -2,26 +2,34 @@ import '@/utils/applyGlobalFont';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fingerprint, Lock, ScanFace, Settings } from 'lucide-react-native';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
-import { setAndroidNavBarDark } from '@/utils/navigationBar';
-
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { runTryAsync } from '@/utils/tryFlow';
+
+const KEYCAPS_ILLUSTRATION = require('../../assets/images/protect-cikka-keycaps.jpg');
+
 export interface AppLockScreenProps {
   onUnlockSuccess?: () => void;
 }
 
 export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
+  const { height: winHeight } = useWindowDimensions();
+  const isShortScreen = winHeight < 700;
+
   const {
     isLocked,
     hasDeviceLock,
@@ -37,13 +45,6 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
 
   // If already unlocked, dismiss instantly
   if (!isLocked) return null;
-
-  useEffect(() => {
-    setAndroidNavBarDark();
-    return () => {
-      setAndroidNavBarDark();
-    };
-  }, []);
 
   useEffect(() => {
     if (hasDeviceLock) {
@@ -83,9 +84,9 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   }, [hasDeviceLock, needsOsSetup]);
 
   const renderDeviceBadgeIcon = () => {
-    if (biometricType === 'FACE_ID') return <ScanFace size={28} color="#FFFFFF" strokeWidth={1.8} />;
-    if (biometricType === 'FINGERPRINT') return <Fingerprint size={28} color="#FFFFFF" strokeWidth={1.8} />;
-    return <Lock size={26} color="#FFFFFF" strokeWidth={1.8} />;
+    if (biometricType === 'FACE_ID') return <ScanFace size={22} color="#111111" strokeWidth={1.9} />;
+    if (biometricType === 'FINGERPRINT') return <Fingerprint size={22} color="#111111" strokeWidth={1.9} />;
+    return <Lock size={20} color="#111111" strokeWidth={1.9} />;
   };
 
   const unlockMethodLabel =
@@ -93,55 +94,74 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
       ? 'Face ID or phone PIN'
       : biometricType === 'FINGERPRINT'
         ? 'Fingerprint or phone PIN'
-        : 'System lock (PIN, pattern, or biometrics)';
+        : 'PIN, pattern or biometrics';
 
-  const topPad = Math.max(insets.top, 24);
-  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
+  const topPad = Math.max(insets.top, Platform.OS === 'android' ? 16 : 12);
+  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 30 : 24);
+  const showOsSetup = needsOsSetup || !hasDeviceLock;
 
   return (
     <View style={[styles.overlay, { paddingTop: topPad, paddingBottom: bottomPad }]}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F9F6EF" />
 
-      <View style={styles.logoHeader}>
-        <CikkaLogo size={38} variant="solidWhite" />
+      {/* Top Cikka Logo (matches Protect Cikka) */}
+      <View style={styles.header}>
+        <CikkaLogo size={34} variant="solidBlack" />
       </View>
 
-      <View style={styles.deviceCenter}>
-        <View style={styles.badgeCircle}>{renderDeviceBadgeIcon()}</View>
-        <Text
-          style={styles.title}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.85}
-          textBreakStrategy="simple"
-        >
-          {needsOsSetup || !hasDeviceLock ? 'No device lock found' : 'Cikka is locked'}
-        </Text>
-        <Text
-          style={styles.subtitle}
-          numberOfLines={2}
-          textBreakStrategy="simple"
-        >
-          {needsOsSetup || !hasDeviceLock
-            ? deviceNotice || 'Enable a phone lock in OS Settings first.'
-            : deviceNotice || unlockMethodLabel}
-        </Text>
+      <View style={styles.contentWrap}>
+        {/* Title & Subtitle */}
+        <View style={styles.titleBlock}>
+          <Text
+            style={styles.title}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            textBreakStrategy="simple"
+          >
+            {showOsSetup ? 'No device lock found' : 'Cikka is locked'}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={2} textBreakStrategy="simple">
+            {showOsSetup
+              ? deviceNotice || 'Enable a phone lock in OS Settings first.'
+              : deviceNotice || 'Use your phone\u2019s screen lock to open Cikka.'}
+          </Text>
+        </View>
+
+        {/* Centerpiece 3D Keycaps Illustration */}
+        <View style={styles.heroWrap}>
+          <Image
+            source={KEYCAPS_ILLUSTRATION}
+            style={[styles.heroImage, isShortScreen && styles.heroImageShort]}
+            resizeMode="contain"
+          />
+        </View>
+
+        {/* Device App Lock Status Card */}
+        <View style={styles.infoCard}>
+          <View style={styles.optionIconWrap}>{renderDeviceBadgeIcon()}</View>
+          <View style={styles.optionTextCol}>
+            <Text style={styles.optionTitle}>Device App Lock</Text>
+            <Text style={styles.optionSub}>{unlockMethodLabel}</Text>
+          </View>
+        </View>
       </View>
 
+      {/* Bottom CTA Actions */}
       <View style={styles.bottomActions}>
-        {needsOsSetup || !hasDeviceLock ? (
+        {showOsSetup ? (
           <>
             <TouchableOpacity
               style={styles.primaryBtn}
-              activeOpacity={0.85}
+              activeOpacity={0.88}
               onPress={() => openDeviceSecuritySettings()}
             >
-              <Settings size={16} color="#000000" strokeWidth={2.2} />
+              <Settings size={16} color="#FFFFFF" strokeWidth={2.2} />
               <Text style={styles.primaryBtnText}>Open OS Settings</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.secondaryBtn}
-              activeOpacity={0.8}
+              activeOpacity={0.75}
               onPress={handleDeviceUnlock}
               disabled={isPrompting || isVerifying}
             >
@@ -151,14 +171,16 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
         ) : (
           <TouchableOpacity
             style={styles.primaryBtn}
-            activeOpacity={0.85}
+            activeOpacity={0.88}
             onPress={handleDeviceUnlock}
             disabled={isPrompting || isVerifying}
           >
             {isPrompting || isVerifying ? (
-              <ActivityIndicator size="small" color="#000000" />
+              <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryBtnText} textBreakStrategy="simple">Unlock</Text>
+              <Text style={styles.primaryBtnText} textBreakStrategy="simple">
+                Unlock
+              </Text>
             )}
           </TouchableOpacity>
         )}
@@ -170,62 +192,111 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#000000',
+    backgroundColor: '#F9F6EF',
     zIndex: 999998,
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  logoHeader: {
-    paddingTop: 12,
-    alignItems: 'center',
-  },
-  deviceCenter: {
-    alignItems: 'center',
+  header: {
+    paddingTop: 10,
+    alignItems: 'flex-start',
     width: '100%',
-    maxWidth: 360,
-    paddingHorizontal: 16,
+    maxWidth: 440,
+    alignSelf: 'center',
   },
-  badgeCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#111114',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
+  contentWrap: {
+    flex: 1,
+    justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    paddingTop: 18,
+    paddingBottom: 18,
+  },
+  titleBlock: {
+    marginBottom: 4,
   },
   title: {
-    fontSize: 24,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 32,
     fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: Platform.OS === 'ios' ? -0.3 : 0,
+    color: '#111111',
+    letterSpacing: -0.8,
     marginBottom: 6,
-    textAlign: 'center',
-    width: '100%',
-    lineHeight: 32,
-    paddingHorizontal: 8,
   },
   subtitle: {
-    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 15,
     fontWeight: '400',
-    color: '#8E8E93',
-    textAlign: 'center',
-    lineHeight: 20,
+    color: '#4B5563',
+    lineHeight: 21,
+  },
+  heroWrap: {
+    flex: 1,
     width: '100%',
-    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 4,
+  },
+  heroImage: {
+    width: '108%',
+    height: '100%',
+    maxHeight: 340,
+  },
+  heroImageShort: {
+    maxHeight: 240,
+  },
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 14,
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(17, 17, 17, 0.04)',
+  },
+  optionIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#F3E8FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  optionTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#111111',
+  },
+  optionSub: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    fontWeight: '400',
+    color: '#6B7280',
   },
   bottomActions: {
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 440,
+    alignSelf: 'center',
     gap: 10,
+    paddingBottom: 6,
   },
   primaryBtn: {
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    height: 54,
+    borderRadius: 999,
+    backgroundColor: '#09090B',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -234,28 +305,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   primaryBtnText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#000000',
-    paddingHorizontal: 8,
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   secondaryBtn: {
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: '#111114',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
-    paddingHorizontal: 20,
   },
   secondaryBtnText: {
+    fontFamily: 'Inter_500Medium',
     fontSize: 14,
-    fontWeight: '600',
-    color: '#E4E4E7',
-    paddingHorizontal: 8,
+    fontWeight: '500',
+    color: '#4B5563',
     textAlign: 'center',
   },
 });

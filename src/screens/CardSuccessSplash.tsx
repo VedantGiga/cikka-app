@@ -2,6 +2,7 @@ import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { CardArtLayer, hasCardArt } from '@/components/card/LifestyleCardArt';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
@@ -114,6 +115,7 @@ export default function CardSuccessSplash({
   const artReveal = useState(() => new Animated.Value(0))[0];
   const artSheen = useState(() => new Animated.Value(0))[0];
   const hasArt = hasCardArt(cardArt);
+  const [artSurfaceVisible, setArtSurfaceVisible] = useState(false);
 
   useEffect(() => {
     if (!embedded) setAndroidNavBarDark();
@@ -193,10 +195,11 @@ export default function CardSuccessSplash({
             ]),
           ]).start();
           setTimeout(() => {
+            setArtSurfaceVisible(true);
             try {
               Vibration.vibrate([10, 18]);
             } catch { }
-          }, 440);
+          }, 520);
         }
 
         // Sequential choreography:
@@ -365,6 +368,12 @@ export default function CardSuccessSplash({
       : activeCard?.gradient && activeCard.gradient.length >= 2
         ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
         : ['#1E1D28', '#13121B', '#09080E'];
+
+  const faceContrast = resolveCardContrast({
+    artId: hasArt && artSurfaceVisible ? cardArt : undefined,
+    colors: cardGradientColors,
+  });
+  const faceHalo = hasArt && artSurfaceVisible ? textHaloForInk(faceContrast.inkColor) : null;
 
   return (
     <View style={[styles.container, embedded && styles.containerEmbedded]}>
@@ -599,17 +608,25 @@ export default function CardSuccessSplash({
                   </View>
                 ) : (
                   <View style={[styles.cardBankIconFallback, isTablet && styles.cardBankLogoWrapTablet]}>
-                    <CreditCard size={isTablet ? 20 : 15} color="#FFFFFF" />
+                    <CreditCard size={isTablet ? 20 : 15} color={faceContrast.inkColor} />
                   </View>
                 )}
-                <Text style={[styles.cardBankTitle, isTablet && styles.cardBankTitleTablet]} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.cardBankTitle,
+                    isTablet && styles.cardBankTitleTablet,
+                    { color: faceContrast.topLeftInk },
+                    faceHalo,
+                  ]}
+                  numberOfLines={1}
+                >
                   {bankName}
                 </Text>
               </View>
 
               {/* Contactless Wave Arcs (the card art has its own) */}
               <Animated.View style={hasArt ? { opacity: artReveal.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) } : undefined}>
-              <Svg width={isTablet ? 24 : 18} height={isTablet ? 24 : 18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={2}>
+              <Svg width={isTablet ? 24 : 18} height={isTablet ? 24 : 18} viewBox="0 0 24 24" fill="none" stroke={withAlpha(faceContrast.inkColor, 0.75)} strokeWidth={2}>
                 <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
                 <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
                 <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
@@ -636,7 +653,14 @@ export default function CardSuccessSplash({
 
             {/* Row 3: Masked Card Number with Embossed Metallic Tracking */}
             <View style={styles.cardNumberRow}>
-              <Text style={[styles.cardNumberText, isTablet && styles.cardNumberTextTablet]}>
+              <Text
+                style={[
+                  styles.cardNumberText,
+                  isTablet && styles.cardNumberTextTablet,
+                  { color: faceContrast.bottomLeftInk },
+                  faceHalo,
+                ]}
+              >
                 •••• •••• •••• {last4}
               </Text>
             </View>
@@ -644,15 +668,50 @@ export default function CardSuccessSplash({
             {/* Row 4: Cardholder Name + Expiry + Network Logo */}
             <View style={styles.cardFooterRow}>
               <View style={styles.cardMetaBlock}>
-                <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>CARDHOLDER</Text>
-                <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.cardMetaLabel,
+                    isTablet && styles.cardMetaLabelTablet,
+                    { color: withAlpha(faceContrast.bottomLeftInk, 0.68) },
+                    faceHalo,
+                  ]}
+                >
+                  CARDHOLDER
+                </Text>
+                <Text
+                  style={[
+                    styles.cardMetaValue,
+                    isTablet && styles.cardMetaValueTablet,
+                    { color: faceContrast.bottomLeftInk },
+                    faceHalo,
+                  ]}
+                  numberOfLines={1}
+                >
                   {cardholderName}
                 </Text>
               </View>
 
               <View style={styles.cardMetaBlock}>
-                <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>VALID THRU</Text>
-                <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{expiry}</Text>
+                <Text
+                  style={[
+                    styles.cardMetaLabel,
+                    isTablet && styles.cardMetaLabelTablet,
+                    { color: withAlpha(faceContrast.bottomRightInk, 0.68) },
+                    faceHalo,
+                  ]}
+                >
+                  VALID THRU
+                </Text>
+                <Text
+                  style={[
+                    styles.cardMetaValue,
+                    isTablet && styles.cardMetaValueTablet,
+                    { color: faceContrast.bottomRightInk },
+                    faceHalo,
+                  ]}
+                >
+                  {expiry}
+                </Text>
               </View>
 
               <View style={[styles.networkLogoContainer, isTablet && styles.networkLogoContainerTablet]}>

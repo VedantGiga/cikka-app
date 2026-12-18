@@ -1,10 +1,8 @@
 import { useRouter } from 'expo-router';
 import { CachedImage as Image } from '../components/ui/CachedImage';
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { useWishlist } from '@/context/WishlistContext';
 import {
   getCIPointsForPrice,
   getRedemptionPointsForPrice,
@@ -41,7 +39,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAddress } from '@/context/AddressContext';
-import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -58,9 +56,8 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { cartItems, addToCart, isInCart, updateQuantity, removeFromCart, clearCart } = useCart();
   const { wallet, refreshWallet } = useWallet();
-  const { isFavorite, toggleWishlist } = useWishlist();
   const { products: catalogProducts } = useMallProducts({ autoFetch: true });
 
   const [applyCashback, setApplyCashback] = useState(false);
@@ -78,6 +75,19 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
       product: JSON.stringify(sim),
       bgColor: simIsSpecial ? '#DBEAFE' : '#ffffff',
     });
+  };
+
+  const handleAddSimilarToCart = (sim: MallProduct) => {
+    const sizeVariant = sim.variants?.find((v) => v.typeName?.trim().toLowerCase() === 'size');
+    const colorVariant = sim.variants?.find((v) => /colou?r/i.test(v.typeName || ''));
+    const defaultSize =
+      (sim.sizes && sim.sizes.length > 0 ? sim.sizes[0] : undefined) ||
+      sizeVariant?.value ||
+      (!colorVariant && sim.variants && sim.variants.length > 0 ? sim.variants[0]?.value : undefined);
+    const defaultColor =
+      (sim.colors && sim.colors.length > 0 ? sim.colors[0] : undefined) ||
+      colorVariant?.value;
+    addToCart(sim, 1, defaultSize, defaultColor);
   };
 
   React.useEffect(() => {
@@ -400,23 +410,9 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.toggleSub}>
-                  {hasCashback
-                    ? `Available ${formatRupees(realCashbackBalance)} • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee`
-                    : 'Available ₹0 • max ₹200 or 20% of product subtotal, never on the ₹11.79 fee'}
+                <Text style={styles.toggleSub} numberOfLines={1}>
+                  {`Available ${hasCashback ? formatRupees(realCashbackBalance) : '₹0'} • Max ₹200 redeem`}
                 </Text>
-                {!hasCashback && walletOnlyCashback > 0 ? (
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() =>
-                      router.push({ pathname: '/(main)/wallet', params: { tab: 'cashback', openWithdraw: '1' } } as any)
-                    }
-                  >
-                    <Text style={[styles.toggleSub, { color: '#059669', fontWeight: '700', marginTop: 4 }]}>
-                      Withdraw cashback from Rewards Wallet to use it
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
               </View>
               <Switch
                 value={applyCashback && hasCashback}
@@ -497,7 +493,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     );
                     const simPts = getCIPointsForPrice(Number(sim.price || 0), 1, simSpecial);
                     const simCardBg = simSpecial ? '#DBEAFE' : '#EDF3F9';
-                    const isSimFav = isFavorite(sim.id);
+                    const simInCart = isInCart(sim.id);
 
                     return (
                       <View key={sim.id} style={styles.similarCardOuter}>
@@ -538,13 +534,46 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                           </View>
                         </TouchableOpacity>
 
-                        <AnimatedHeartButton
-                          isFav={isSimFav}
-                          onPress={() => toggleWishlist(sim.id)}
-                          size={15}
-                          buttonSize={32}
-                          style={styles.similarHeartBtn}
-                        />
+                        <TouchableOpacity
+                          style={[styles.similarAddCartBtn, simInCart && styles.similarAddCartBtnAdded]}
+                          activeOpacity={0.82}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add ${sim.title} to cart`}
+                          onPress={() => handleAddSimilarToCart(sim)}
+                        >
+                          {simInCart ? (
+                            <Svg
+                              width={15}
+                              height={15}
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="#FFFFFF"
+                              strokeWidth={2.5}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <Polyline points="20 6 9 17 4 12" />
+                            </Svg>
+                          ) : (
+                            <Svg
+                              width={15}
+                              height={15}
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="#0F172A"
+                              strokeWidth={2.1}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <Circle cx="9" cy="21" r="1.4" />
+                              <Circle cx="20" cy="21" r="1.4" />
+                              <Path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+                              <Line x1="14.5" y1="9" x2="14.5" y2="13" />
+                              <Line x1="12.5" y1="11" x2="16.5" y2="11" />
+                            </Svg>
+                          )}
+                        </TouchableOpacity>
                       </View>
                     );
                   })}
@@ -624,18 +653,14 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 <Text style={styles.quoteNoteText}>Getting the latest prices…</Text>
               ) : null}
             </View>
-
-            <View style={{ height: 20 }} />
           </ScrollView>
 
-          {/* ── FIXED BOTTOM ACTION BAR (RESPONSIVE TO ANDROID NAV BAR) ── */}
+          {/* ── FIXED BOTTOM ACTION BAR ── */}
           <View
             style={[
               styles.bottomBar,
               {
-                paddingBottom: Platform.OS === 'android'
-                  ? Math.max(insets.bottom, 48) + 16
-                  : Math.max(insets.bottom, 16) + 12,
+                paddingBottom: insets.bottom > 0 ? Math.max(insets.bottom, 10) : 12,
               },
             ]}
           >
@@ -717,14 +742,14 @@ const styles = StyleSheet.create({
   },
   contentWrap: {
     flex: 1,
-    justifyContent: 'space-between',
   },
   mainScroll: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     padding: 16,
-    paddingBottom: Platform.OS === 'android' ? 120 : 80,
+    paddingBottom: 20,
     gap: 14,
   },
 
@@ -1141,8 +1166,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: 'rgba(226, 232, 240, 0.9)',
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 18,
+    paddingTop: 10,
+    paddingBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1254,11 +1279,25 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  similarHeartBtn: {
+  similarAddCartBtn: {
     position: 'absolute',
     top: 8,
     right: 8,
     zIndex: 25,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  similarAddCartBtnAdded: {
+    backgroundColor: '#10B981',
   },
   similarInfoWrap: {
     backgroundColor: '#EDF3F9',

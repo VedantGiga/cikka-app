@@ -1,7 +1,6 @@
 /**
- * Complete Profile — collects email, an address and (optionally) an alternate number.
- * Completing it unlocks the ₹50 cashback +
- * 300 CI Points welcome bonus and a one-time reward boost (multiplier comes from the backend).
+ * Complete Profile — collects email, address and (optionally) an alternate number.
+ * All completion state, reward figures, and boost labels come strictly from the production API.
  */
 import { isApiError } from '@/api/client';
 import {
@@ -15,10 +14,11 @@ import {
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
+  LayoutAnimation,
   Platform,
   ScrollView,
   StatusBar,
@@ -26,8 +26,19 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  UIManager,
   View,
 } from 'react-native';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const SMOOTH_LAYOUT = LayoutAnimation.create(
+  240,
+  LayoutAnimation.Types.easeInEaseOut,
+  LayoutAnimation.Properties.opacity
+);
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polyline } from 'react-native-svg';
 
@@ -36,37 +47,65 @@ export interface CompleteProfileScreenProps {
   onBack?: () => void;
 }
 
-const INK = '#f5f3ff'; // primary text on dark
-const MUTED = '#8b8798';
-const LINE = 'rgba(255,255,255,0.07)';
-const ACCENT = '#c4b5fd';
-const GOLD = '#e9d7a5';
+const INK = '#0F172A';
+const MUTED = '#64748B';
+const SUBTLE = '#94A3B8';
+const ACCENT = '#7C3AED';
+const ACCENT_SOFT = '#F3E8FF';
+const EMERALD = '#10B981';
 
-const errText = (e: unknown, fallback: string) =>
-  isApiError(e) ? (e.body?.message as string) || e.message || fallback : fallback;
+const errText = (e: unknown, fallback: string) => {
+  if (!isApiError(e)) return fallback;
+  const raw = (e.body?.message as string) || (e.body?.error as string) || e.message || fallback;
+  if (/invalid token role/i.test(raw) || e.status === 401) {
+    return 'Your session expired. Please sign in again to load your profile.';
+  }
+  return raw;
+};
 
-
-function Check({ size = 12, color = '#fff' }: { size?: number; color?: string }) {
+function Check({ size = 12, color = '#FFFFFF' }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={3.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <Polyline points="20 6 9 17 4 12" />
     </Svg>
   );
 }
 
-function Chevron({ color = '#a1a1aa' }: { color?: string }) {
+function Chevron({ color = '#94A3B8' }: { color?: string }) {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+    <Svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <Polyline points="9 18 15 12 9 6" />
     </Svg>
   );
 }
 
 function Mark({ done }: { done: boolean }) {
-  return <View style={[styles.mark, done && styles.markDone]}>{done ? <Check size={11} /> : null}</View>;
+  return (
+    <View style={[styles.mark, done && styles.markDone]}>
+      {done ? <Check size={11} /> : null}
+    </View>
+  );
 }
 
-/** One row of the details list. Tapping toggles an inline editor (children). */
+/** One row of the profile details card. Tapping toggles an inline editor. */
 function Row({
   title,
   value,
@@ -88,28 +127,56 @@ function Row({
 }) {
   return (
     <View style={[styles.row, !last && styles.rowBorder]}>
-      <TouchableOpacity style={styles.rowHead} onPress={onPress} activeOpacity={0.6} disabled={!onPress}>
+      <TouchableOpacity
+        style={styles.rowHead}
+        onPress={onPress}
+        activeOpacity={0.65}
+        disabled={!onPress}
+      >
         <Mark done={done} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.rowTitle}>
-            {title}
-            {optional ? <Text style={styles.rowOptional}>  Optional</Text> : null}
-          </Text>
+          <View style={styles.rowTitleLine}>
+            <Text style={styles.rowTitle}>{title}</Text>
+            {optional ? (
+              <View style={styles.optionalPill}>
+                <Text style={styles.optionalPillText}>Optional</Text>
+              </View>
+            ) : null}
+          </View>
           <Text style={[styles.rowValue, !value && styles.rowValueEmpty]} numberOfLines={1}>
-            {value || (done ? '' : 'Not added')}
+            {value || (done ? 'Added' : 'Not added')}
           </Text>
         </View>
-        {onPress ? <Text style={styles.rowAction}>{open ? 'Cancel' : done ? 'Edit' : 'Add'}</Text> : null}
+        {onPress ? (
+          <View style={[styles.actionChip, open && styles.actionChipCancel]}>
+            <Text style={[styles.rowAction, open && styles.rowActionCancel]}>
+              {open ? 'Cancel' : done ? 'Edit' : 'Add'}
+            </Text>
+          </View>
+        ) : null}
       </TouchableOpacity>
       {open && children ? <View style={styles.rowBody}>{children}</View> : null}
     </View>
   );
 }
 
-function PrimaryButton({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {
+function PrimaryButton({
+  label,
+  onPress,
+  busy,
+}: {
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+}) {
   return (
-    <TouchableOpacity style={[styles.btn, busy && { opacity: 0.7 }]} onPress={onPress} disabled={busy} activeOpacity={0.85}>
-      {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.btnText}>{label}</Text>}
+    <TouchableOpacity
+      style={[styles.btn, busy && { opacity: 0.7 }]}
+      onPress={onPress}
+      disabled={busy}
+      activeOpacity={0.85}
+    >
+      {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.btnText}>{label}</Text>}
     </TouchableOpacity>
   );
 }
@@ -130,10 +197,57 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   const [altStep, setAltStep] = useState<'enter' | 'otp'>('enter');
   const [altBusy, setAltBusy] = useState(false);
   const [altError, setAltError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const emailInputRef = useRef<TextInput>(null);
+  const altPhoneInputRef = useRef<TextInput>(null);
+  const altOtpInputRef = useRef<TextInput>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openRef = useRef<'email' | 'alt' | null>(null);
+  openRef.current = open;
+
+  const scrollOpenFieldIntoView = useCallback((target: 'email' | 'alt' | null) => {
+    if (!target) return;
+    requestAnimationFrame(() => {
+      if (target === 'alt') {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      } else {
+        scrollRef.current?.scrollTo({ y: 200, animated: true });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const h = e?.endCoordinates?.height || 0;
+      setKeyboardHeight(h);
+      if (openRef.current) {
+        setTimeout(() => scrollOpenFieldIntoView(openRef.current), 60);
+      }
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+    };
+  }, [scrollOpenFieldIntoView]);
+
+  const handleBackPress = useCallback(() => {
+    if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+    Keyboard.dismiss();
+    onBack?.();
+  }, [onBack]);
 
   const load = useCallback(async () => {
     try {
-      setStatus(await getProfileCompletion());
+      const next = await getProfileCompletion();
+      setStatus(next);
       setLoadError(null);
     } catch (e) {
       setLoadError(errText(e, 'Could not load your profile. Please try again.'));
@@ -150,9 +264,12 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   );
 
   const toggle = (key: 'email' | 'alt') => {
+    if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
     setEmailError(null);
     setAltError(null);
     if (open === key) {
+      Keyboard.dismiss();
+      LayoutAnimation.configureNext(SMOOTH_LAYOUT);
       setOpen(null);
       return;
     }
@@ -162,7 +279,16 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
       setAltPhone('');
       setAltOtp('');
     }
+    LayoutAnimation.configureNext(SMOOTH_LAYOUT);
     setOpen(key);
+    focusTimerRef.current = setTimeout(() => {
+      if (key === 'email') {
+        emailInputRef.current?.focus();
+      } else if (status?.items.alternatePhone.state !== 'done') {
+        altPhoneInputRef.current?.focus();
+      }
+      scrollOpenFieldIntoView(key);
+    }, 160);
   };
 
   const saveEmail = async () => {
@@ -175,9 +301,11 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
     setEmailBusy(true);
     try {
       setStatus(await saveProfileDetails({ email: value }));
+      Keyboard.dismiss();
+      LayoutAnimation.configureNext(SMOOTH_LAYOUT);
       setOpen(null);
     } catch (e) {
-      setEmailError(errText(e, 'Could not save. Please try again.'));
+      setEmailError(errText(e, 'Could not save email. Please try again.'));
     } finally {
       setEmailBusy(false);
     }
@@ -193,8 +321,14 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
     setAltBusy(true);
     try {
       await sendAlternatePhoneOtp(digits);
+      LayoutAnimation.configureNext(SMOOTH_LAYOUT);
       setAltStep('otp');
       setAltOtp('');
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = setTimeout(() => {
+        altOtpInputRef.current?.focus();
+        scrollOpenFieldIntoView('alt');
+      }, 140);
     } catch (e) {
       setAltError(errText(e, 'Could not send the code. Please try again.'));
     } finally {
@@ -211,6 +345,8 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
     setAltBusy(true);
     try {
       setStatus(await verifyAlternatePhoneOtp(altPhone.replace(/\D/g, ''), altOtp));
+      Keyboard.dismiss();
+      LayoutAnimation.configureNext(SMOOTH_LAYOUT);
       setOpen(null);
     } catch (e) {
       setAltError(errText(e, 'That code is incorrect.'));
@@ -224,6 +360,8 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
     setAltError(null);
     try {
       setStatus(await removeAlternatePhone());
+      Keyboard.dismiss();
+      LayoutAnimation.configureNext(SMOOTH_LAYOUT);
       setOpen(null);
     } catch (e) {
       setAltError(errText(e, 'Could not remove the number. Please try again.'));
@@ -233,31 +371,67 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   };
 
   const it = status?.items;
-  // Only the steps the user does themselves.
   const steps = it ? [it.email.state === 'done', it.address.state === 'done'] : [];
   const stepsDone = steps.filter(Boolean).length;
   const pct = steps.length ? stepsDone / steps.length : 0;
+  const allRequiredDone = Boolean(status?.profileComplete || status?.bonus.credited || (steps.length > 0 && stepsDone === steps.length));
 
-  let rewardLine = '';
+  const cashRupees = Number(status?.bonus?.cashRupees || 0);
+  const ciPoints = Number(status?.bonus?.ciPoints || 0);
+  const hasBonusValues = cashRupees > 0 || ciPoints > 0;
+  const boostLabel = (status?.boost?.displayLabel || status?.boost?.label || '').trim();
+
+  let statusEyebrow = 'PROFILE STATUS';
+  let statusCopy = '';
   if (status) {
-    if (status.bonus.credited) rewardLine = 'Your welcome bonus is in your Rewards Wallet.';
-    else if (status.profileComplete) rewardLine = 'All done. Your rewards are being unlocked.';
-    else rewardLine = `Complete your profile details, and get ${status.bonus.ciPoints} CI points & ${status.boost.displayLabel || status.boost.label} rewards on next transaction.`;
+    if (status.bonus.credited) {
+      statusEyebrow = 'UNLOCKED';
+      statusCopy = 'Your welcome bonus has been credited to your Rewards Wallet.';
+    } else if (allRequiredDone) {
+      statusEyebrow = 'COMPLETED';
+      statusCopy = 'Your required details are saved and up to date.';
+    } else {
+      statusEyebrow = 'INCOMPLETE';
+      if (ciPoints > 0 && boostLabel) {
+        statusCopy = `Add your remaining details to earn ${ciPoints.toLocaleString('en-IN')} CI points and ${boostLabel} rewards on your next transaction.`;
+      } else if (ciPoints > 0) {
+        statusCopy = `Add your remaining details to earn ${ciPoints.toLocaleString('en-IN')} CI points.`;
+      } else {
+        statusCopy = 'Add your email and delivery address to finish setting up your profile.';
+      }
+    }
   }
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" />
-      {/* Ambient glow */}
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" />
       <LinearGradient
-        colors={['rgba(124,58,237,0.28)', 'rgba(124,58,237,0.06)', 'transparent']}
-        style={styles.glow}
+        colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+        locations={[0, 0.22, 0.48, 0.8]}
+        style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
       />
 
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.6} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {/* Header */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 18) }]}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={handleBackPress}
+          activeOpacity={0.75}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Svg
+            width={18}
+            height={18}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={INK}
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <Polyline points="15 18 9 12 15 6" />
           </Svg>
         </TouchableOpacity>
@@ -267,65 +441,108 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={ACCENT} />
+          <ActivityIndicator color={ACCENT} size="large" />
+          <Text style={styles.loadingText}>Loading your profile…</Text>
         </View>
       ) : loadError || !status || !it ? (
         <View style={styles.center}>
-          <Text style={styles.errorText}>{loadError || 'Something went wrong.'}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={() => { setLoading(true); load(); }}>
-            <Text style={styles.retryText}>Try again</Text>
-          </TouchableOpacity>
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>Couldn’t load profile</Text>
+            <Text style={styles.errorText}>{loadError || 'Something went wrong.'}</Text>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              activeOpacity={0.85}
+              onPress={() => {
+                setLoading(true);
+                setLoadError(null);
+                load();
+              }}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView
-            contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 48 }]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+        <ScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingBottom: Math.max(
+                insets.bottom + 32,
+                keyboardHeight > 0 ? keyboardHeight + 48 : 40
+              ),
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+        >
             <Text style={styles.title}>
-              {status.profileComplete ? 'You’re all set' : 'Complete your\nprofile'}
+              {allRequiredDone ? 'You’re all set' : 'Complete your profile'}
+            </Text>
+            <Text style={styles.subtitle}>
+              {allRequiredDone
+                ? 'Manage your contact and delivery details below.'
+                : 'Finish the required steps to unlock your account benefits.'}
             </Text>
 
-            {/* Reward card */}
+            {/* Status / Dynamic Rewards Card (strictly API-driven, zero hardcoded figures) */}
             <View style={styles.card}>
               <LinearGradient
-                colors={['#2a1650', '#140b26', '#0d0a14']}
+                colors={['#1E1038', '#2E1659', '#140B26']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              <LinearGradient
-                colors={['rgba(233,215,165,0.18)', 'transparent']}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0.3, y: 0.7 }}
-                style={StyleSheet.absoluteFill}
-              />
+
               <View style={styles.cardTop}>
-                <Text style={styles.cardEyebrow}>{status.bonus.credited ? 'UNLOCKED' : 'WELCOME PRIVILEGE'}</Text>
-                <View style={styles.boostChip}>
-                  <Svg width={10} height={10} viewBox="0 0 24 24" fill={GOLD}>
-                    <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </Svg>
-                  <Text style={styles.boostChipText}>{status.boost.displayLabel || status.boost.label}</Text>
+                <View style={styles.eyebrowRow}>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      { backgroundColor: allRequiredDone ? EMERALD : '#C4B5FD' },
+                    ]}
+                  />
+                  <Text style={styles.cardEyebrow}>{statusEyebrow}</Text>
                 </View>
+
+                {boostLabel ? (
+                  <View style={styles.boostChip}>
+                    <Svg width={10} height={10} viewBox="0 0 24 24" fill="#E9D7A5">
+                      <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                    </Svg>
+                    <Text style={styles.boostChipText}>{boostLabel}</Text>
+                  </View>
+                ) : null}
               </View>
-              <Text style={styles.cardAmount}>
-                ₹{status.bonus.cashRupees}
-                <Text style={styles.cardAmountPlus}>  +  {status.bonus.ciPoints} CI</Text>
+
+              {hasBonusValues ? (
+                <Text style={styles.cardAmount}>
+                  {cashRupees > 0 ? `₹${cashRupees.toLocaleString('en-IN')}` : ''}
+                  {cashRupees > 0 && ciPoints > 0 ? (
+                    <Text style={styles.cardAmountPlus}>{`  +  ${ciPoints.toLocaleString('en-IN')} CI`}</Text>
+                  ) : ciPoints > 0 ? (
+                    `${ciPoints.toLocaleString('en-IN')} CI`
+                  ) : null}
+                </Text>
+              ) : null}
+
+              <Text style={[styles.cardText, !hasBonusValues && { marginTop: 12 }]}>
+                {statusCopy}
               </Text>
-              <Text style={styles.cardText}>{rewardLine}</Text>
 
               <View style={styles.cardFoot}>
                 <View style={styles.track}>
                   <LinearGradient
-                    colors={[GOLD, '#c4b5fd']}
+                    colors={allRequiredDone ? [EMERALD, '#34D399'] : ['#E9D7A5', '#C4B5FD']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
-                    style={[styles.trackFill, { width: `${Math.max(4, Math.round(pct * 100))}%` }]}
+                    style={[styles.trackFill, { width: `${Math.max(6, Math.round(pct * 100))}%` }]}
                   />
                 </View>
-                <Text style={styles.trackLabel}>
+                <Text style={[styles.trackLabel, allRequiredDone && { color: '#6EE7B7' }]}>
                   {stepsDone}/{steps.length}
                 </Text>
               </View>
@@ -341,31 +558,37 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
                 onPress={() => toggle('email')}
               >
                 <TextInput
+                  ref={emailInputRef}
                   style={styles.input}
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="you@example.com"
-                  placeholderTextColor="#55515f"
+                  placeholder="Enter your email address"
+                  placeholderTextColor={SUBTLE}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  autoFocus
                   selectionColor={ACCENT}
                 />
                 {emailError ? <Text style={styles.fieldError}>{emailError}</Text> : null}
-                <PrimaryButton label="Save" onPress={saveEmail} busy={emailBusy} />
+                <PrimaryButton label="Save email" onPress={saveEmail} busy={emailBusy} />
               </Row>
 
-              <TouchableOpacity style={[styles.row, styles.rowBorder]} onPress={() => onNavigate?.('add-address')} activeOpacity={0.6}>
+              <TouchableOpacity
+                style={[styles.row, styles.rowBorder]}
+                onPress={() => onNavigate?.('add-address')}
+                activeOpacity={0.65}
+              >
                 <View style={styles.rowHead}>
                   <Mark done={it.address.state === 'done'} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>Address</Text>
                     <Text style={[styles.rowValue, it.address.count === 0 && styles.rowValueEmpty]}>
-                      {it.address.count > 0 ? `${it.address.count} saved` : 'Not added'}
+                      {it.address.count > 0
+                        ? `${it.address.count} ${it.address.count === 1 ? 'address' : 'addresses'} saved`
+                        : 'Not added'}
                     </Text>
                   </View>
-                  <Chevron color="#55515f" />
+                  <Chevron color={SUBTLE} />
                 </View>
               </TouchableOpacity>
 
@@ -380,10 +603,21 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
               >
                 {it.alternatePhone.state === 'done' ? (
                   <>
-                    <Text style={styles.helper}>You can log in with this number. Codes are sent to your main number.</Text>
+                    <Text style={styles.helper}>
+                      You can log in with this number. Verification codes go to your primary number.
+                    </Text>
                     {altError ? <Text style={styles.fieldError}>{altError}</Text> : null}
-                    <TouchableOpacity style={styles.ghostBtn} onPress={removeAlt} disabled={altBusy}>
-                      {altBusy ? <ActivityIndicator color="#f87171" size="small" /> : <Text style={styles.ghostBtnText}>Remove number</Text>}
+                    <TouchableOpacity
+                      style={styles.ghostBtn}
+                      onPress={removeAlt}
+                      disabled={altBusy}
+                      activeOpacity={0.75}
+                    >
+                      {altBusy ? (
+                        <ActivityIndicator color="#DC2626" size="small" />
+                      ) : (
+                        <Text style={styles.ghostBtnText}>Remove number</Text>
+                      )}
                     </TouchableOpacity>
                   </>
                 ) : altStep === 'enter' ? (
@@ -391,35 +625,38 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
                     <View style={styles.phoneInput}>
                       <Text style={styles.prefix}>+91</Text>
                       <TextInput
+                        ref={altPhoneInputRef}
                         style={styles.phoneField}
                         value={altPhone}
                         onChangeText={(v) => setAltPhone(v.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="Mobile number"
-                        placeholderTextColor="#55515f"
+                        placeholder="10-digit mobile number"
+                        placeholderTextColor={SUBTLE}
                         keyboardType="number-pad"
-                        autoFocus
                         selectionColor={ACCENT}
                       />
                     </View>
                     {altError ? <Text style={styles.fieldError}>{altError}</Text> : null}
-                    <PrimaryButton label="Send code" onPress={sendAltOtp} busy={altBusy} />
+                    <PrimaryButton label="Send verification code" onPress={sendAltOtp} busy={altBusy} />
                   </>
                 ) : (
                   <>
                     <Text style={styles.helper}>Enter the 6-digit code sent to +91 {altPhone}</Text>
                     <TextInput
+                      ref={altOtpInputRef}
                       style={[styles.input, styles.otpInput]}
                       value={altOtp}
                       onChangeText={(v) => setAltOtp(v.replace(/\D/g, '').slice(0, 6))}
                       placeholder="••••••"
-                      placeholderTextColor="#3f3b48"
+                      placeholderTextColor="#CBD5E1"
                       keyboardType="number-pad"
-                      autoFocus
                       selectionColor={ACCENT}
                     />
                     {altError ? <Text style={styles.fieldError}>{altError}</Text> : null}
-                    <PrimaryButton label="Verify" onPress={verifyAltOtp} busy={altBusy} />
-                    <TouchableOpacity onPress={() => setAltStep('enter')} style={{ alignSelf: 'center', marginTop: 14 }}>
+                    <PrimaryButton label="Verify code" onPress={verifyAltOtp} busy={altBusy} />
+                    <TouchableOpacity
+                      onPress={() => setAltStep('enter')}
+                      style={{ alignSelf: 'center', marginTop: 12 }}
+                    >
                       <Text style={styles.link}>Change number</Text>
                     </TouchableOpacity>
                   </>
@@ -428,126 +665,218 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
             </View>
 
             <View style={styles.footRow}>
-              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#55515f" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Svg
+                width={13}
+                height={13}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={MUTED}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </Svg>
-              <Text style={styles.footnote}>End-to-end encrypted. Never shared.</Text>
+              <Text style={styles.footnote}>End-to-end encrypted · Never shared</Text>
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07060a' },
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
-  topBar: { height: 52, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  container: { flex: 1, backgroundColor: '#F3F3F6' },
+  topBar: {
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   backBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: LINE,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  topLabel: { fontSize: 11, letterSpacing: 2.4, color: MUTED, fontWeight: '600' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  errorText: { color: MUTED, fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  retryBtn: { marginTop: 16, paddingHorizontal: 22, paddingVertical: 11, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  retryText: { color: INK, fontWeight: '600', fontSize: 14 },
+  topLabel: { fontSize: 11, letterSpacing: 2, color: '#475569', fontWeight: '700' },
 
-  scroll: { paddingHorizontal: 22, paddingTop: 18 },
-  title: { fontSize: 34, lineHeight: 40, fontWeight: '700', color: INK, letterSpacing: -1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
+  loadingText: { fontSize: 13.5, color: '#475569', fontWeight: '600' },
+  errorCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 22,
+    alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 4,
+  },
+  errorTitle: { fontSize: 16, fontWeight: '800', color: INK, marginBottom: 6 },
+  errorText: { color: MUTED, fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
+  retryBtn: {
+    marginTop: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
+  },
+  retryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+
+  scroll: { paddingHorizontal: 20, paddingTop: 8 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '800', color: INK, letterSpacing: -0.6 },
+  subtitle: { marginTop: 4, fontSize: 13.5, lineHeight: 19, color: '#475569', fontWeight: '500' },
 
   card: {
-    marginTop: 26,
+    marginTop: 18,
     borderRadius: 24,
-    padding: 22,
+    padding: 20,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(233,215,165,0.18)',
+    shadowColor: '#1E1038',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 8,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardEyebrow: { fontSize: 10.5, letterSpacing: 2.2, fontWeight: '700', color: GOLD },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statusDot: { width: 7, height: 7, borderRadius: 3.5 },
+  cardEyebrow: { fontSize: 10.5, letterSpacing: 1.8, fontWeight: '800', color: '#E9D7A5' },
   boostChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(233,215,165,0.1)',
+    backgroundColor: 'rgba(233,215,165,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(233,215,165,0.25)',
+    borderColor: 'rgba(233,215,165,0.28)',
   },
-  boostChipText: { fontSize: 11, fontWeight: '700', color: GOLD, letterSpacing: 0.4 },
-  cardAmount: { marginTop: 18, fontSize: 40, fontWeight: '700', color: '#ffffff', letterSpacing: -1.2 },
-  cardAmountPlus: { fontSize: 18, fontWeight: '600', color: '#d8d0ec', letterSpacing: -0.2 },
-  cardText: { marginTop: 8, fontSize: 13.5, lineHeight: 20, color: '#a8a2b8' },
-  cardFoot: { marginTop: 22, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  track: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
-  trackFill: { height: 4, borderRadius: 2 },
-  trackLabel: { fontSize: 12, fontWeight: '600', color: '#d8d0ec', fontVariant: ['tabular-nums'] },
+  boostChipText: { fontSize: 11, fontWeight: '700', color: '#E9D7A5' },
+  cardAmount: { marginTop: 14, fontSize: 34, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1 },
+  cardAmountPlus: { fontSize: 17, fontWeight: '700', color: '#DDD6FE', letterSpacing: -0.2 },
+  cardText: { marginTop: 8, fontSize: 13, lineHeight: 19, color: 'rgba(237,233,254,0.84)', fontWeight: '500' },
+  cardFoot: { marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  track: { flex: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  trackFill: { height: 5, borderRadius: 3 },
+  trackLabel: { fontSize: 12.5, fontWeight: '700', color: '#EDE9FE', fontVariant: ['tabular-nums'] },
 
-  section: { marginTop: 36, marginBottom: 12, fontSize: 11, letterSpacing: 2.2, fontWeight: '600', color: MUTED },
-  group: { borderRadius: 20, borderWidth: 1, borderColor: LINE, backgroundColor: 'rgba(255,255,255,0.03)', overflow: 'hidden' },
+  section: {
+    marginTop: 26,
+    marginBottom: 10,
+    marginLeft: 4,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    fontWeight: '800',
+    color: MUTED,
+  },
+  group: {
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
   row: { paddingHorizontal: 18 },
-  rowBorder: { borderBottomWidth: 1, borderBottomColor: LINE },
-  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 18 },
-  rowTitle: { fontSize: 15, fontWeight: '600', color: INK, letterSpacing: -0.2 },
-  rowOptional: { fontSize: 12, fontWeight: '500', color: '#55515f' },
-  rowValue: { marginTop: 3, fontSize: 13, color: MUTED },
-  rowValueEmpty: { color: '#55515f' },
-  rowAction: { fontSize: 13.5, fontWeight: '600', color: ACCENT },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: INK, letterSpacing: -0.2 },
+  optionalPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+  },
+  optionalPillText: { fontSize: 10, fontWeight: '700', color: MUTED },
+  rowValue: { marginTop: 2, fontSize: 13, color: MUTED, fontWeight: '500' },
+  rowValueEmpty: { color: SUBTLE },
+  actionChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: ACCENT_SOFT,
+  },
+  actionChipCancel: { backgroundColor: '#F1F5F9' },
+  rowAction: { fontSize: 12.5, fontWeight: '700', color: ACCENT },
+  rowActionCancel: { color: '#475569' },
   rowBody: { paddingBottom: 18, paddingLeft: 36 },
 
   mark: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1.8,
+    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  markDone: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
+  markDone: { backgroundColor: ACCENT, borderColor: ACCENT },
 
   input: {
-    height: 50,
+    height: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 16,
-    fontSize: 15,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    fontSize: 14.5,
+    fontWeight: '500',
     color: INK,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F8FAFC',
   },
-  otpInput: { textAlign: 'center', letterSpacing: 10, fontSize: 20, fontWeight: '600' },
+  otpInput: { textAlign: 'center', letterSpacing: 10, fontSize: 20, fontWeight: '700' },
   phoneInput: {
-    height: 50,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    paddingHorizontal: 16,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 14,
   },
-  prefix: { fontSize: 15, color: MUTED, marginRight: 10, fontWeight: '500' },
-  phoneField: { flex: 1, fontSize: 15, color: INK, height: '100%' },
-  helper: { fontSize: 13, color: MUTED, lineHeight: 19, marginBottom: 12 },
-  fieldError: { marginTop: 8, fontSize: 12.5, color: '#f87171' },
+  prefix: { fontSize: 14.5, color: MUTED, marginRight: 10, fontWeight: '700' },
+  phoneField: { flex: 1, fontSize: 14.5, fontWeight: '500', color: INK, height: '100%' },
+  helper: { fontSize: 12.5, color: MUTED, lineHeight: 18, marginBottom: 10 },
+  fieldError: { marginTop: 8, fontSize: 12.5, fontWeight: '600', color: '#DC2626' },
 
-  btn: { marginTop: 12, height: 48, borderRadius: 14, backgroundColor: '#f5f3ff', alignItems: 'center', justifyContent: 'center' },
-  btnText: { color: '#0d0a14', fontSize: 15, fontWeight: '700', letterSpacing: -0.1 },
-  ghostBtn: { height: 46, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(248,113,113,0.3)', alignItems: 'center', justifyContent: 'center' },
-  ghostBtnText: { color: '#f87171', fontSize: 14, fontWeight: '600' },
-  link: { color: ACCENT, fontSize: 13, fontWeight: '600' },
+  btn: {
+    marginTop: 12,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
+  ghostBtn: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ghostBtnText: { color: '#DC2626', fontSize: 13.5, fontWeight: '700' },
+  link: { color: ACCENT, fontSize: 13, fontWeight: '700' },
 
-  footRow: { marginTop: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  footnote: { fontSize: 12, color: '#55515f' },
+  footRow: { marginTop: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  footnote: { fontSize: 12, color: MUTED, fontWeight: '500' },
 });

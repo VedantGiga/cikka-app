@@ -639,6 +639,7 @@ export function CardAtelierStudio({
                     width={cardW}
                     title={cardName}
                     whiteText={useDefault && !!defaultArtId}
+                    bankArtId={useDefault ? defaultArtId : undefined}
                     last4={last4}
                     elevation="float"
                     sheenKey={sheen}

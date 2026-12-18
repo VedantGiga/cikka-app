@@ -388,8 +388,24 @@ export default function CardStatementsScreen({
               cardW={heroCardW}
               cardH={heroCardH}
               cardRadius={18}
-              renderOverlay={({ ink, inkSoft }) => (
-                <View style={styles.folioOverlayInner}>
+              renderOverlay={({ ink, inkSoft, isLightSurface, hasSplitBrightZone, presetArt }) => (
+                <>
+                  {presetArt ? (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        StyleSheet.absoluteFill,
+                        {
+                          backgroundColor: isLightSurface
+                            ? 'rgba(255, 255, 255, 0.34)'
+                            : hasSplitBrightZone
+                              ? 'rgba(7, 13, 26, 0.32)'
+                              : 'rgba(7, 13, 26, 0.14)',
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <View style={styles.folioOverlayInner}>
                   <View style={styles.folioTopRow}>
                     <Text style={[styles.folioEyebrow, ink]} numberOfLines={1}>
                       {(matchedCard?.name || bankName).toUpperCase()} •••• {last4}
@@ -433,6 +449,7 @@ export default function CardStatementsScreen({
                     </View>
                   </View>
                 </View>
+                </>
               )}
             />
           </View>

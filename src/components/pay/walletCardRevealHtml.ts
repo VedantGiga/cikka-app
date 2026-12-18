@@ -1,3 +1,5 @@
+import { resolveCardContrast, withAlpha } from '@/utils/cardContrast';
+
 export interface WalletRevealHtmlCardParams {
   bankId?: string;
   bankName?: string;
@@ -7,6 +9,8 @@ export interface WalletRevealHtmlCardParams {
   network?: string;
   bgGradient?: readonly string[];
   logoUri?: string;
+  /** Card art identifier for contrast resolution. */
+  artId?: string;
   /** Card art SVG markup (test cards). */
   artSvg?: string;
   /** Card art bitmap as a data URI (test cards). */
@@ -114,6 +118,18 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     : '';
   const artImageUri = params?.artImageUri ? escapeHtml(params.artImageUri) : '';
   const hasArt = !!(artSvg || artImageUri);
+  const contrast = resolveCardContrast({
+    artId: hasArt ? params?.artId : undefined,
+    colors: grad,
+  });
+  const cardInk = contrast.inkColor;
+  const cardInkStrong = withAlpha(contrast.inkColor, 0.96);
+  const cardInkMuted = withAlpha(contrast.inkColor, contrast.isLight ? 0.68 : 0.64);
+  const cardTextShadow = hasArt
+    ? contrast.isLight
+      ? '0 0.5px 1.5px rgba(255,255,255,0.52)'
+      : '0 1px 2.5px rgba(0,0,0,0.36)'
+    : 'none';
   const artHtml = artSvg
     ? `<div class="card-art">${artSvg}</div>`
     : artImageUri
@@ -452,7 +468,8 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     .card-bank-name {
       font-size: 19px;
       font-weight: 700;
-      color: #ffffff;
+      color: ${cardInk};
+      text-shadow: ${cardTextShadow};
       letter-spacing: -0.01em;
       white-space: nowrap;
       overflow: hidden;
@@ -509,7 +526,8 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 21px;
       font-weight: 700;
-      color: rgba(255, 255, 255, 0.96);
+      color: ${cardInkStrong};
+      text-shadow: ${cardTextShadow};
       letter-spacing: 0.08em;
       white-space: nowrap;
     }
@@ -532,7 +550,8 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     .card-meta-label {
       font-size: 10.5px;
       font-weight: 600;
-      color: rgba(255, 255, 255, 0.64);
+      color: ${cardInkMuted};
+      text-shadow: ${cardTextShadow};
       letter-spacing: 0.07em;
       text-transform: uppercase;
       margin-bottom: 2px;
@@ -541,7 +560,8 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
     .card-meta-value {
       font-size: 15px;
       font-weight: 700;
-      color: #ffffff;
+      color: ${cardInk};
+      text-shadow: ${cardTextShadow};
       letter-spacing: 0.02em;
       white-space: nowrap;
       overflow: hidden;
@@ -553,7 +573,8 @@ export function buildWalletCardRevealHtml(params?: WalletRevealHtmlCardParams): 
       font-size: 18px;
       font-weight: 800;
       font-style: italic;
-      color: rgba(255, 255, 255, 0.96);
+      color: ${cardInkStrong};
+      text-shadow: ${cardTextShadow};
       letter-spacing: 0.04em;
     }
 
