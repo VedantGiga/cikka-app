@@ -243,8 +243,18 @@ const GeniePillItem = React.memo<GeniePillItemProps>(({
   const hoverBgStyle = useAnimatedStyle(() => {
     const isHovered = hoveredGenieIdxSV.value === index;
     return {
-      opacity: withTiming(isHovered ? 1 : 0, { duration: 95 }),
-      transform: [{ scale: withTiming(isHovered ? 1 : 0.9, { duration: 110 }) }],
+      opacity: withTiming(isHovered ? 1 : 0, {
+        duration: 85,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      }),
+      transform: [
+        {
+          scale: withTiming(isHovered ? 1 : 0.92, {
+            duration: 95,
+            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+          }),
+        },
+      ],
     };
   });
 
@@ -252,8 +262,18 @@ const GeniePillItem = React.memo<GeniePillItemProps>(({
     const isHovered = hoveredGenieIdxSV.value === index;
     return {
       transform: [
-        { scale: withTiming(isHovered ? 1.06 : 1, { duration: 105 }) },
-        { translateY: withTiming(isHovered ? -1.5 : 0, { duration: 105 }) },
+        {
+          scale: withTiming(isHovered ? 1.07 : 1, {
+            duration: 95,
+            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+          }),
+        },
+        {
+          translateY: withTiming(isHovered ? -2 : 0, {
+            duration: 95,
+            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+          }),
+        },
       ],
     };
   });
@@ -305,7 +325,9 @@ interface NavTabButtonProps {
 // Must match the JS tab hold timer (230ms) and tap movement threshold (10px).
 const NAV_HOLD_MS = 230;
 const NAV_TAP_SLOP = 10;
-export const NAV_PILL_TIMING = { duration: 220, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) };
+export const NAV_PILL_TIMING = { duration: 240, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) };
+const NAV_PILL_SPRING = { damping: 24, stiffness: 360, mass: 0.72, overshootClamping: false };
+const NAV_TAB_RELEASE_SPRING = { damping: 18, stiffness: 420, mass: 0.6 };
 
 const NavTabButton = React.memo<NavTabButtonProps>(({
   index,
@@ -335,7 +357,10 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
           touchStartY.value = t.absoluteY;
           touchStartT.value = Date.now();
           touchMoved.value = false;
-          tabScale.value = withTiming(0.95, { duration: 75 });
+          tabScale.value = withTiming(0.93, {
+            duration: 65,
+            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+          });
         })
         .onTouchesMove((e) => {
           const t = e.allTouches[0];
@@ -348,11 +373,11 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
           }
         })
         .onTouchesUp((_e, manager) => {
-          tabScale.value = withTiming(1, { duration: 110 });
+          tabScale.value = withSpring(1, NAV_TAB_RELEASE_SPRING);
           const quickTap = !touchMoved.value && Date.now() - touchStartT.value < NAV_HOLD_MS;
           if (quickTap && genieProgressSV.value < 0.001) {
             uiTargetSV.value = index;
-            pillIndexSV.value = withTiming(index, NAV_PILL_TIMING);
+            pillIndexSV.value = withSpring(index, NAV_PILL_SPRING);
             // Swap the page in this same frame (only if that tab's layer is already mounted).
             if ((mountedMaskSV.value >> index) & 1) {
               visibleTabSV.value = index;
@@ -361,6 +386,7 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
           manager.fail();
         })
         .onTouchesCancelled((_e, manager) => {
+          tabScale.value = withSpring(1, NAV_TAB_RELEASE_SPRING);
           manager.fail();
         }),
     [index, pillIndexSV, tabScale, uiTargetSV, genieProgressSV, visibleTabSV, mountedMaskSV, touchStartX, touchStartY, touchStartT, touchMoved]
@@ -398,19 +424,19 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
 
   return (
     <GestureDetector gesture={instantTap}>
-    <Reanimated.View
-      style={[styles.tabBtnWrap, wrapStyle]}
-      {...panHandlers}
-    >
-      <View style={styles.tabBtn}>
-        <Reanimated.View style={[styles.iconOverlay, inactiveIconStyle]} pointerEvents="none">
-          {renderTabIcon(index, '#a19fb0', iconSize)}
-        </Reanimated.View>
-        <Reanimated.View style={[styles.iconOverlay, activeIconStyle]} pointerEvents="none">
-          {renderTabIcon(index, '#343142', iconSize)}
-        </Reanimated.View>
-      </View>
-    </Reanimated.View>
+      <Reanimated.View
+        style={[styles.tabBtnWrap, wrapStyle]}
+        {...panHandlers}
+      >
+        <View style={styles.tabBtn}>
+          <Reanimated.View style={[styles.iconOverlay, inactiveIconStyle]} pointerEvents="none">
+            {renderTabIcon(index, '#a19fb0', iconSize)}
+          </Reanimated.View>
+          <Reanimated.View style={[styles.iconOverlay, activeIconStyle]} pointerEvents="none">
+            {renderTabIcon(index, '#343142', iconSize)}
+          </Reanimated.View>
+        </View>
+      </Reanimated.View>
     </GestureDetector>
   );
 });
@@ -578,366 +604,362 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
       return; // pill is already at / sliding to this tab (started instantly on the UI thread)
     }
     uiTargetSV.value = targetIdx;
-    pillIndexSV.value = withTiming(targetIdx, {
-      duration: 220,
-      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+  pillIndexSV.value = withSpring(targetIdx, NAV_PILL_SPRING);
+}, [pillIndexSV, uiTargetSV]);
+
+const moveToTabRef = useRef(moveToTab);
+moveToTabRef.current = moveToTab;
+
+useEffect(() => {
+  moveToTab(activeTab); // no-op if the tap already started this slide (avoids mid-slide restart)
+}, [activeTab, moveToTab]);
+
+useEffect(() => {
+  return () => {
+    if (tabHoldTimerRef.current) clearTimeout(tabHoldTimerRef.current);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    if (genieRafRef.current !== null) cancelAnimationFrame(genieRafRef.current);
+  };
+}, []);
+
+// --- Genie Capsule Open / Close (UI-Thread Reanimated, Zero Unmount Race) ---
+const closeGenieCapsule = useCallback(() => {
+  genieAnimTokenRef.current += 1;
+  if (genieRafRef.current !== null) {
+    cancelAnimationFrame(genieRafRef.current);
+    genieRafRef.current = null;
+  }
+  hoveredGenieIdxRef.current = -1;
+  hoveredGenieIdxSV.value = -1;
+  genieOpenRef.current = false;
+  setGenieOpen(false);
+  genieProgressSV.value = withTiming(0, {
+    duration: 125,
+    easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+  });
+}, [genieProgressSV, hoveredGenieIdxSV]);
+
+// --- Quick Action Menu Toggle ---
+const closeQuickMenuInstantly = useCallback(() => {
+  quickMenuOpenRef.current = false;
+  setQuickMenuOpen(false);
+  quickMenuProgressSV.value = withTiming(0, {
+    duration: 130,
+    easing: ReanimatedEasing.bezier(0.25, 1, 0.5, 1),
+  });
+}, [quickMenuProgressSV]);
+
+const toggleQuickMenu = useCallback((forcedState?: boolean) => {
+  const nextState = forcedState !== undefined ? forcedState : !quickMenuOpenRef.current;
+
+  if (nextState && genieOpenRef.current) {
+    closeGenieCapsule();
+  }
+
+  quickMenuOpenRef.current = nextState;
+  setQuickMenuOpen(nextState);
+
+  if (nextState) {
+    quickMenuProgressSV.value = withSpring(1, {
+      damping: 20,
+      stiffness: 340,
+      mass: 0.85,
     });
-  }, [pillIndexSV]);
-
-  const moveToTabRef = useRef(moveToTab);
-  moveToTabRef.current = moveToTab;
-
-  useEffect(() => {
-    moveToTab(activeTab); // no-op if the tap already started this slide (avoids mid-slide restart)
-  }, [activeTab, moveToTab]);
-
-  useEffect(() => {
-    return () => {
-      if (tabHoldTimerRef.current) clearTimeout(tabHoldTimerRef.current);
-      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-      if (genieRafRef.current !== null) cancelAnimationFrame(genieRafRef.current);
-    };
-  }, []);
-
-  // --- Genie Capsule Open / Close (UI-Thread Reanimated, Zero Unmount Race) ---
-  const closeGenieCapsule = useCallback(() => {
-    genieAnimTokenRef.current += 1;
-    if (genieRafRef.current !== null) {
-      cancelAnimationFrame(genieRafRef.current);
-      genieRafRef.current = null;
-    }
-    hoveredGenieIdxRef.current = -1;
-    hoveredGenieIdxSV.value = -1;
-    genieOpenRef.current = false;
-    setGenieOpen(false);
-    genieProgressSV.value = withTiming(0, {
-      duration: 150,
-      easing: ReanimatedEasing.bezier(0.25, 1, 0.5, 1),
-    });
-  }, [genieProgressSV, hoveredGenieIdxSV]);
-
-  // --- Quick Action Menu Toggle ---
-  const closeQuickMenuInstantly = useCallback(() => {
-    quickMenuOpenRef.current = false;
-    setQuickMenuOpen(false);
+  } else {
     quickMenuProgressSV.value = withTiming(0, {
-      duration: 130,
+      duration: 145,
       easing: ReanimatedEasing.bezier(0.25, 1, 0.5, 1),
     });
-  }, [quickMenuProgressSV]);
+  }
+}, [closeGenieCapsule, quickMenuProgressSV]);
 
-  const toggleQuickMenu = useCallback((forcedState?: boolean) => {
-    const nextState = forcedState !== undefined ? forcedState : !quickMenuOpenRef.current;
+const openGenieCapsule = useCallback((tabIndex: number) => {
+  const items = GENIE_CONFIG[tabIndex] || [];
+  if (items.length === 0) return;
+  if (quickMenuOpenRef.current) toggleQuickMenu(false);
+  if (genieOpenRef.current && genieTabRef.current === tabIndex) return;
 
-    if (nextState && genieOpenRef.current) {
-      closeGenieCapsule();
-    }
+  const token = ++genieAnimTokenRef.current;
+  if (genieRafRef.current !== null) {
+    cancelAnimationFrame(genieRafRef.current);
+    genieRafRef.current = null;
+  }
 
-    quickMenuOpenRef.current = nextState;
-    setQuickMenuOpen(nextState);
+  const switchingTabs = genieTabRef.current !== tabIndex;
+  genieTabRef.current = tabIndex;
+  genieOpenRef.current = true;
+  hoveredGenieIdxRef.current = -1;
+  hoveredGenieIdxSV.value = -1;
 
-    if (nextState) {
-      quickMenuProgressSV.value = withSpring(1, {
-        damping: 20,
-        stiffness: 340,
-        mass: 0.85,
-      });
-    } else {
-      quickMenuProgressSV.value = withTiming(0, {
-        duration: 145,
-        easing: ReanimatedEasing.bezier(0.25, 1, 0.5, 1),
-      });
-    }
-  }, [closeGenieCapsule, quickMenuProgressSV]);
-
-  const openGenieCapsule = useCallback((tabIndex: number) => {
-    const items = GENIE_CONFIG[tabIndex] || [];
-    if (items.length === 0) return;
-    if (quickMenuOpenRef.current) toggleQuickMenu(false);
-    if (genieOpenRef.current && genieTabRef.current === tabIndex) return;
-
-    const token = ++genieAnimTokenRef.current;
-    if (genieRafRef.current !== null) {
-      cancelAnimationFrame(genieRafRef.current);
+  if (switchingTabs) {
+    // Snap hidden before committing new tab's layout width/left so it never jumps sideways mid-fade
+    genieProgressSV.value = 0;
+    setGenieTab(tabIndex);
+    setGenieOpen(true);
+    genieRafRef.current = requestAnimationFrame(() => {
       genieRafRef.current = null;
-    }
+      if (genieAnimTokenRef.current === token && genieOpenRef.current) {
+        genieProgressSV.value = withSpring(1, {
+          damping: 22,
+          stiffness: 380,
+          mass: 0.72,
+        });
+      }
+    });
+  } else {
+    setGenieOpen(true);
+    genieProgressSV.value = withSpring(1, {
+      damping: 22,
+      stiffness: 380,
+      mass: 0.72,
+    });
+  }
+}, [genieProgressSV, hoveredGenieIdxSV, toggleQuickMenu]);
 
-    const switchingTabs = genieTabRef.current !== tabIndex;
-    genieTabRef.current = tabIndex;
-    genieOpenRef.current = true;
-    hoveredGenieIdxRef.current = -1;
-    hoveredGenieIdxSV.value = -1;
+// --- Global Dismiss (tapped outside) ---
+const dismissAll = useCallback(() => {
+  if (tabHoldTimerRef.current) {
+    clearTimeout(tabHoldTimerRef.current);
+    tabHoldTimerRef.current = null;
+  }
+  tabHoldTriggeredRef.current = false;
+  hasScrubbedCapsuleRef.current = false;
+  if (holdTimerRef.current) {
+    clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+  }
+  if (quickMenuOpenRef.current) toggleQuickMenu(false);
+  if (genieOpenRef.current) closeGenieCapsule();
+}, [closeGenieCapsule, toggleQuickMenu]);
 
-    if (switchingTabs) {
-      // Snap hidden before committing new tab's layout width/left so it never jumps sideways mid-fade
-      genieProgressSV.value = 0;
-      setGenieTab(tabIndex);
-      setGenieOpen(true);
-      genieRafRef.current = requestAnimationFrame(() => {
-        genieRafRef.current = null;
-        if (genieAnimTokenRef.current === token && genieOpenRef.current) {
-          genieProgressSV.value = withSpring(1, {
-            damping: 20,
-            stiffness: 330,
-            mass: 0.85,
-          });
-        }
-      });
-    } else {
-      setGenieOpen(true);
-      genieProgressSV.value = withSpring(1, {
-        damping: 20,
-        stiffness: 330,
-        mass: 0.85,
-      });
-    }
-  }, [genieProgressSV, hoveredGenieIdxSV, toggleQuickMenu]);
+// Geometry ref kept in sync for accurate hit-testing during pan gestures
+const layoutGeometryRef = useRef({
+  height,
+  navBottomOffset,
+  navOffsetLeft,
+  dockWidth,
+  tabWidth,
+});
+layoutGeometryRef.current = {
+  height,
+  navBottomOffset,
+  navOffsetLeft,
+  dockWidth,
+  tabWidth,
+};
 
-  // --- Global Dismiss (tapped outside) ---
-  const dismissAll = useCallback(() => {
-    if (tabHoldTimerRef.current) {
-      clearTimeout(tabHoldTimerRef.current);
-      tabHoldTimerRef.current = null;
-    }
-    tabHoldTriggeredRef.current = false;
-    hasScrubbedCapsuleRef.current = false;
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (quickMenuOpenRef.current) toggleQuickMenu(false);
-    if (genieOpenRef.current) closeGenieCapsule();
-  }, [closeGenieCapsule, toggleQuickMenu]);
+// --- Hit Testing for Drag-and-Release Submenu Scrubbing ---
+// Uses gesture delta (dx, dy) relative to the pressed dock button so hit testing is immune to
+// Android status-bar / system-nav-bar window height offsets.
+const hitTestGenieItem = (dx: number, dy: number, tabIdx: number | null): number => {
+  if (tabIdx === null) return -1;
+  const { navOffsetLeft: nLeft, dockWidth: dWidth, tabWidth: tWidth } = layoutGeometryRef.current;
+  const { capsuleLeft, capsuleWidth, count } = computeGenieCapsuleLayout(
+    tabIdx,
+    nLeft,
+    dWidth,
+    tWidth
+  );
+  if (count === 0) return -1;
 
-  // Geometry ref kept in sync for accurate hit-testing during pan gestures
-  const layoutGeometryRef = useRef({
-    height,
-    navBottomOffset,
-    navOffsetLeft,
-    dockWidth,
-    tabWidth,
-  });
-  layoutGeometryRef.current = {
-    height,
-    navBottomOffset,
-    navOffsetLeft,
-    dockWidth,
-    tabWidth,
-  };
+  // Upward slide check: The capsule sits directly above the bottom nav dock.
+  // dy is negative when sliding up towards the popup buttons (-12px to -240px).
+  if (dy > -12 || dy < -240) {
+    return -1;
+  }
 
-  // --- Hit Testing for Drag-and-Release Submenu Scrubbing ---
-  // Uses gesture delta (dx, dy) relative to the pressed dock button so hit testing is immune to
-  // Android status-bar / system-nav-bar window height offsets.
-  const hitTestGenieItem = (dx: number, dy: number, tabIdx: number | null): number => {
-    if (tabIdx === null) return -1;
-    const { navOffsetLeft: nLeft, dockWidth: dWidth, tabWidth: tWidth } = layoutGeometryRef.current;
-    const { capsuleLeft, capsuleWidth, count } = computeGenieCapsuleLayout(
-      tabIdx,
-      nLeft,
-      dWidth,
-      tWidth
-    );
-    if (count === 0) return -1;
+  const curTabW = tWidth > 0 ? tWidth : 68;
+  const touchStartX = touchStartLocXRef.current > 0 ? touchStartLocXRef.current : curTabW / 2;
+  const xRelViewport = nLeft + 6 + tabIdx * curTabW + touchStartX + dx;
 
-    // Upward slide check: The capsule sits directly above the bottom nav dock.
-    // dy is negative when sliding up towards the popup buttons (-12px to -240px).
-    if (dy > -12 || dy < -240) {
-      return -1;
-    }
+  // Horizontal check with forgiving side margins (+36px)
+  const marginX = 36;
+  if (xRelViewport < capsuleLeft - marginX || xRelViewport > capsuleLeft + capsuleWidth + marginX) {
+    return -1;
+  }
 
-    const curTabW = tWidth > 0 ? tWidth : 68;
-    const touchStartX = touchStartLocXRef.current > 0 ? touchStartLocXRef.current : curTabW / 2;
-    const xRelViewport = nLeft + 6 + tabIdx * curTabW + touchStartX + dx;
+  // Segment partition across subitems: clamp cleanly so edge touches select outer items
+  const segmentWidth = capsuleWidth / count;
+  const relativeX = Math.max(0, Math.min(capsuleWidth - 0.001, xRelViewport - capsuleLeft));
+  const index = Math.floor(relativeX / segmentWidth);
+  return Math.max(0, Math.min(count - 1, index));
+};
 
-    // Horizontal check with forgiving side margins (+36px)
-    const marginX = 36;
-    if (xRelViewport < capsuleLeft - marginX || xRelViewport > capsuleLeft + capsuleWidth + marginX) {
-      return -1;
-    }
+// Keep a stable ref for all callbacks to avoid stale closures in responders
+const callbacksRef = useRef({
+  onTabPress,
+  onActionSelect,
+  openGenieCapsule,
+  closeGenieCapsule,
+  closeQuickMenuInstantly,
+  toggleQuickMenu,
+});
+callbacksRef.current = {
+  onTabPress,
+  onActionSelect,
+  openGenieCapsule,
+  closeGenieCapsule,
+  closeQuickMenuInstantly,
+  toggleQuickMenu,
+};
 
-    // Segment partition across subitems: clamp cleanly so edge touches select outer items
-    const segmentWidth = capsuleWidth / count;
-    const relativeX = Math.max(0, Math.min(capsuleWidth - 0.001, xRelViewport - capsuleLeft));
-    const index = Math.floor(relativeX / segmentWidth);
-    return Math.max(0, Math.min(count - 1, index));
-  };
+// --- PanResponders for All 4 Navigation Tabs ---
+// Ultra-responsive & hold-safe:
+// 1. Tap triggers immediate UI-thread pill slide & page switch on release (0ms delay)
+// 2. Holding (230ms) or upward swipe opens the sublink popup capsule WITHOUT redirecting first
+// 3. Fluid drag onto a popup item launches it on release, or releasing on the held button leaves the popup open to tap
+const createTabPanResponder = (tabIdx: number) => {
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponder: (_evt, gestureState) => {
+      return Math.hypot(gestureState.dx, gestureState.dy) > 3;
+    },
+    onMoveShouldSetPanResponderCapture: (_evt, gestureState) => {
+      return Math.hypot(gestureState.dx, gestureState.dy) > 3;
+    },
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (evt) => {
+      if (tabHoldTimerRef.current) {
+        clearTimeout(tabHoldTimerRef.current);
+        tabHoldTimerRef.current = null;
+      }
+      const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
+      const rawLocX = evt.nativeEvent?.locationX;
+      touchStartLocXRef.current =
+        typeof rawLocX === 'number' && Number.isFinite(rawLocX)
+          ? Math.max(0, Math.min(curTabW, rawLocX))
+          : curTabW / 2;
 
-  // Keep a stable ref for all callbacks to avoid stale closures in responders
-  const callbacksRef = useRef({
-    onTabPress,
-    onActionSelect,
-    openGenieCapsule,
-    closeGenieCapsule,
-    closeQuickMenuInstantly,
-    toggleQuickMenu,
-  });
-  callbacksRef.current = {
-    onTabPress,
-    onActionSelect,
-    openGenieCapsule,
-    closeGenieCapsule,
-    closeQuickMenuInstantly,
-    toggleQuickMenu,
-  };
+      tabHoldTriggeredRef.current = false;
+      hasScrubbedCapsuleRef.current = false;
+      hoveredGenieIdxRef.current = -1;
+      hoveredGenieIdxSV.value = -1;
 
-  // --- PanResponders for All 4 Navigation Tabs ---
-  // Ultra-responsive & hold-safe:
-  // 1. Tap triggers immediate UI-thread pill slide & page switch on release (0ms delay)
-  // 2. Holding (230ms) or upward swipe opens the sublink popup capsule WITHOUT redirecting first
-  // 3. Fluid drag onto a popup item launches it on release, or releasing on the held button leaves the popup open to tap
-  const createTabPanResponder = (tabIdx: number) => {
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onStartShouldSetPanResponderCapture: () => true,
-      onMoveShouldSetPanResponder: (_evt, gestureState) => {
-        return Math.hypot(gestureState.dx, gestureState.dy) > 3;
-      },
-      onMoveShouldSetPanResponderCapture: (_evt, gestureState) => {
-        return Math.hypot(gestureState.dx, gestureState.dy) > 3;
-      },
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (evt) => {
+      const scaleSV = tabScalesRef.current[tabIdx];
+      if (scaleSV) {
+        scaleSV.value = withTiming(0.93, {
+          duration: 65,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+      }
+
+      if (quickMenuOpenRef.current) {
+        callbacksRef.current.closeQuickMenuInstantly();
+      }
+      if (genieOpenRef.current && genieTabRef.current !== tabIdx) {
+        callbacksRef.current.closeGenieCapsule();
+      }
+
+      const items = GENIE_CONFIG[tabIdx] || [];
+      if (items.length > 0) {
+        tabHoldTimerRef.current = setTimeout(() => {
+          tabHoldTimerRef.current = null;
+          tabHoldTriggeredRef.current = true;
+          if (Platform.OS !== 'web') {
+            try { Vibration.vibrate(14); } catch (_) { }
+          }
+          callbacksRef.current.openGenieCapsule(tabIdx);
+        }, 230);
+      }
+    },
+    onPanResponderMove: (_evt, gestureState) => {
+      const items = GENIE_CONFIG[tabIdx] || [];
+      const isHorizontalScrub =
+        !tabHoldTriggeredRef.current &&
+        !genieOpenRef.current &&
+        Math.abs(gestureState.dx) > 10 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.2;
+
+      if (isHorizontalScrub) {
         if (tabHoldTimerRef.current) {
           clearTimeout(tabHoldTimerRef.current);
           tabHoldTimerRef.current = null;
         }
         const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
-        const rawLocX = evt.nativeEvent?.locationX;
-        touchStartLocXRef.current =
-          typeof rawLocX === 'number' && Number.isFinite(rawLocX)
-            ? Math.max(0, Math.min(curTabW, rawLocX))
-            : curTabW / 2;
+        const clampedIdx = Math.max(0, Math.min(3, tabIdx + gestureState.dx / curTabW));
+        pillIndexSV.value = clampedIdx;
+        uiTargetSV.value = -1; // scrubbing: destination unknown until release
+        return;
+      }
 
-        tabHoldTriggeredRef.current = false;
-        hasScrubbedCapsuleRef.current = false;
-        hoveredGenieIdxRef.current = -1;
-        hoveredGenieIdxSV.value = -1;
+      if (items.length === 0) return;
 
-        const scaleSV = tabScalesRef.current[tabIdx];
-        if (scaleSV) {
-          scaleSV.value = withTiming(0.95, { duration: 75 });
-        }
-
-        if (quickMenuOpenRef.current) {
-          callbacksRef.current.closeQuickMenuInstantly();
-        }
-        if (genieOpenRef.current && genieTabRef.current !== tabIdx) {
-          callbacksRef.current.closeGenieCapsule();
-        }
-
-        const items = GENIE_CONFIG[tabIdx] || [];
-        if (items.length > 0) {
-          tabHoldTimerRef.current = setTimeout(() => {
-            tabHoldTimerRef.current = null;
-            tabHoldTriggeredRef.current = true;
-            if (Platform.OS !== 'web') {
-              try { Vibration.vibrate(14); } catch (_) { }
-            }
-            callbacksRef.current.openGenieCapsule(tabIdx);
-          }, 230);
-        }
-      },
-      onPanResponderMove: (_evt, gestureState) => {
-        const items = GENIE_CONFIG[tabIdx] || [];
-        const isHorizontalScrub =
-          !tabHoldTriggeredRef.current &&
-          !genieOpenRef.current &&
-          Math.abs(gestureState.dx) > 10 &&
-          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.2;
-
-        if (isHorizontalScrub) {
-          if (tabHoldTimerRef.current) {
-            clearTimeout(tabHoldTimerRef.current);
-            tabHoldTimerRef.current = null;
-          }
-          const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
-          const clampedIdx = Math.max(0, Math.min(3, tabIdx + gestureState.dx / curTabW));
-          pillIndexSV.value = clampedIdx;
-          uiTargetSV.value = -1; // scrubbing: destination unknown until release
-          return;
-        }
-
-        if (items.length === 0) return;
-
-        // Intentional upward drag reveals popup and initiates scrubbing on UI thread
-        if (gestureState.dy < -12) {
-          if (tabHoldTimerRef.current) {
-            clearTimeout(tabHoldTimerRef.current);
-            tabHoldTimerRef.current = null;
-          }
-          tabHoldTriggeredRef.current = true;
-          if (gestureState.dy < -18) {
-            hasScrubbedCapsuleRef.current = true;
-          }
-          if (!genieOpenRef.current || genieTabRef.current !== tabIdx) {
-            if (Platform.OS !== 'web') {
-              try { Vibration.vibrate(12); } catch (_) { }
-            }
-            callbacksRef.current.openGenieCapsule(tabIdx);
-          }
-        }
-
-        if (tabHoldTriggeredRef.current || (genieOpenRef.current && genieTabRef.current === tabIdx)) {
-          const hitIdx = hitTestGenieItem(gestureState.dx, gestureState.dy, tabIdx);
-          if (hitIdx !== -1) {
-            hasScrubbedCapsuleRef.current = true;
-          }
-          if (hitIdx !== hoveredGenieIdxRef.current) {
-            hoveredGenieIdxRef.current = hitIdx;
-            hoveredGenieIdxSV.value = hitIdx;
-            if (hitIdx !== -1 && Platform.OS !== 'web') {
-              try { Vibration.vibrate(8); } catch (_) { }
-            }
-          }
-        }
-      },
-      onPanResponderRelease: (_evt, gestureState) => {
+      // Intentional upward drag reveals popup and initiates scrubbing on UI thread
+      if (gestureState.dy < -12) {
         if (tabHoldTimerRef.current) {
           clearTimeout(tabHoldTimerRef.current);
           tabHoldTimerRef.current = null;
         }
-
-        const scaleSV = tabScalesRef.current[tabIdx];
-        if (scaleSV) {
-          scaleSV.value = withTiming(1, { duration: 110 });
+        tabHoldTriggeredRef.current = true;
+        if (gestureState.dy < -18) {
+          hasScrubbedCapsuleRef.current = true;
         }
-
-        const items = GENIE_CONFIG[tabIdx] || [];
-        const wasHoldTriggered = tabHoldTriggeredRef.current;
-        const didScrubCapsule = hasScrubbedCapsuleRef.current;
-        const canSelectFromCapsule =
-          wasHoldTriggered || (genieOpenRef.current && genieTabRef.current === tabIdx) || gestureState.dy < -12;
-
-        let selectedIdx = hoveredGenieIdxRef.current;
-        if (selectedIdx === -1 && items.length > 0 && canSelectFromCapsule) {
-          selectedIdx = hitTestGenieItem(gestureState.dx, gestureState.dy, tabIdx);
-        }
-
-        hoveredGenieIdxRef.current = -1;
-        hoveredGenieIdxSV.value = -1;
-        tabHoldTriggeredRef.current = false;
-        hasScrubbedCapsuleRef.current = false;
-
-        // CASE 1: Released directly on a submenu item
-        if (canSelectFromCapsule && selectedIdx >= 0 && selectedIdx < items.length) {
-          const item = items[selectedIdx];
+        if (!genieOpenRef.current || genieTabRef.current !== tabIdx) {
           if (Platform.OS !== 'web') {
-            try { Vibration.vibrate(20); } catch (_) { }
+            try { Vibration.vibrate(12); } catch (_) { }
           }
-          if (quickMenuOpenRef.current) callbacksRef.current.closeQuickMenuInstantly();
-          callbacksRef.current.closeGenieCapsule();
-          moveToTabRef.current(tabIdx);
-          callbacksRef.current.onTabPress(tabIdx);
-          callbacksRef.current.onActionSelect(item.id);
-          return;
+          callbacksRef.current.openGenieCapsule(tabIdx);
         }
+      }
 
-        // CASE 2: Hold triggered and finger stayed on the dock button -> keep popup open to tap cleanly;
-        // if user scrubbed into popup/out or swiped away without picking -> dismiss cleanly.
-        if (wasHoldTriggered) {
-          if (didScrubCapsule || Math.abs(gestureState.dx) > Math.max(tabWidthRef.current * 0.7, 44) || gestureState.dy < -20) {
-            callbacksRef.current.closeGenieCapsule();
+      if (tabHoldTriggeredRef.current || (genieOpenRef.current && genieTabRef.current === tabIdx)) {
+        const hitIdx = hitTestGenieItem(gestureState.dx, gestureState.dy, tabIdx);
+        if (hitIdx !== -1) {
+          hasScrubbedCapsuleRef.current = true;
+        }
+        if (hitIdx !== hoveredGenieIdxRef.current) {
+          hoveredGenieIdxRef.current = hitIdx;
+          hoveredGenieIdxSV.value = hitIdx;
+          if (hitIdx !== -1 && Platform.OS !== 'web') {
+            try { Vibration.vibrate(8); } catch (_) { }
           }
+        }
+      }
+    },
+    onPanResponderRelease: (_evt, gestureState) => {
+      if (tabHoldTimerRef.current) {
+        clearTimeout(tabHoldTimerRef.current);
+        tabHoldTimerRef.current = null;
+      }
+
+      const scaleSV = tabScalesRef.current[tabIdx];
+      if (scaleSV) {
+        scaleSV.value = withSpring(1, NAV_TAB_RELEASE_SPRING);
+      }
+
+      const items = GENIE_CONFIG[tabIdx] || [];
+      const wasHoldTriggered = tabHoldTriggeredRef.current;
+      const canSelectFromCapsule =
+        wasHoldTriggered || (genieOpenRef.current && genieTabRef.current === tabIdx) || gestureState.dy < -12;
+
+      let selectedIdx = hoveredGenieIdxRef.current;
+      if (selectedIdx === -1 && items.length > 0 && canSelectFromCapsule) {
+        selectedIdx = hitTestGenieItem(gestureState.dx, gestureState.dy, tabIdx);
+      }
+
+      hoveredGenieIdxRef.current = -1;
+      hoveredGenieIdxSV.value = -1;
+      tabHoldTriggeredRef.current = false;
+      hasScrubbedCapsuleRef.current = false;
+
+      // CASE 1: Released directly on a submenu item
+      if (canSelectFromCapsule && selectedIdx >= 0 && selectedIdx < items.length) {
+        const item = items[selectedIdx];
+        if (Platform.OS !== 'web') {
+          try { Vibration.vibrate(20); } catch (_) { }
+        }
+        if (quickMenuOpenRef.current) callbacksRef.current.closeQuickMenuInstantly();
+        callbacksRef.current.closeGenieCapsule();
+        moveToTabRef.current(tabIdx);
+        callbacksRef.current.onTabPress(tabIdx);
+        callbacksRef.current.onActionSelect(item.id);
+        return;
+      }
+
+        // CASE 2: Hold triggered and user released without picking a submenu item -> always dismiss cleanly
+        if (wasHoldTriggered || genieOpenRef.current) {
+          callbacksRef.current.closeGenieCapsule();
           return;
         }
 
@@ -982,264 +1004,268 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         hoveredGenieIdxSV.value = -1;
         const scaleSV = tabScalesRef.current[tabIdx];
         if (scaleSV) {
-          scaleSV.value = withTiming(1, { duration: 110 });
+          scaleSV.value = withSpring(1, NAV_TAB_RELEASE_SPRING);
         }
         moveToTabRef.current(targetTabRef.current, true);
       },
     });
-  };
+};
 
-  const tabPanResponders = useState(() => [
-    createTabPanResponder(0),
-    createTabPanResponder(1),
-    createTabPanResponder(2),
-    createTabPanResponder(3),
-  ])[0];
+const tabPanResponders = useState(() => [
+  createTabPanResponder(0),
+  createTabPanResponder(1),
+  createTabPanResponder(2),
+  createTabPanResponder(3),
+])[0];
 
-  // --- Plus Button Press-In / Press-Out (Holding Transition & Quick Action Menu) ---
-  const handlePlusPressIn = () => {
-    try { Vibration.vibrate(10); } catch (_) { }
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
+// --- Plus Button Press-In / Press-Out (Holding Transition & Quick Action Menu) ---
+const handlePlusPressIn = () => {
+  try { Vibration.vibrate(10); } catch (_) { }
+  if (holdTimerRef.current) {
+    clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+  }
 
-    plusScaleSV.value = withTiming(0.93, { duration: 60 });
+  plusScaleSV.value = withTiming(0.93, { duration: 60 });
 
-    holdTimerRef.current = setTimeout(() => {
-      holdTimerRef.current = null;
-      try { Vibration.vibrate(12); } catch (_) { }
-      toggleQuickMenu(true);
-    }, 230);
-  };
+  holdTimerRef.current = setTimeout(() => {
+    holdTimerRef.current = null;
+    try { Vibration.vibrate(12); } catch (_) { }
+    toggleQuickMenu(true);
+  }, 230);
+};
 
-  const handlePlusPressOut = () => {
-    plusScaleSV.value = withSpring(1, { damping: 18, stiffness: 360, mass: 0.7 });
+const handlePlusPressOut = () => {
+  plusScaleSV.value = withSpring(1, { damping: 18, stiffness: 360, mass: 0.7 });
 
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-      toggleQuickMenu();
-    }
-  };
+  if (holdTimerRef.current) {
+    clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+    toggleQuickMenu();
+  }
+};
 
-  // Calculate active genie capsule horizontal position & crisp item width
-  const activeGenieLayout =
-    genieTab !== null
-      ? computeGenieCapsuleLayout(genieTab, navOffsetLeft, dockWidth, tabWidth)
-      : null;
+// Calculate active genie capsule horizontal position & crisp item width
+const activeGenieLayout =
+  genieTab !== null
+    ? computeGenieCapsuleLayout(genieTab, navOffsetLeft, dockWidth, tabWidth)
+    : null;
 
-  return (
-    <>
-      {/* ─── INVISIBLE DISMISS BACKDROP (No blur overlay on holding or quick menu) ─── */}
-      {(quickMenuOpen || genieOpen) && (
-        <TouchableWithoutFeedback onPress={dismissAll}>
-          <View style={[StyleSheet.absoluteFillObject, { zIndex: 140 }]} pointerEvents="auto" />
-        </TouchableWithoutFeedback>
-      )}
+return (
+  <>
+    {/* ─── INVISIBLE DISMISS BACKDROP (No blur overlay on holding or quick menu) ─── */}
+    {(quickMenuOpen || genieOpen) && (
+      <TouchableWithoutFeedback onPress={dismissAll}>
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: 140 }]} pointerEvents="auto" />
+      </TouchableWithoutFeedback>
+    )}
 
-      {/* ─── GENIE LONG-PRESS CAPSULE MENU (Kept mounted after open to avoid flicker/races) ─── */}
-      {genieTab !== null && activeGenieLayout && activeGenieLayout.count > 0 && (
-        <Reanimated.View
-          needsOffscreenAlphaCompositing={Platform.OS === 'android'}
-          style={[
-            styles.genieCapsule,
-            {
-              left: activeGenieLayout.capsuleLeft,
-              width: activeGenieLayout.capsuleWidth,
-              bottom: navBottomOffset + dockHeight + 10,
-            },
-            genieCapsuleAnimatedStyle,
-          ]}
-          pointerEvents={genieOpen ? 'auto' : 'none'}
-        >
-          {activeGenieLayout.items.map((item, idx, arr) => (
-            <React.Fragment key={item.id}>
-              <GeniePillItem
-                item={item}
-                index={idx}
-                itemWidth={activeGenieLayout.itemWidth}
-                hoveredGenieIdxSV={hoveredGenieIdxSV}
-                cartCount={cartCount}
-                wishlistCount={wishlistCount}
-                onPress={() => {
-                  try { Vibration.vibrate(10); } catch (_) { }
-                  const targetTab = genieTab ?? 2;
-                  moveToTabRef.current(targetTab);
-                  callbacksRef.current.onTabPress(targetTab);
-                  callbacksRef.current.onActionSelect(item.id);
-                  closeGenieCapsule();
-                }}
-              />
-              {idx < arr.length - 1 && <View style={styles.genieDivider} />}
-            </React.Fragment>
-          ))}
-        </Reanimated.View>
-      )}
-
-      {/* ─── QUICK ACTION MENU CAPSULE ('+' Quick Actions) ─── */}
+    {/* ─── GENIE LONG-PRESS CAPSULE MENU (GPU-textured, closes immediately on release) ─── */}
+    {genieTab !== null && activeGenieLayout && activeGenieLayout.count > 0 && (
       <Reanimated.View
-        needsOffscreenAlphaCompositing={Platform.OS === 'android'}
+        collapsable={false}
+        renderToHardwareTextureAndroid
         style={[
-          styles.quickMenu,
+          styles.genieCapsule,
           {
-            right: navOffsetRight,
+            left: activeGenieLayout.capsuleLeft,
+            width: activeGenieLayout.capsuleWidth,
             bottom: navBottomOffset + dockHeight + 10,
           },
-          quickMenuAnimatedStyle,
+          genieCapsuleAnimatedStyle,
         ]}
-        pointerEvents={quickMenuOpen ? 'auto' : 'none'}
+        pointerEvents={genieOpen ? 'auto' : 'none'}
       >
-        <TouchableOpacity
-          style={styles.menuItem}
-          activeOpacity={0.7}
-          delayPressIn={0}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
-          onPress={() => {
-            try { Vibration.vibrate(10); } catch (_) { }
-            closeQuickMenuInstantly();
-            onActionSelect('Support');
-          }}
-        >
-          <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
-          </Svg>
-          <Text style={styles.menuItemText}>Support</Text>
-        </TouchableOpacity>
-
-        <View style={styles.menuDivider} />
-
-        <TouchableOpacity
-          style={styles.menuItem}
-          activeOpacity={0.7}
-          delayPressIn={0}
-          hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
-          onPress={() => {
-            try { Vibration.vibrate(10); } catch (_) { }
-            closeQuickMenuInstantly();
-            onActionSelect('Help Center');
-          }}
-        >
-          <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-            <Circle cx="12" cy="12" r="10" />
-            <Path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-            <Line x1="12" y1="17" x2="12.01" y2="17" />
-          </Svg>
-          <Text style={styles.menuItemText}>Help Center</Text>
-        </TouchableOpacity>
-      </Reanimated.View>
-
-      {/* ─── FLOATING NAVIGATION BAR CONTAINER ─── */}
-      <Reanimated.View
-        style={[
-          styles.navContainer,
-          { bottom: navBottomOffset },
-          navContainerAnimatedStyle,
-        ]}
-        pointerEvents={visible ? 'box-none' : 'none'}
-      >
-        <View style={[styles.navInnerRow, { width: totalNavWidth, gap: dockGap }]}>
-          <View
-            style={[
-              styles.dockPill,
-              (isTabletDevice || dockHeight !== 68) && { height: dockHeight, borderRadius: dockHeight / 2 },
-            ]}
-          >
-            <View
-              style={styles.tabsTrack}
-              onLayout={(e) => {
-                const w = e.nativeEvent.layout.width;
-                if (w > 0 && Math.abs(w - measuredTrackWidthRef.current) > 1.5) {
-                  measuredTrackWidthRef.current = w;
-                  const nextTabW = w / 4;
-                  tabWidthRef.current = nextTabW;
-                  tabWidthSV.value = nextTabW;
-                }
+        {activeGenieLayout.items.map((item, idx, arr) => (
+          <React.Fragment key={item.id}>
+            <GeniePillItem
+              item={item}
+              index={idx}
+              itemWidth={activeGenieLayout.itemWidth}
+              hoveredGenieIdxSV={hoveredGenieIdxSV}
+              cartCount={cartCount}
+              wishlistCount={wishlistCount}
+              onPress={() => {
+                try { Vibration.vibrate(10); } catch (_) { }
+                const targetTab = genieTab ?? 2;
+                moveToTabRef.current(targetTab);
+                callbacksRef.current.onTabPress(targetTab);
+                callbacksRef.current.onActionSelect(item.id);
+                closeGenieCapsule();
               }}
-            >
-              <Reanimated.View
-                style={[
-                  styles.activePill,
-                  (isTabletDevice || dockHeight !== 68) && { borderRadius: dockHeight / 2 - 5 },
-                  activePillStyle,
-                ]}
-                pointerEvents="none"
-              />
-
-              <NavTabButton
-                index={0}
-                pillIndexSV={pillIndexSV}
-                tabScale={tabScale0}
-                panHandlers={tabPanResponders[0].panHandlers}
-                uiTargetSV={uiTargetSV}
-                genieProgressSV={genieProgressSV}
-                visibleTabSV={visibleTabSV}
-                mountedMaskSV={mountedMaskSV}
-                iconSize={navIconSize}
-              />
-              <NavTabButton
-                index={1}
-                pillIndexSV={pillIndexSV}
-                tabScale={tabScale1}
-                panHandlers={tabPanResponders[1].panHandlers}
-                uiTargetSV={uiTargetSV}
-                genieProgressSV={genieProgressSV}
-                visibleTabSV={visibleTabSV}
-                mountedMaskSV={mountedMaskSV}
-                iconSize={navIconSize}
-              />
-              <NavTabButton
-                index={2}
-                pillIndexSV={pillIndexSV}
-                tabScale={tabScale2}
-                panHandlers={tabPanResponders[2].panHandlers}
-                uiTargetSV={uiTargetSV}
-                genieProgressSV={genieProgressSV}
-                visibleTabSV={visibleTabSV}
-                mountedMaskSV={mountedMaskSV}
-                iconSize={navIconSize}
-              />
-              <NavTabButton
-                index={3}
-                pillIndexSV={pillIndexSV}
-                tabScale={tabScale3}
-                panHandlers={tabPanResponders[3].panHandlers}
-                uiTargetSV={uiTargetSV}
-                genieProgressSV={genieProgressSV}
-                visibleTabSV={visibleTabSV}
-                mountedMaskSV={mountedMaskSV}
-                iconSize={navIconSize}
-              />
-            </View>
-          </View>
-
-          <Reanimated.View style={plusWrapAnimatedStyle}>
-            <TouchableOpacity
-              style={[
-                styles.circleActionBtn,
-                (isTabletDevice || dockHeight !== 68) && {
-                  width: dockHeight,
-                  height: dockHeight,
-                  borderRadius: dockHeight / 2,
-                },
-              ]}
-              onPressIn={handlePlusPressIn}
-              onPressOut={handlePlusPressOut}
-              activeOpacity={1}
-              accessibilityLabel="Quick Actions"
-            >
-              <Reanimated.View style={plusIconAnimatedStyle}>
-                <Svg width={plusIconSize} height={plusIconSize} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                  <Line x1="12" y1="5" x2="12" y2="19" />
-                  <Line x1="5" y1="12" x2="19" y2="12" />
-                </Svg>
-              </Reanimated.View>
-            </TouchableOpacity>
-          </Reanimated.View>
-        </View>
+            />
+            {idx < arr.length - 1 && <View style={styles.genieDivider} />}
+          </React.Fragment>
+        ))}
       </Reanimated.View>
-    </>
-  );
+    )}
+
+    {/* ─── QUICK ACTION MENU CAPSULE ('+' Quick Actions) ─── */}
+    <Reanimated.View
+      collapsable={false}
+      renderToHardwareTextureAndroid
+      style={[
+        styles.quickMenu,
+        {
+          right: navOffsetRight,
+          bottom: navBottomOffset + dockHeight + 10,
+        },
+        quickMenuAnimatedStyle,
+      ]}
+      pointerEvents={quickMenuOpen ? 'auto' : 'none'}
+    >
+      <TouchableOpacity
+        style={styles.menuItem}
+        activeOpacity={0.7}
+        delayPressIn={0}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
+        onPress={() => {
+          try { Vibration.vibrate(10); } catch (_) { }
+          closeQuickMenuInstantly();
+          onActionSelect('Support');
+        }}
+      >
+        <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+        </Svg>
+        <Text style={styles.menuItemText}>Support</Text>
+      </TouchableOpacity>
+
+      <View style={styles.menuDivider} />
+
+      <TouchableOpacity
+        style={styles.menuItem}
+        activeOpacity={0.7}
+        delayPressIn={0}
+        hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
+        onPress={() => {
+          try { Vibration.vibrate(10); } catch (_) { }
+          closeQuickMenuInstantly();
+          onActionSelect('Help Center');
+        }}
+      >
+        <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+          <Circle cx="12" cy="12" r="10" />
+          <Path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <Line x1="12" y1="17" x2="12.01" y2="17" />
+        </Svg>
+        <Text style={styles.menuItemText}>Help Center</Text>
+      </TouchableOpacity>
+    </Reanimated.View>
+
+    {/* ─── FLOATING NAVIGATION BAR CONTAINER ─── */}
+    <Reanimated.View
+      style={[
+        styles.navContainer,
+        { bottom: navBottomOffset },
+        navContainerAnimatedStyle,
+      ]}
+      pointerEvents={visible ? 'box-none' : 'none'}
+    >
+      <View style={[styles.navInnerRow, { width: totalNavWidth, gap: dockGap }]}>
+        <View
+          style={[
+            styles.dockPill,
+            (isTabletDevice || dockHeight !== 68) && { height: dockHeight, borderRadius: dockHeight / 2 },
+          ]}
+        >
+          <View
+            style={styles.tabsTrack}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs(w - measuredTrackWidthRef.current) > 1.5) {
+                measuredTrackWidthRef.current = w;
+                const nextTabW = w / 4;
+                tabWidthRef.current = nextTabW;
+                tabWidthSV.value = nextTabW;
+              }
+            }}
+          >
+            <Reanimated.View
+              collapsable={false}
+              renderToHardwareTextureAndroid
+              style={[
+                styles.activePill,
+                (isTabletDevice || dockHeight !== 68) && { borderRadius: dockHeight / 2 - 5 },
+                activePillStyle,
+              ]}
+              pointerEvents="none"
+            />
+
+            <NavTabButton
+              index={0}
+              pillIndexSV={pillIndexSV}
+              tabScale={tabScale0}
+              panHandlers={tabPanResponders[0].panHandlers}
+              uiTargetSV={uiTargetSV}
+              genieProgressSV={genieProgressSV}
+              visibleTabSV={visibleTabSV}
+              mountedMaskSV={mountedMaskSV}
+              iconSize={navIconSize}
+            />
+            <NavTabButton
+              index={1}
+              pillIndexSV={pillIndexSV}
+              tabScale={tabScale1}
+              panHandlers={tabPanResponders[1].panHandlers}
+              uiTargetSV={uiTargetSV}
+              genieProgressSV={genieProgressSV}
+              visibleTabSV={visibleTabSV}
+              mountedMaskSV={mountedMaskSV}
+              iconSize={navIconSize}
+            />
+            <NavTabButton
+              index={2}
+              pillIndexSV={pillIndexSV}
+              tabScale={tabScale2}
+              panHandlers={tabPanResponders[2].panHandlers}
+              uiTargetSV={uiTargetSV}
+              genieProgressSV={genieProgressSV}
+              visibleTabSV={visibleTabSV}
+              mountedMaskSV={mountedMaskSV}
+              iconSize={navIconSize}
+            />
+            <NavTabButton
+              index={3}
+              pillIndexSV={pillIndexSV}
+              tabScale={tabScale3}
+              panHandlers={tabPanResponders[3].panHandlers}
+              uiTargetSV={uiTargetSV}
+              genieProgressSV={genieProgressSV}
+              visibleTabSV={visibleTabSV}
+              mountedMaskSV={mountedMaskSV}
+              iconSize={navIconSize}
+            />
+          </View>
+        </View>
+
+        <Reanimated.View style={plusWrapAnimatedStyle}>
+          <TouchableOpacity
+            style={[
+              styles.circleActionBtn,
+              (isTabletDevice || dockHeight !== 68) && {
+                width: dockHeight,
+                height: dockHeight,
+                borderRadius: dockHeight / 2,
+              },
+            ]}
+            onPressIn={handlePlusPressIn}
+            onPressOut={handlePlusPressOut}
+            activeOpacity={1}
+            accessibilityLabel="Quick Actions"
+          >
+            <Reanimated.View style={plusIconAnimatedStyle}>
+              <Svg width={plusIconSize} height={plusIconSize} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="12" y1="5" x2="12" y2="19" />
+                <Line x1="5" y1="12" x2="19" y2="12" />
+              </Svg>
+            </Reanimated.View>
+          </TouchableOpacity>
+        </Reanimated.View>
+      </View>
+    </Reanimated.View>
+  </>
+);
 });
 
 const styles = StyleSheet.create({

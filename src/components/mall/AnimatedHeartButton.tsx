@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -26,9 +26,22 @@ export interface AnimatedHeartButtonProps {
 const HEART_PATH =
   'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
 
+const NATIVE_DRIVER = Platform.OS !== 'web';
+
+function toOpaqueBackground(color: string): string {
+  const m = color.match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
+  if (m) {
+    return `rgb(${Math.round(Number(m[1]))}, ${Math.round(Number(m[2]))}, ${Math.round(Number(m[3]))})`;
+  }
+  return color;
+}
+
 /**
- * Wishlist heart button with an unmistakable, smooth bottom-to-top fill animation
- * that works identically on Web, iOS, and Android.
+ * Wishlist heart button with an unmistakable, 60/120fps bottom-to-top rising fill.
+ *
+ * Uses a single non-transformed clipping box with a GPU-translated curtain sliding upward
+ * (`useNativeDriver: true`), exposing the filled heart smoothly from its bottom tip to the
+ * top lobes with zero layout recalculation and zero nested overflow-clipping glitches on Android.
  */
 export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.memo(({
   isFav,
@@ -42,186 +55,248 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
 }) => {
   const [localFav, setLocalFav] = useState(isFav);
   const localFavRef = useRef(isFav);
-  const isPressingRef = useRef(false);
+  const onPressRef = useRef(onPress);
 
-  // Core RN Animated values (100% consistent across Web, iOS, Android & React Compiler)
+  useEffect(() => {
+    onPressRef.current = onPress;
+  }, [onPress]);
+
+  // All animations run strictly on transform / opacity (native GPU driver on phones)
   const fillProgress = useState(() => new Animated.Value(isFav ? 1 : 0))[0];
+  const outlineOpacity = useState(() => new Animated.Value(isFav ? 0 : 1))[0];
   const heartScale = useState(() => new Animated.Value(1))[0];
   const buttonScale = useState(() => new Animated.Value(1))[0];
   const burstProgress = useState(() => new Animated.Value(0))[0];
 
-  const fillAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-  const scaleAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-  const burstAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
-      fillAnimRef.current?.stop();
-      scaleAnimRef.current?.stop();
-      burstAnimRef.current?.stop();
+      activeAnimRef.current?.stop();
+      if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
     };
   }, []);
 
-  // Sync only genuine external changes (e.g. list recycling or toggles on another screen)
-  // without interrupting an in-flight fill animation triggered by handlePress.
+  // Sync genuine external updates without interrupting an active tap animation
   useEffect(() => {
     if (isFav !== localFavRef.current) {
       localFavRef.current = isFav;
       setLocalFav(isFav);
-      fillAnimRef.current?.stop();
+      activeAnimRef.current?.stop();
       fillProgress.setValue(isFav ? 1 : 0);
+      outlineOpacity.setValue(isFav ? 0 : 1);
+      heartScale.setValue(1);
+      burstProgress.setValue(0);
     }
-  }, [isFav, fillProgress]);
+  }, [isFav, fillProgress, outlineOpacity, heartScale, burstProgress]);
 
   const handlePress = useCallback(() => {
-    if (isPressingRef.current) return;
-    isPressingRef.current = true;
-
     const nextFav = !localFavRef.current;
     localFavRef.current = nextFav;
     setLocalFav(nextFav);
 
     if (Platform.OS !== 'web') {
       try {
-        Vibration.vibrate(Platform.OS === 'ios' ? 10 : 18);
+        Vibration.vibrate(Platform.OS === 'ios' ? 8 : 12);
       } catch (_) {}
     }
 
-    fillAnimRef.current?.stop();
-    scaleAnimRef.current?.stop();
-    burstAnimRef.current?.stop();
+    activeAnimRef.current?.stop();
 
     if (nextFav) {
-      // 1. Clear, visible bottom-to-top rising fill inside the heart
       fillProgress.setValue(0);
-      const fillAnim = Animated.timing(fillProgress, {
-        toValue: 1,
-        duration: 560,
-        easing: Easing.inOut(Easing.quad),
-        useNativeDriver: false,
-      });
-      fillAnimRef.current = fillAnim;
-      fillAnim.start();
+      outlineOpacity.setValue(1);
+      burstProgress.setValue(0);
 
-      // 2. Gentle lift while filling so the rising liquid is super clear, then a crisp pop at full
-      const scaleAnim = Animated.parallel([
+      const anim = Animated.parallel([
+        // 1. Clear, smooth bottom-to-top liquid fill (steady mid-speed so the climb is unmistakably visible)
+        Animated.timing(fillProgress, {
+          toValue: 1,
+          duration: 620,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: NATIVE_DRIVER,
+        }),
+        // 2. Fade the dark outline away smoothly as the fill reaches the top lobes
         Animated.sequence([
-          Animated.timing(heartScale, {
-            toValue: 1.14,
-            duration: 420,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: false,
-          }),
-          Animated.spring(heartScale, {
-            toValue: 1.28,
-            tension: 260,
-            friction: 10,
-            useNativeDriver: false,
-          }),
-          Animated.spring(heartScale, {
-            toValue: 1,
-            tension: 180,
-            friction: 12,
-            useNativeDriver: false,
+          Animated.delay(460),
+          Animated.timing(outlineOpacity, {
+            toValue: 0,
+            duration: 180,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: NATIVE_DRIVER,
           }),
         ]),
+        // 3. Soft tactile button press
         Animated.sequence([
           Animated.timing(buttonScale, {
             toValue: 0.92,
-            duration: 85,
+            duration: 75,
             easing: Easing.out(Easing.quad),
-            useNativeDriver: false,
+            useNativeDriver: NATIVE_DRIVER,
           }),
           Animated.spring(buttonScale, {
             toValue: 1,
-            tension: 220,
-            friction: 12,
-            useNativeDriver: false,
+            damping: 16,
+            stiffness: 260,
+            mass: 0.7,
+            useNativeDriver: NATIVE_DRIVER,
           }),
         ]),
-      ]);
-      scaleAnimRef.current = scaleAnim;
-      scaleAnim.start();
-
-      // 3. Soft expanding burst ring right as the heart completes filling
-      burstProgress.setValue(0);
-      const burstAnim = Animated.sequence([
-        Animated.delay(400),
-        Animated.timing(burstProgress, {
-          toValue: 1,
-          duration: 340,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-      ]);
-      burstAnimRef.current = burstAnim;
-      burstAnim.start();
-    } else {
-      // Smooth top-to-bottom drain back to empty heart outline
-      const fillAnim = Animated.timing(fillProgress, {
-        toValue: 0,
-        duration: 320,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: false,
-      });
-      fillAnimRef.current = fillAnim;
-      fillAnim.start();
-
-      const scaleAnim = Animated.parallel([
+        // 4. Keep heart steady while rising, then crisp little pop right at 100%
         Animated.sequence([
           Animated.timing(heartScale, {
-            toValue: 0.86,
-            duration: 120,
+            toValue: 1.05,
+            duration: 500,
             easing: Easing.out(Easing.quad),
-            useNativeDriver: false,
+            useNativeDriver: NATIVE_DRIVER,
+          }),
+          Animated.spring(heartScale, {
+            toValue: 1.2,
+            damping: 11,
+            stiffness: 300,
+            mass: 0.6,
+            useNativeDriver: NATIVE_DRIVER,
           }),
           Animated.spring(heartScale, {
             toValue: 1,
-            tension: 200,
-            friction: 14,
-            useNativeDriver: false,
+            damping: 14,
+            stiffness: 240,
+            mass: 0.7,
+            useNativeDriver: NATIVE_DRIVER,
+          }),
+        ]),
+        // 5. Soft ripple ring right as the heart tops off
+        Animated.sequence([
+          Animated.delay(490),
+          Animated.timing(burstProgress, {
+            toValue: 1,
+            duration: 340,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: NATIVE_DRIVER,
+          }),
+        ]),
+      ]);
+
+      activeAnimRef.current = anim;
+      anim.start();
+    } else {
+      // Smooth top-to-bottom drain back to empty outline
+      burstProgress.setValue(0);
+
+      const anim = Animated.parallel([
+        Animated.timing(outlineOpacity, {
+          toValue: 1,
+          duration: 140,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: NATIVE_DRIVER,
+        }),
+        Animated.timing(fillProgress, {
+          toValue: 0,
+          duration: 360,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: NATIVE_DRIVER,
+        }),
+        Animated.sequence([
+          Animated.timing(heartScale, {
+            toValue: 0.88,
+            duration: 110,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: NATIVE_DRIVER,
+          }),
+          Animated.spring(heartScale, {
+            toValue: 1,
+            damping: 16,
+            stiffness: 260,
+            mass: 0.7,
+            useNativeDriver: NATIVE_DRIVER,
           }),
         ]),
         Animated.sequence([
           Animated.timing(buttonScale, {
             toValue: 0.93,
-            duration: 75,
-            useNativeDriver: false,
+            duration: 70,
+            useNativeDriver: NATIVE_DRIVER,
           }),
           Animated.spring(buttonScale, {
             toValue: 1,
-            tension: 220,
-            friction: 14,
-            useNativeDriver: false,
+            damping: 16,
+            stiffness: 260,
+            mass: 0.7,
+            useNativeDriver: NATIVE_DRIVER,
           }),
         ]),
       ]);
-      scaleAnimRef.current = scaleAnim;
-      scaleAnim.start();
+
+      activeAnimRef.current = anim;
+      anim.start();
     }
 
-    // Defer parent context update by 1 frame so animation starts instantaneously
-    setTimeout(() => {
-      onPress();
-      isPressingRef.current = false;
-    }, 16);
-  }, [fillProgress, heartScale, buttonScale, burstProgress, onPress]);
+    if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = setTimeout(() => {
+      onPressRef.current();
+    }, 32);
+  }, [fillProgress, outlineOpacity, heartScale, buttonScale, burstProgress]);
 
-  const fillHeight = fillProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, size],
-    extrapolate: 'clamp',
-  });
+  // Pad by 2px so subpixel antialiasing never peeks out at empty edges
+  const padSize = size + 4;
 
-  const burstScale = burstProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.55, 1.6],
-  });
+  // Curtain slides upward from y=0 (covering 100%) to y=-padSize (fully uncovering bottom -> top)
+  const curtainTranslateY = useMemo(
+    () =>
+      fillProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -padSize],
+        extrapolate: 'clamp',
+      }),
+    [fillProgress, padSize]
+  );
 
-  const burstOpacity = burstProgress.interpolate({
-    inputRange: [0, 0.15, 1],
-    outputRange: [0, 0.72, 0],
-  });
+  // Keep the filled heart + curtain invisible at rest (p=0) so translucent glass buttons never ghost.
+  const filledOpacity = useMemo(
+    () =>
+      fillProgress.interpolate({
+        inputRange: [0, 0.02, 1],
+        outputRange: [0, 1, 1],
+        extrapolate: 'clamp',
+      }),
+    [fillProgress]
+  );
+
+  const curtainOpacity = useMemo(
+    () =>
+      fillProgress.interpolate({
+        inputRange: [0, 0.01, 0.98, 1],
+        outputRange: [0, 1, 1, 0],
+        extrapolate: 'clamp',
+      }),
+    [fillProgress]
+  );
+
+  const opaqueCurtainColor = useMemo(() => toOpaqueBackground(backgroundColor), [backgroundColor]);
+
+  // Subtle top meniscus sheen line riding right along the rising bottom edge of the curtain
+  const burstRingScale = useMemo(
+    () =>
+      burstProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.62, 1.48],
+        extrapolate: 'clamp',
+      }),
+    [burstProgress]
+  );
+
+  const burstRingOpacity = useMemo(
+    () =>
+      burstProgress.interpolate({
+        inputRange: [0, 0.16, 1],
+        outputRange: [0, 0.52, 0],
+        extrapolate: 'clamp',
+      }),
+    [burstProgress]
+  );
+
+  const ringSize = Math.round(buttonSize * 0.92);
 
   return (
     <Animated.View
@@ -249,78 +324,92 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
             borderRadius: buttonSize / 2,
             backgroundColor,
           },
-          Platform.select({
-            web: {
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
-              cursor: 'pointer',
-              userSelect: 'none',
-            } as any,
-            default: {},
-          }),
+          Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none' } as any) : null,
         ]}
       >
-        {/* Expanding burst ripple ring */}
+        {/* Expanding ripple ring at completion */}
         <Animated.View
           pointerEvents="none"
           style={[
             styles.burstRing,
             {
-              width: buttonSize * 0.9,
-              height: buttonSize * 0.9,
-              borderRadius: (buttonSize * 0.9) / 2,
+              width: ringSize,
+              height: ringSize,
+              borderRadius: ringSize / 2,
               borderColor: activeColor,
-              opacity: burstOpacity,
-              transform: [{ scale: burstScale }],
+              opacity: burstRingOpacity,
+              transform: [{ scale: burstRingScale }],
             },
           ]}
         />
 
-        {/* Heart with bottom-to-top rising fill clip */}
+        {/* Heart with single non-transformed clip box + GPU rising curtain */}
         <Animated.View
           pointerEvents="none"
           style={{ transform: [{ scale: heartScale }] }}
         >
-          <View style={{ width: size, height: size, position: 'relative' }}>
-            {/* Base empty heart outline */}
-            <Svg
-              width={size}
-              height={size}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke={inactiveStroke}
-              strokeWidth={2.0}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          <View style={[styles.heartFrame, { width: size, height: size }]}>
+            {/* Clipped area holding filled heart + upward-sliding background curtain */}
+            <View
+              collapsable={false}
+              style={[styles.clipBox, { width: padSize, height: padSize, left: -2, top: -2 }]}
             >
-              <Path d={HEART_PATH} />
-            </Svg>
-
-            {/* Bottom-anchored clip box that grows upward to fill the heart from the bottom */}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.fillClip,
-                {
+              <Animated.View
+                style={{
                   width: size,
-                  height: fillHeight,
-                },
-              ]}
-            >
-              <View style={[styles.filledHeartAnchor, { width: size, height: size }]}>
+                  height: size,
+                  marginLeft: 2,
+                  marginTop: 2,
+                  opacity: filledOpacity,
+                }}
+              >
                 <Svg
                   width={size}
                   height={size}
                   viewBox="0 0 24 24"
                   fill={activeColor}
                   stroke={activeColor}
-                  strokeWidth={2.15}
+                  strokeWidth={1.9}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
                   <Path d={HEART_PATH} />
                 </Svg>
-              </View>
+              </Animated.View>
+
+              {/* Curtain slides upward on the GPU, revealing the filled heart from bottom to top */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.curtain,
+                  {
+                    width: padSize,
+                    height: padSize,
+                    backgroundColor: opaqueCurtainColor,
+                    opacity: curtainOpacity,
+                    transform: [{ translateY: curtainTranslateY }],
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Crisp empty heart outline always sitting cleanly on top */}
+            <Animated.View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { opacity: outlineOpacity }]}
+            >
+              <Svg
+                width={size}
+                height={size}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={inactiveStroke}
+                strokeWidth={1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <Path d={HEART_PATH} />
+              </Svg>
             </Animated.View>
           </View>
         </Animated.View>
@@ -337,8 +426,8 @@ const styles = StyleSheet.create({
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowRadius: 5,
+    elevation: 3,
   },
   button: {
     alignItems: 'center',
@@ -350,18 +439,19 @@ const styles = StyleSheet.create({
   },
   burstRing: {
     position: 'absolute',
-    borderWidth: 1.8,
+    borderWidth: 1.5,
   },
-  fillClip: {
+  heartFrame: {
+    position: 'relative',
+  },
+  clipBox: {
     position: 'absolute',
-    left: 0,
-    bottom: 0,
     overflow: 'hidden',
   },
-  filledHeartAnchor: {
+  curtain: {
     position: 'absolute',
     left: 0,
-    bottom: 0,
+    top: 0,
   },
 });
 
