@@ -8,6 +8,7 @@ import {
   Inter_900Black,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { Poppins_500Medium } from '@expo-google-fonts/poppins';
 import * as Linking from 'expo-linking';
 import { Stack, usePathname, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -235,6 +236,8 @@ export default function RootLayout() {
     Inter_700Bold,
     Inter_800ExtraBold,
     Inter_900Black,
+    // Splash screen wordmark
+    'Poppins-Medium': Poppins_500Medium,
   });
 
   // Reward logic (Cikka Mall / Cikka Pay) is managed from the Founder Note dashboard.

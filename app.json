@@ -141,9 +141,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#050507",
-          "image": "./assets/images/image.png",
-          "imageWidth": 160
+          "backgroundColor": "#000000",
+          "image": "./assets/images/cikka-logo.png",
+          "imageWidth": 110
         }
       ],
       "expo-font",
