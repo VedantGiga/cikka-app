@@ -1,17 +1,51 @@
-import { useRewardsConfig } from '@/services/rewardsConfig';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { MallSkeleton, wasMallPlaceholderShown } from '@/components/mall/MallSkeleton';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useRewardsConfig } from '@/services/rewardsConfig';
 import '@/utils/applyGlobalFont';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
+  LayoutChangeEvent,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
+} from 'react-native';
+import Reanimated, {
+  Extrapolation,
+  Easing as ReanimatedEasing,
+  cancelAnimation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming
+} from 'react-native-reanimated';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+import { useResponsive } from '../hooks/useResponsive';
 
 // ── Fest section visibility store ────────────────────────────────────────────
 // Which curated "fest" sections are on screen. Kept OUTSIDE React state so that a
@@ -40,41 +74,6 @@ function useFestVisible(key: string): boolean {
     () => false
   );
 }
-import {
-  Animated,
-  Dimensions,
-  Easing,
-  Keyboard,
-  LayoutChangeEvent,
-  Modal,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View
-} from 'react-native';
-import Reanimated, {
-  Easing as ReanimatedEasing,
-  Extrapolation,
-  cancelAnimation,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming
-} from 'react-native-reanimated';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
-import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
-import { useNavScrollHandlers } from '../context/NavVisibilityContext';
-import { useResponsive } from '../hooks/useResponsive';
 
 import {
   BAG_BRANDS,
@@ -1736,109 +1735,61 @@ const MallSearchInput = React.memo<{
   isActive: boolean;
   isTablet: boolean;
   mScale: number;
-  searchInputRef: React.RefObject<TextInput | null>;
-  isSearchFocused: boolean;
-  setIsSearchFocused: (v: boolean) => void;
+  searchValue: string;
+  onOpenOverlay: () => void;
+  onClearSearch: () => void;
   searchTickerOpacity: Animated.Value;
-  onSearchChange: (text: string) => void;
 }>(({
   isActive,
   isTablet,
   mScale,
-  searchInputRef,
-  isSearchFocused,
-  setIsSearchFocused,
+  searchValue,
+  onOpenOverlay,
+  onClearSearch,
   searchTickerOpacity,
-  onSearchChange,
 }) => {
-  const [localText, setLocalText] = useState('');
-
-  const handleChangeText = useCallback(
-    (text: string) => {
-      setLocalText(text);
-      if (text) searchTickerOpacity.setValue(0);
-      React.startTransition(() => {
-        onSearchChange(text);
-      });
-    },
-    [onSearchChange, searchTickerOpacity]
-  );
-
-  const handleClear = useCallback(
-    (e: any) => {
-      e.stopPropagation();
-      setLocalText('');
-      React.startTransition(() => {
-        onSearchChange('');
-      });
-    },
-    [onSearchChange]
-  );
+  const hasText = searchValue.trim().length > 0;
 
   return (
     <>
       <Pressable
         style={styles.searchInputContainer}
         onPress={() => {
-          if (!isActive) {
-            searchInputRef.current?.blur();
-            return;
-          }
-          searchTickerOpacity.setValue(0);
-          setIsSearchFocused(true);
-          searchInputRef.current?.focus();
+          if (!isActive) return;
+          onOpenOverlay();
         }}
       >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFillObject,
-            {
-              opacity: searchTickerOpacity,
-              display: isSearchFocused || !!localText ? 'none' : 'flex',
-            },
-          ]}
-        >
-          <MallSmartSearchTicker
-            isActive={isActive && !isSearchFocused && !localText}
-            fontSize={isTablet ? Math.round(14 * mScale) : undefined}
-          />
-        </Animated.View>
-
-        <TextInput
-          ref={searchInputRef}
-          style={[styles.searchInput, isTablet && { fontSize: Math.round(14 * mScale) }]}
-          value={localText}
-          onChangeText={handleChangeText}
-          onTouchStart={() => {
-            searchTickerOpacity.setValue(0);
-            setIsSearchFocused(true);
-          }}
-          onFocus={() => {
-            searchTickerOpacity.setValue(0);
-            setIsSearchFocused(true);
-          }}
-          onBlur={() => {
-            setIsSearchFocused(false);
-            if (!localText) {
-              Animated.timing(searchTickerOpacity, {
-                toValue: 1,
-                duration: 150,
-                useNativeDriver: true,
-              }).start();
-            }
-          }}
-          returnKeyType="search"
-          autoCapitalize="none"
-          cursorColor="#7C3AED"
-          selectionColor="rgba(124, 58, 237, 0.25)"
-        />
+        {!hasText ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFillObject, { opacity: searchTickerOpacity }]}
+          >
+            <MallSmartSearchTicker
+              isActive={isActive && !hasText}
+              fontSize={isTablet ? Math.round(14 * mScale) : undefined}
+            />
+          </Animated.View>
+        ) : (
+          <Text
+            style={[
+              styles.searchInput,
+              isTablet && { fontSize: Math.round(14 * mScale) },
+              { lineHeight: isTablet ? Math.round(50 * mScale) : 46 },
+            ]}
+            numberOfLines={1}
+          >
+            {searchValue}
+          </Text>
+        )}
       </Pressable>
 
-      {localText.length > 0 && (
+      {hasText && (
         <TouchableOpacity
           style={styles.searchClearBtn}
-          onPress={handleClear}
+          onPress={(e) => {
+            e.stopPropagation();
+            onClearSearch();
+          }}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           activeOpacity={0.7}
         >
@@ -1852,6 +1803,35 @@ const MallSearchInput = React.memo<{
   );
 });
 
+const renderHighlightedSuggestionText = (label: string, query: string, fontSize: number) => {
+  const q = query.trim();
+  if (!q) {
+    return (
+      <Text style={[styles.searchOverlayRowTextMedium, { fontSize }]} numberOfLines={1}>
+        {label}
+      </Text>
+    );
+  }
+  const idx = label.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) {
+    return (
+      <Text style={[styles.searchOverlayRowTextSemi, { fontSize }]} numberOfLines={1}>
+        {label}
+      </Text>
+    );
+  }
+  const before = label.slice(0, idx);
+  const match = label.slice(idx, idx + q.length);
+  const after = label.slice(idx + q.length);
+  return (
+    <Text style={[styles.searchOverlayRowTextSemi, { fontSize }]} numberOfLines={1}>
+      {before ? <Text style={styles.searchOverlayRowTextSemi}>{before}</Text> : null}
+      <Text style={styles.searchOverlayRowTextMatch}>{match}</Text>
+      {after ? <Text style={styles.searchOverlayRowTextSemi}>{after}</Text> : null}
+    </Text>
+  );
+};
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const { appWidth, appHeight } = useResponsiveLayout();
@@ -1860,17 +1840,51 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     ? Math.min(1.26, Math.max(1.16, Math.min(appWidth, appHeight) / 620))
     : 1;
   const [search, setSearch] = useState('');
+  const [searchDraft, setSearchDraft] = useState('');
   const deferredSearch = React.useDeferredValue(search);
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const searchInputRef = useRef<TextInput>(null);
+  const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
+  const overlaySearchInputRef = useRef<TextInput>(null);
   const searchTickerOpacity = useState(() => new Animated.Value(search ? 0 : 1))[0];
 
-  // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
+  const openSearchOverlay = useCallback(() => {
+    setSearchDraft(search);
+    setIsSearchOverlayOpen(true);
+  }, [search]);
+
+  const closeSearchOverlayBack = useCallback(() => {
+    Keyboard.dismiss();
+    overlaySearchInputRef.current?.blur();
+    setIsSearchOverlayOpen(false);
+    setSearchDraft('');
+    setSearch('');
+    searchTickerOpacity.setValue(1);
+  }, [searchTickerOpacity]);
+
+  const submitSearchQuery = useCallback(
+    (nextText: string) => {
+      const cleaned = nextText.trim();
+      Keyboard.dismiss();
+      overlaySearchInputRef.current?.blur();
+      setIsSearchOverlayOpen(false);
+      setSearchDraft(cleaned);
+      setSearch(cleaned);
+      searchTickerOpacity.setValue(cleaned ? 0 : 1);
+    },
+    [searchTickerOpacity]
+  );
+
+  const clearMainSearch = useCallback(() => {
+    setSearchDraft('');
+    setSearch('');
+    searchTickerOpacity.setValue(1);
+  }, [searchTickerOpacity]);
+
+  // Auto-dismiss keyboard and close overlay when tab becomes inactive
   useEffect(() => {
     if (!isActive) {
       Keyboard.dismiss();
-      searchInputRef.current?.blur();
-      setIsSearchFocused(false);
+      overlaySearchInputRef.current?.blur();
+      setIsSearchOverlayOpen(false);
       if (!search) {
         searchTickerOpacity.setValue(1);
       }
@@ -1946,18 +1960,92 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     return liveCatalogProducts || [];
   }, [liveCatalogProducts]);
 
+  // Full searchable catalog spanning live DB products AND all curated Cikka Mall collections
+  // (live DB products always come first so real purchasable SKUs take precedence).
+  // Built lazily once search or sorting is used so frame 0 mount stays instant.
+  const needsSearchCatalog =
+    isSearchOverlayOpen ||
+    searchDraft.trim().length > 0 ||
+    search.trim().length > 0 ||
+    deferredSearch.trim().length > 0 ||
+    sortBy !== 'popularity';
+  const searchableCatalog = useMemo<MallProduct[]>(() => {
+    if (!needsSearchCatalog) return [];
+    const combined: MallProduct[] = [];
+    const seenIds = new Set<string>();
+    const seenSigs = new Set<string>();
+
+    const addItem = (item: MallProduct) => {
+      if (!item || !item.id || !item.title) return;
+      const idKey = String(item.id).trim().toLowerCase();
+      const sigKey = `${(item.brand || '').trim().toLowerCase()}::${(item.title || '').trim().toLowerCase()}`;
+      if (seenIds.has(idKey) || (sigKey !== '::' && seenSigs.has(sigKey))) return;
+      seenIds.add(idKey);
+      if (sigKey !== '::') seenSigs.add(sigKey);
+      combined.push(item);
+    };
+
+    const essentialToProduct = (e: CuratedEssentialItem): MallProduct => ({
+      id: e.id,
+      title: e.title,
+      brand: e.brand,
+      category: e.category,
+      price: e.price,
+      rating: e.rating || 4.8,
+      image: e.image,
+      images: [e.image],
+    });
+
+    catalogList.forEach(addItem);
+    MALL_PRODUCTS.forEach(addItem);
+    TRENDY_PICKS.forEach(addItem);
+    BEAUTY_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    FASHION_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    BAG_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    SHOES_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    PERFUME_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+
+    return combined;
+  }, [catalogList, needsSearchCatalog]);
+
+  const scoreMallProductMatch = useCallback((p: MallProduct, rawQuery: string): number => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return 0;
+    const title = (p.title || '').toLowerCase();
+    const brand = (p.brand || '').toLowerCase();
+    const category = (p.category || '').toLowerCase();
+    const sellerCat = (p.sellerBusinessCategory || '').toLowerCase();
+    const desc = (p.description || '').toLowerCase();
+    const specs = Array.isArray(p.specs) ? p.specs.join(' ').toLowerCase() : '';
+    const haystack = `${title} ${brand} ${category} ${sellerCat} ${desc} ${specs}`;
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    if (!tokens.every((tok) => haystack.includes(tok))) return 0;
+
+    let score = 1;
+    if (brand === q) score = 10;
+    else if (title.startsWith(q)) score = 9;
+    else if (brand.startsWith(q)) score = 8;
+    else if (title.split(/\s+/).some((w) => w.startsWith(q))) score = 7;
+    else if (category.startsWith(q)) score = 6;
+    else if (title.includes(q)) score = 5;
+    else if (brand.includes(q)) score = 4;
+    else if (category.includes(q) || sellerCat.includes(q)) score = 3;
+    else if (specs.includes(q) || desc.includes(q)) score = 2;
+    return score;
+  }, []);
+
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
     if (deferredSearch.trim()) {
-      const q = deferredSearch.trim().toLowerCase();
-      list = catalogList.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
-      );
+      const q = deferredSearch.trim();
+      const scored = searchableCatalog
+        .map((p, idx) => ({ product: p, score: scoreMallProductMatch(p, q), idx }))
+        .filter((x) => x.score > 0);
+      scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+      list = scored.map((x) => x.product);
     } else if (sortBy !== 'popularity') {
-      list = [...catalogList];
+      list = [...searchableCatalog];
     } else {
       return [];
     }
@@ -1972,7 +2060,137 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     return list;
-  }, [deferredSearch, sortBy, catalogList]);
+  }, [deferredSearch, sortBy, searchableCatalog, scoreMallProductMatch]);
+
+  const searchOverlaySuggestions = useMemo(() => {
+    if (!isSearchOverlayOpen && !searchDraft.trim()) return [];
+    const q = searchDraft.trim().toLowerCase();
+    type SuggestionItem = {
+      key: string;
+      label: string;
+      subtitle: string;
+      image: string;
+      type: 'brand' | 'category' | 'product';
+      product?: MallProduct;
+      categoryId?: string;
+    };
+    const items: SuggestionItem[] = [];
+    const seenLabels = new Set<string>();
+    const addSuggestion = (item: SuggestionItem) => {
+      const k = item.label.trim().toLowerCase();
+      if (!k || seenLabels.has(k)) return;
+      seenLabels.add(k);
+      items.push(item);
+    };
+
+    const getBrandThumb = (brandName: string): string => {
+      const bLower = brandName.toLowerCase();
+      const matched = searchableCatalog.find(
+        (p) => (p.brand || '').toLowerCase() === bLower || (p.brand || '').toLowerCase().includes(bLower)
+      );
+      return matched?.image || matched?.images?.[0] || '';
+    };
+
+    if (!q) {
+      // Show a clean, balanced mix of trending brands and popular products without repeating thumbnails
+      const seenBrands = new Set<string>();
+      const seenImages = new Set<string>();
+      for (const bItem of SEARCH_BRANDS) {
+        if (items.length >= 6) break;
+        const name = (bItem.name || '').trim();
+        const thumb = getBrandThumb(name);
+        if (!name || seenBrands.has(name.toLowerCase()) || (thumb && seenImages.has(thumb))) continue;
+        seenBrands.add(name.toLowerCase());
+        if (thumb) seenImages.add(thumb);
+        addSuggestion({
+          key: `popular_sbrand_${bItem.id}`,
+          label: name,
+          subtitle: 'Brand',
+          image: thumb,
+          type: 'brand',
+        });
+      }
+      for (const p of searchableCatalog) {
+        if (items.length >= 11) break;
+        const thumb = p.image || p.images?.[0] || '';
+        if (thumb && seenImages.has(thumb)) continue;
+        if (thumb) seenImages.add(thumb);
+        addSuggestion({
+          key: `popular_prod_${p.id}`,
+          label: p.title,
+          subtitle: [p.brand, p.category].filter(Boolean).join(' · ') || 'Product',
+          image: thumb,
+          type: 'product',
+          product: p,
+        });
+      }
+      return items;
+    }
+
+    // 1. Matching brand autocomplete suggestions first (e.g. "ae" -> "AERAA")
+    for (const bItem of SEARCH_BRANDS) {
+      const name = (bItem.name || '').trim();
+      if (!name) continue;
+      if (name.toLowerCase().includes(q) || (bItem.id || '').toLowerCase().includes(q)) {
+        addSuggestion({
+          key: `brand_s_${bItem.id}`,
+          label: name,
+          subtitle: 'Brand',
+          image: getBrandThumb(name),
+          type: 'brand',
+        });
+      }
+    }
+    for (const p of searchableCatalog) {
+      const b = (p.brand || '').trim();
+      if (!b || !b.toLowerCase().includes(q)) continue;
+      addSuggestion({
+        key: `brand_c_${b}`,
+        label: b,
+        subtitle: 'Brand',
+        image: p.image || p.images?.[0] || '',
+        type: 'brand',
+      });
+    }
+
+    // 2. Matching category suggestions
+    for (const c of CATEGORY_ITEMS) {
+      const label = (c.label || c.name || c.id || '').trim();
+      const id = (c.id || label).trim();
+      if (!label || !id) continue;
+      if (label.toLowerCase().includes(q) || id.toLowerCase().includes(q)) {
+        const thumb = c.bottomImage || c.splitLeftImage || '';
+        addSuggestion({
+          key: `cat_${id}`,
+          label,
+          subtitle: 'Category',
+          image: thumb,
+          type: 'category',
+          categoryId: id,
+        });
+      }
+    }
+
+    // 3. Matching product title suggestions across the entire Cikka Mall catalog
+    const scored = searchableCatalog
+      .map((p, idx) => ({ product: p, score: scoreMallProductMatch(p, q), idx }))
+      .filter((x) => x.score > 0);
+    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+    for (const entry of scored) {
+      if (items.length >= 12) break;
+      const p = entry.product;
+      addSuggestion({
+        key: `prod_${p.id}`,
+        label: p.title,
+        subtitle: [p.brand, p.category].filter(Boolean).join(' · ') || 'Product',
+        image: p.image || p.images?.[0] || '',
+        type: 'product',
+        product: p,
+      });
+    }
+
+    return items.slice(0, 12);
+  }, [isSearchOverlayOpen, searchDraft, searchableCatalog, scoreMallProductMatch]);
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
@@ -1982,65 +2200,43 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
 
-  // Premium Shimmer Skeleton Loading: Displays a clean 350ms shimmer on initial open,
-  // then smoothly cross-fades out and guarantees content is 100% visible.
-  // PERF: when Mall is opened from the nav, it previously started ~6 animated sections, the hero
-  // carousel and the search ticker in the very same frame as the page swap, on top of its own
-  // re-render. That burst is what made the switch hitch. The page (and its touch handling) now
-  // shows first; the ambient motion starts one short beat later (it's decorative, so the delay
-  // isn't noticeable). Turning it OFF stays immediate when leaving the tab.
+  // Ambient animations only run while Mall is actively visible (never steal CPU while pre-warmed in background).
   const [ambientActive, setAmbientActive] = useState(false);
   useEffect(() => {
     if (!isActive) {
       setAmbientActive(false);
       return;
     }
-    const t = setTimeout(() => React.startTransition(() => setAmbientActive(true)), 280);
+    const t = setTimeout(() => React.startTransition(() => setAmbientActive(true)), 180);
     return () => clearTimeout(t);
   }, [isActive]);
 
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const skeletonOpacity = useState(() => new Animated.Value(1))[0];
-  // True when this screen mounted while its tab was hidden (background pre-warm).
-  // Also true when the tabs layout already showed the skeleton while this screen was being built.
-  const mountedWhileHiddenRef = useRef(!isActive || wasMallPlaceholderShown());
-
+  // Progressive below-the-fold mount so the first visible fold renders instantly with zero blocking wait:
+  //   stage 0 (frame 0): header, search, hero banner, category pills, Featured Privileges, Trending
+  //   stage 1 (next frame): Trendy Picks, Beauty, Fashion
+  //   stage 2 (+80ms): Bags, Shoeswear, Perfumes, and dynamic seller groups
+  const [mountStage, setMountStage] = useState(0);
   useEffect(() => {
-    if (!isActive || !isInitialLoading) return;
-    if (mountedWhileHiddenRef.current) {
-      skeletonOpacity.setValue(0);
-      setIsInitialLoading(false);
-      return;
-    }
     let cancelled = false;
-    const fadeTimer = setTimeout(() => {
+    let stage2Timer: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
       if (cancelled) return;
-      Animated.timing(skeletonOpacity, {
-        toValue: 0,
-        duration: 250,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
-        if (!cancelled) setIsInitialLoading(false);
+      React.startTransition(() => {
+        setMountStage((prev) => (prev < 1 ? 1 : prev));
       });
-    }, 350);
-
-    // Hard fail-safe: the overlay can never stay on screen.
-    const failSafeTimer = setTimeout(() => {
-      if (cancelled) return;
-      skeletonOpacity.setValue(0);
-      setIsInitialLoading(false);
-    }, 650);
-
+      stage2Timer = setTimeout(() => {
+        if (cancelled) return;
+        React.startTransition(() => {
+          setMountStage((prev) => (prev < 2 ? 2 : prev));
+        });
+      }, 80);
+    });
     return () => {
       cancelled = true;
-      clearTimeout(fadeTimer);
-      clearTimeout(failSafeTimer);
+      cancelAnimationFrame(rafId);
+      if (stage2Timer) clearTimeout(stage2Timer);
     };
-  }, [isActive, isInitialLoading, skeletonOpacity]);
-
-  // Curated category stripes mount immediately with the top fold
-  const [isContentExpanded] = useState(true);
+  }, []);
 
   // Smooth 60fps GPU entrance initialized to 1 for instant visibility
   const screenProgress = useSharedValue(1);
@@ -2772,9 +2968,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   <TouchableOpacity
                     activeOpacity={0.7}
                     onPress={() => {
-                      searchTickerOpacity.setValue(0);
-                      setIsSearchFocused(true);
-                      searchInputRef.current?.focus();
+                      if (isActive) openSearchOverlay();
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
@@ -2795,11 +2989,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     isActive={isActive}
                     isTablet={isTablet}
                     mScale={mScale}
-                    searchInputRef={searchInputRef}
-                    isSearchFocused={isSearchFocused}
-                    setIsSearchFocused={setIsSearchFocused}
+                    searchValue={search}
+                    onOpenOverlay={openSearchOverlay}
+                    onClearSearch={clearMainSearch}
                     searchTickerOpacity={searchTickerOpacity}
-                    onSearchChange={setSearch}
                   />
                 </View>
 
@@ -2836,6 +3029,193 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             </View>
           </Reanimated.View>
         </View>
+
+        {/* Full-Screen Autocomplete Search Overlay */}
+        <Modal
+          visible={isSearchOverlayOpen}
+          animationType="fade"
+          transparent={false}
+          statusBarTranslucent
+          onShow={() => {
+            overlaySearchInputRef.current?.focus();
+          }}
+          onRequestClose={closeSearchOverlayBack}
+        >
+          <View
+            style={[
+              styles.searchOverlayRoot,
+              { paddingTop: (insets.top || 24) + (isTablet ? 12 : 8) },
+            ]}
+          >
+            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+            <View
+              style={[
+                styles.searchOverlayHeader,
+                isTablet && { paddingHorizontal: 28 },
+              ]}
+            >
+              <View
+                style={[
+                  styles.searchOverlayBar,
+                  isTablet && { height: Math.round(52 * mScale), borderRadius: 16 },
+                ]}
+              >
+                <TouchableOpacity
+                  onPress={closeSearchOverlayBack}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.65}
+                  style={styles.searchOverlayBackBtn}
+                >
+                  <Svg
+                    width={isTablet ? 22 : 20}
+                    height={isTablet ? 22 : 20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#1E293B"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M15 18l-6-6 6-6" />
+                  </Svg>
+                </TouchableOpacity>
+
+                <TextInput
+                  ref={overlaySearchInputRef}
+                  autoFocus
+                  style={[
+                    styles.searchOverlayInput,
+                    isTablet && { fontSize: Math.round(16 * mScale) },
+                  ]}
+                  value={searchDraft}
+                  onChangeText={setSearchDraft}
+                  placeholder="Search products, brands, categories"
+                  placeholderTextColor="#94A3B8"
+                  cursorColor="#7C3AED"
+                  selectionColor="rgba(124, 58, 237, 0.25)"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  onSubmitEditing={() => submitSearchQuery(searchDraft)}
+                />
+
+                {searchDraft.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSearchDraft('');
+                      overlaySearchInputRef.current?.focus();
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                    style={styles.searchOverlayClearCircle}
+                  >
+                    <Svg
+                      width={11}
+                      height={11}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                    >
+                      <Line x1="18" y1="6" x2="6" y2="18" />
+                      <Line x1="6" y1="6" x2="18" y2="18" />
+                    </Svg>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+
+            <ScrollView
+              style={styles.searchOverlayList}
+              contentContainerStyle={[
+                styles.searchOverlayListContent,
+                isTablet && { paddingHorizontal: 28 },
+                { paddingBottom: Math.max(insets.bottom, 24) + 16 },
+              ]}
+              keyboardShouldPersistTaps="always"
+              showsVerticalScrollIndicator={false}
+            >
+              {searchOverlaySuggestions.length > 0 ? (
+                <>
+                  <Text style={styles.searchOverlaySectionLabel}>
+                    {searchDraft.trim().length > 0 ? 'SUGGESTIONS' : 'TRENDING SEARCHES'}
+                  </Text>
+                  {searchOverlaySuggestions.map((item, idx) => {
+                    const isLast = idx === searchOverlaySuggestions.length - 1;
+                    return (
+                      <React.Fragment key={item.key}>
+                        <TouchableOpacity
+                          style={styles.searchOverlayRow}
+                          activeOpacity={0.62}
+                          onPress={() => {
+                            if (item.type === 'product' && item.product) {
+                              Keyboard.dismiss();
+                              setIsSearchOverlayOpen(false);
+                              handleProductPress(item.product);
+                            } else if (item.type === 'category' && item.categoryId) {
+                              Keyboard.dismiss();
+                              setIsSearchOverlayOpen(false);
+                              handleCategoryPress(item.categoryId);
+                            } else {
+                              submitSearchQuery(item.label);
+                            }
+                          }}
+                        >
+                          <View style={styles.searchOverlayThumb}>
+                            {item.image ? (
+                              <Image
+                                source={{ uri: item.image }}
+                                style={styles.searchOverlayThumbImg}
+                                contentFit="cover"
+                              />
+                            ) : (
+                              <Text style={styles.searchOverlayThumbFallback}>
+                                {(item.label || 'C').charAt(0).toUpperCase()}
+                              </Text>
+                            )}
+                          </View>
+                          <View style={styles.searchOverlayTextCol}>
+                            {renderHighlightedSuggestionText(
+                              item.label,
+                              searchDraft,
+                              isTablet ? Math.round(14.5 * mScale) : 14.5
+                            )}
+                            {item.subtitle ? (
+                              <Text style={styles.searchOverlayRowSub} numberOfLines={1}>
+                                {item.subtitle}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Svg
+                            width={15}
+                            height={15}
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="#CBD5E1"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <Line x1="7" y1="17" x2="17" y2="7" />
+                            <Path d="M8 7h9v9" />
+                          </Svg>
+                        </TouchableOpacity>
+                        {!isLast ? <View style={styles.searchOverlayDivider} /> : null}
+                      </React.Fragment>
+                    );
+                  })}
+                </>
+              ) : (
+                <View style={styles.searchOverlayEmpty}>
+                  <Text style={styles.searchOverlayEmptyText}>
+                    {`No matches found for "${searchDraft.trim()}"`}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </Modal>
 
         <ScrollView
           style={styles.mainScrollView}
@@ -2884,7 +3264,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   <View style={styles.emptySearchContainer}>
                     <Text style={styles.emptySearchTitle}>No products found for "{deferredSearch}"</Text>
                     <Text style={styles.emptySearchSubtitle}>
-                      Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
+                      Try searching for AERAA, Apple, Nike, Sony, Shoeswear, or Electronics
                     </Text>
                   </View>
                 ) : (
@@ -3074,38 +3454,40 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               </Reanimated.View>
 
               {/* ── 7. TRENDY PICKS (Horizontal Carousel - Full Screen Width Bleed) ── */}
-              <Reanimated.View style={catalogAnimatedStyle}>
-                <View style={[styles.trendySectionWrap, isTablet && { marginHorizontal: -28 }]}>
-                  <View style={[styles.trendyHeaderRow, isTablet && { paddingHorizontal: 28 }]}>
-                    <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trendy Picks</Text>
-                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>Explore →</Text>
-                    </TouchableOpacity>
+              {mountStage >= 1 && (
+                <Reanimated.View style={catalogAnimatedStyle}>
+                  <View style={[styles.trendySectionWrap, isTablet && { marginHorizontal: -28 }]}>
+                    <View style={[styles.trendyHeaderRow, isTablet && { paddingHorizontal: 28 }]}>
+                      <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trendy Picks</Text>
+                      <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                        <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>Explore →</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={[styles.trendyPicksScrollContent, isTablet && { paddingHorizontal: 28, gap: 16 }]}
+                    >
+                      {curatedMallFeed.trendyPickItems.map((item) => (
+                        <MemoizedTrendyPickCard
+                          key={item.id}
+                          item={item}
+                          isFav={isFavorite(item.id)}
+                          onPress={handleProductPress}
+                          onHold={handleProductHold}
+                          onToggleWishlist={toggleWishlist}
+                          onShare={handleProductShare}
+                          isTablet={isTablet}
+                          mScale={mScale}
+                        />
+                      ))}
+                    </ScrollView>
                   </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={[styles.trendyPicksScrollContent, isTablet && { paddingHorizontal: 28, gap: 16 }]}
-                  >
-                    {curatedMallFeed.trendyPickItems.map((item) => (
-                      <MemoizedTrendyPickCard
-                        key={item.id}
-                        item={item}
-                        isFav={isFavorite(item.id)}
-                        onPress={handleProductPress}
-                        onHold={handleProductHold}
-                        onToggleWishlist={toggleWishlist}
-                        onShare={handleProductShare}
-                        isTablet={isTablet}
-                        mScale={mScale}
-                      />
-                    ))}
-                  </ScrollView>
-                </View>
-              </Reanimated.View>
+                </Reanimated.View>
+              )}
 
-              {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
-              {isContentExpanded && (
+              {/* ── 8-12. CURATED CATEGORY GROUPS (Staged below the fold for instant open) ── */}
+              {mountStage >= 1 && (
                 <Reanimated.View style={catalogAnimatedStyle} onLayout={handleCuratedContainerLayout}>
                   {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
                   <CuratedCategoryGroupSection
@@ -3146,81 +3528,16 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     mScale={mScale}
                   />
 
-                  {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
-                  <CuratedCategoryGroupSection
-                    sectionTitle="Earn More on Bags"
-                    brands={dynamicBagBrands}
-                    essentialsTitle="Bag Essentials"
-                    essentials={curatedMallFeed.bagEssentials}
-                    categoryId="Bags"
-                    previousSectionBg={CATEGORY_STRIPE_THEMES.fashion.productsBg}
-                    isFavorite={isFavorite}
-                    onProductPress={handleProductPress}
-                    onProductHold={handleProductHold}
-                    onToggleWishlist={toggleWishlist}
-                    onProductShare={handleProductShare}
-                    onCategoryPress={handleCategoryPress}
-                    isInView={ambientActive}
-                    onSectionLayout={handleFestLayout}
-                    isTablet={isTablet}
-                    mScale={mScale}
-                  />
-
-                  {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
-                  <CuratedCategoryGroupSection
-                    sectionTitle="Earn More on Shoeswear"
-                    brands={dynamicShoesBrands}
-                    essentialsTitle="Shoeswear Essentials"
-                    essentials={curatedMallFeed.shoesEssentials}
-                    categoryId="Shoeswear"
-                    previousSectionBg={CATEGORY_STRIPE_THEMES.bags.productsBg}
-                    isFavorite={isFavorite}
-                    onProductPress={handleProductPress}
-                    onProductHold={handleProductHold}
-                    onToggleWishlist={toggleWishlist}
-                    onProductShare={handleProductShare}
-                    onCategoryPress={handleCategoryPress}
-                    isInView={ambientActive}
-                    onSectionLayout={handleFestLayout}
-                    isTablet={isTablet}
-                    mScale={mScale}
-                  />
-
-                  {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
-                  <CuratedCategoryGroupSection
-                    sectionTitle="Earn More on Perfumes"
-                    brands={dynamicPerfumeBrands}
-                    essentialsTitle="Perfume Essentials"
-                    essentials={curatedMallFeed.perfumeEssentials}
-                    categoryId="Cosmetic"
-                    previousSectionBg={CATEGORY_STRIPE_THEMES.shoeswear.productsBg}
-                    isFavorite={isFavorite}
-                    onProductPress={handleProductPress}
-                    onProductHold={handleProductHold}
-                    onToggleWishlist={toggleWishlist}
-                    onProductShare={handleProductShare}
-                    onCategoryPress={handleCategoryPress}
-                    isInView={ambientActive}
-                    onSectionLayout={handleFestLayout}
-                    isTablet={isTablet}
-                    mScale={mScale}
-                  />
-
-                  {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
-                  {curatedMallFeed.dedupedDynamicGroups.map((group, gIdx) => {
-                    const prevBg = gIdx === 0
-                      ? CATEGORY_STRIPE_THEMES.perfumes.productsBg
-                      : curatedMallFeed.dedupedDynamicGroups[gIdx - 1].theme.productsBg;
-
-                    return (
+                  {mountStage >= 2 && (
+                    <>
+                      {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
                       <CuratedCategoryGroupSection
-                        key={`dynamic-group-${group.categoryId}`}
-                        sectionTitle={group.sectionTitle}
-                        brands={group.brands}
-                        essentialsTitle={group.essentialsTitle}
-                        essentials={group.essentials}
-                        categoryId={group.categoryId}
-                        previousSectionBg={prevBg}
+                        sectionTitle="Earn More on Bags"
+                        brands={dynamicBagBrands}
+                        essentialsTitle="Bag Essentials"
+                        essentials={curatedMallFeed.bagEssentials}
+                        categoryId="Bags"
+                        previousSectionBg={CATEGORY_STRIPE_THEMES.fashion.productsBg}
                         isFavorite={isFavorite}
                         onProductPress={handleProductPress}
                         onProductHold={handleProductHold}
@@ -3229,13 +3546,82 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onCategoryPress={handleCategoryPress}
                         isInView={ambientActive}
                         onSectionLayout={handleFestLayout}
-                        customTheme={group.theme}
-                        customThemeKey={group.themeKey}
                         isTablet={isTablet}
                         mScale={mScale}
                       />
-                    );
-                  })}
+
+                      {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
+                      <CuratedCategoryGroupSection
+                        sectionTitle="Earn More on Shoeswear"
+                        brands={dynamicShoesBrands}
+                        essentialsTitle="Shoeswear Essentials"
+                        essentials={curatedMallFeed.shoesEssentials}
+                        categoryId="Shoeswear"
+                        previousSectionBg={CATEGORY_STRIPE_THEMES.bags.productsBg}
+                        isFavorite={isFavorite}
+                        onProductPress={handleProductPress}
+                        onProductHold={handleProductHold}
+                        onToggleWishlist={toggleWishlist}
+                        onProductShare={handleProductShare}
+                        onCategoryPress={handleCategoryPress}
+                        isInView={ambientActive}
+                        onSectionLayout={handleFestLayout}
+                        isTablet={isTablet}
+                        mScale={mScale}
+                      />
+
+                      {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
+                      <CuratedCategoryGroupSection
+                        sectionTitle="Earn More on Perfumes"
+                        brands={dynamicPerfumeBrands}
+                        essentialsTitle="Perfume Essentials"
+                        essentials={curatedMallFeed.perfumeEssentials}
+                        categoryId="Cosmetic"
+                        previousSectionBg={CATEGORY_STRIPE_THEMES.shoeswear.productsBg}
+                        isFavorite={isFavorite}
+                        onProductPress={handleProductPress}
+                        onProductHold={handleProductHold}
+                        onToggleWishlist={toggleWishlist}
+                        onProductShare={handleProductShare}
+                        onCategoryPress={handleCategoryPress}
+                        isInView={ambientActive}
+                        onSectionLayout={handleFestLayout}
+                        isTablet={isTablet}
+                        mScale={mScale}
+                      />
+
+                      {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
+                      {curatedMallFeed.dedupedDynamicGroups.map((group, gIdx) => {
+                        const prevBg = gIdx === 0
+                          ? CATEGORY_STRIPE_THEMES.perfumes.productsBg
+                          : curatedMallFeed.dedupedDynamicGroups[gIdx - 1].theme.productsBg;
+
+                        return (
+                          <CuratedCategoryGroupSection
+                            key={`dynamic-group-${group.categoryId}`}
+                            sectionTitle={group.sectionTitle}
+                            brands={group.brands}
+                            essentialsTitle={group.essentialsTitle}
+                            essentials={group.essentials}
+                            categoryId={group.categoryId}
+                            previousSectionBg={prevBg}
+                            isFavorite={isFavorite}
+                            onProductPress={handleProductPress}
+                            onProductHold={handleProductHold}
+                            onToggleWishlist={toggleWishlist}
+                            onProductShare={handleProductShare}
+                            onCategoryPress={handleCategoryPress}
+                            isInView={ambientActive}
+                            onSectionLayout={handleFestLayout}
+                            customTheme={group.theme}
+                            customThemeKey={group.themeKey}
+                            isTablet={isTablet}
+                            mScale={mScale}
+                          />
+                        );
+                      })}
+                    </>
+                  )}
                 </Reanimated.View>
               )}
             </>
@@ -3246,70 +3632,55 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         </ScrollView>
       </Animated.View>
 
-      {/* Premium Shimmer Skeleton Overlay (Cross-fades out smoothly to reveal catalog) */}
-      {isInitialLoading && (
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFillObject,
-            { opacity: skeletonOpacity, backgroundColor: '#ffffff', zIndex: 100 },
-          ]}
-          pointerEvents="none"
-        >
-          <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
-        </Animated.View>
-      )}
-
-
-
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
       {isSortDropdownVisible && (
         <View style={[StyleSheet.absoluteFill, { zIndex: 999 }]} pointerEvents="box-none">
           <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
             <View style={styles.modalOverlay}>
-            <View
-              style={[
-                styles.sortDropdownCard,
-                {
-                  top: dropdownCoords.top,
-                  right: dropdownCoords.right,
-                },
-              ]}
-            >
-              <TouchableWithoutFeedback>
-                <View style={styles.sortDropdownInner}>
-                  {MALL_SORT_OPTIONS.map((opt, idx) => {
-                    const isSelected = sortBy === opt.id;
-                    const isLast = idx === MALL_SORT_OPTIONS.length - 1;
-                    return (
-                      <TouchableOpacity
-                        key={opt.id}
-                        style={[
-                          styles.sortDropdownItem,
-                          !isLast && styles.sortDropdownItemDivider,
-                          isSelected && styles.sortDropdownItemActive,
-                        ]}
-                        activeOpacity={0.7}
-                        onPress={() => {
-                          setSortBy(opt.id);
-                          setIsSortDropdownVisible(false);
-                        }}
-                      >
-                        <Text
+              <View
+                style={[
+                  styles.sortDropdownCard,
+                  {
+                    top: dropdownCoords.top,
+                    right: dropdownCoords.right,
+                  },
+                ]}
+              >
+                <TouchableWithoutFeedback>
+                  <View style={styles.sortDropdownInner}>
+                    {MALL_SORT_OPTIONS.map((opt, idx) => {
+                      const isSelected = sortBy === opt.id;
+                      const isLast = idx === MALL_SORT_OPTIONS.length - 1;
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
                           style={[
-                            styles.sortDropdownText,
-                            isSelected && styles.sortDropdownTextActive,
+                            styles.sortDropdownItem,
+                            !isLast && styles.sortDropdownItemDivider,
+                            isSelected && styles.sortDropdownItemActive,
                           ]}
+                          activeOpacity={0.7}
+                          onPress={() => {
+                            setSortBy(opt.id);
+                            setIsSortDropdownVisible(false);
+                          }}
                         >
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </TouchableWithoutFeedback>
+                          <Text
+                            style={[
+                              styles.sortDropdownText,
+                              isSelected && styles.sortDropdownTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </TouchableWithoutFeedback>
+              </View>
             </View>
-          </View>
-        </TouchableWithoutFeedback>
+          </TouchableWithoutFeedback>
         </View>
       )}
 
@@ -3571,6 +3942,145 @@ const styles = StyleSheet.create({
   searchClearBtn: {
     padding: 6,
     marginRight: 6,
+  },
+  searchOverlayRoot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  searchOverlayHeader: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    backgroundColor: '#FFFFFF',
+  },
+  searchOverlayBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    backgroundColor: '#F7F6FB',
+    borderRadius: 15,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#EAE6F7',
+  },
+  searchOverlayBackBtn: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 2,
+  },
+  searchOverlayInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 14.5,
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500',
+    letterSpacing: -0.15,
+    color: '#0F172A',
+    backgroundColor: 'transparent',
+    paddingVertical: 0,
+    ...(Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)),
+  },
+  searchOverlayClearCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#B8C0CC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+    marginRight: 2,
+  },
+  searchOverlayList: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  searchOverlayListContent: {
+    paddingHorizontal: 18,
+    paddingTop: 2,
+  },
+  searchOverlaySectionLabel: {
+    fontSize: 10.5,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    letterSpacing: 1.0,
+    color: '#94A3B8',
+    marginBottom: 8,
+    marginTop: 2,
+  },
+  searchOverlayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 10,
+  },
+  searchOverlayDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#F1F5F9',
+    marginLeft: 60,
+  },
+  searchOverlayThumb: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  searchOverlayThumbImg: {
+    width: 46,
+    height: 46,
+  },
+  searchOverlayThumbFallback: {
+    fontSize: 15,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  searchOverlayTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  searchOverlayRowTextMedium: {
+    fontSize: 14.5,
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500',
+    letterSpacing: -0.2,
+    color: '#0F172A',
+  },
+  searchOverlayRowTextSemi: {
+    fontSize: 14.5,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    letterSpacing: -0.15,
+    color: '#0F172A',
+  },
+  searchOverlayRowTextMatch: {
+    fontFamily: 'Inter_400Regular',
+    fontWeight: '400',
+    color: '#64748B',
+  },
+  searchOverlayRowSub: {
+    fontSize: 12,
+    fontFamily: 'Inter_400Regular',
+    fontWeight: '400',
+    letterSpacing: -0.05,
+    color: '#94A3B8',
+  },
+  searchOverlayEmpty: {
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+  },
+  searchOverlayEmptyText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748B',
+    textAlign: 'center',
   },
   emptySearchContainer: {
     paddingVertical: 36,

@@ -271,6 +271,73 @@ const DEFAULT_POPULAR_BRANDS = [
   { match: 'kalyan jewellers', title: 'Kalyan', query: 'Kalyan', saveText: 'SAVE 2%', bg: '#D97706' },
 ];
 
+// Priority big-brand ordering for the Cikka Rewards circular wheel so top everyday brands
+// appear immediately at center, right, AND left wrap-around positions on open.
+const WHEEL_PRIORITY_KEYWORDS: string[] = [
+  'zepto',
+  'swiggy',
+  'uber',
+  'rapido',
+  'zomato',
+  'amazon',
+  'flipkart',
+  'blinkit',
+  'myntra',
+  'bigbasket',
+  'ola',
+  'bookmyshow',
+  'domino',
+  'starbucks',
+  'makemytrip',
+  'nykaa',
+  'ajio',
+  'kfc',
+  'mcdonald',
+  'apple',
+  'croma',
+  'google play',
+  'pvr',
+  'nike',
+  'ikea',
+  'jio mart',
+  'jiomart',
+  'reliance digital',
+  'playstation',
+  'steam',
+];
+
+function getWheelPriorityRank(title: string): number {
+  const t = (title || '').toLowerCase();
+  const idx = WHEEL_PRIORITY_KEYWORDS.findIndex((kw) => t.includes(kw));
+  return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+}
+
+function orderBrandsForCircularWheel(items: BrandItem[]): BrandItem[] {
+  if (items.length <= 2) return items;
+  const prioritized = items
+    .map((item, origIdx) => ({ item, origIdx, rank: getWheelPriorityRank(item.title) }))
+    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.origIdx - b.origIdx));
+
+  const top = prioritized.filter((x) => x.rank < Number.MAX_SAFE_INTEGER).map((x) => x.item);
+  const rest = prioritized.filter((x) => x.rank === Number.MAX_SAFE_INTEGER).map((x) => x.item);
+
+  // Place top everyday brands symmetrically around index 0 (Zepto center, Swiggy/Amazon right, Uber/Rapido/Zomato left)
+  if (top.length < 4) return [...top, ...rest];
+  const center = top.slice(0, 1); // Zepto (or highest available)
+  const rightSide: BrandItem[] = [];
+  const leftSideReversed: BrandItem[] = [];
+  top.slice(1).forEach((brand, i) => {
+    // Even indices go right (+1, +2, ...); odd indices go left (-1, -2, ...)
+    if (i % 2 === 0) {
+      rightSide.push(brand);
+    } else {
+      leftSideReversed.push(brand);
+    }
+  });
+  // Reverse leftSide so index n-1 is the #2/#3 brand (e.g. Uber), n-2 is Rapido/Zomato, etc.
+  return [...center, ...rightSide, ...rest, ...leftSideReversed.reverse()];
+}
+
 const TOP_BRAND_CONFIGS = [
   {
     match: 'ikea',
@@ -1162,17 +1229,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const cancelAnim = useState(() => new Animated.Value(0))[0];
   const tickerOpacityAnim = useState(() => new Animated.Value(externalSearch ? 0 : 1))[0];
 
-  // Expandable hero search pill: 100% UI-thread GPU transforms (no layout/width animation jank on phone)
-  const [isHeroSearchExpanded, setIsHeroSearchExpanded] = useState(Boolean(externalSearch));
+  // Expandable hero search pill: 100% UI-thread GPU transforms, ZERO React re-renders on expand/collapse
   const heroExpandedRef = useRef(Boolean(externalSearch));
   const heroSearchProgress = useSharedValue(externalSearch ? 1 : 0);
 
   const expandHeroSearch = useCallback(() => {
     if (heroExpandedRef.current) return;
     heroExpandedRef.current = true;
-    setIsHeroSearchExpanded(true);
     heroSearchProgress.value = withTiming(1, {
-      duration: 280,
+      duration: 210,
       easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
   }, [heroSearchProgress]);
@@ -1182,9 +1247,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     Keyboard.dismiss();
     if (!heroExpandedRef.current) return;
     heroExpandedRef.current = false;
-    setIsHeroSearchExpanded(false);
     heroSearchProgress.value = withTiming(0, {
-      duration: 220,
+      duration: 180,
       easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
     });
   }, [heroSearchProgress]);
@@ -1192,7 +1256,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   useEffect(() => {
     if (searchTerm.trim().length > 0 && !heroExpandedRef.current) {
       heroExpandedRef.current = true;
-      setIsHeroSearchExpanded(true);
       heroSearchProgress.value = 1;
     }
   }, [searchTerm, heroSearchProgress]);
@@ -1211,7 +1274,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       if (!searchTerm) {
         tickerOpacityAnim.setValue(1);
         heroExpandedRef.current = false;
-        setIsHeroSearchExpanded(false);
         heroSearchProgress.value = 0;
       }
     }
@@ -1495,9 +1557,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const categoryPillsScrollRef = useRef<ScrollView | null>(null);
 
   const realCouponSource = useMemo(() => {
-    if (brands.length > 0) return brands;
-    if (allCatalogBrands.length > 0) return allCatalogBrands;
-    return INITIAL_FEATURED_BRANDS;
+    const raw =
+      brands.length > 0
+        ? brands
+        : allCatalogBrands.length > 0
+          ? allCatalogBrands
+          : INITIAL_FEATURED_BRANDS;
+    return orderBrandsForCircularWheel(raw);
   }, [brands, allCatalogBrands]);
 
   // Show brand coupons directly on the wheel (category showcase screen removed)
@@ -3284,6 +3350,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* Soft ambient shadow layer (scaled on GPU, zero seam lines) */}
               <Reanimated.View
                 pointerEvents="none"
+                collapsable={false}
+                renderToHardwareTextureAndroid
                 style={[
                   {
                     position: 'absolute',
@@ -3301,6 +3369,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* Seamless 3-piece capsule background: left cap + scaled center + right cap */}
               <Reanimated.View
                 pointerEvents="none"
+                collapsable={false}
+                renderToHardwareTextureAndroid
                 style={[
                   {
                     position: 'absolute',
@@ -3316,6 +3386,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               />
               <Reanimated.View
                 pointerEvents="none"
+                collapsable={false}
+                renderToHardwareTextureAndroid
                 style={[
                   {
                     position: 'absolute',
@@ -3331,6 +3403,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               />
               <Reanimated.View
                 pointerEvents="none"
+                collapsable={false}
+                renderToHardwareTextureAndroid
                 style={[
                   {
                     position: 'absolute',
@@ -3414,7 +3488,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </Reanimated.View>
 
                 <Reanimated.View
-                  pointerEvents={isHeroSearchExpanded || searchTerm.length > 0 ? 'auto' : 'none'}
+                  collapsable={false}
                   style={[{ marginLeft: 6 }, heroPillClearStyle]}
                 >
                   <TouchableOpacity
@@ -3423,8 +3497,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         setSearchTerm('');
                         setActiveGalleryIndex(0);
                         searchInputRef.current?.focus();
-                      } else {
+                      } else if (heroExpandedRef.current) {
                         collapseHeroSearch();
+                      } else {
+                        expandHeroSearch();
+                        searchInputRef.current?.focus();
                       }
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -4829,7 +4906,8 @@ const styles = StyleSheet.create({
     paddingTop: 0,
     paddingBottom: 8,
     alignItems: 'center',
-    zIndex: 25,
+    position: 'relative',
+    zIndex: 60,
   },
   whiteSearchOnlyPill: {
     position: 'relative',
