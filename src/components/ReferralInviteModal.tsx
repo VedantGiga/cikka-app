@@ -163,10 +163,12 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
             },
           ]}
         >
-          <ReferralInviteContent
-            referralCode={referralCode}
-            onAction={handleAction}
-          />
+          <View style={styles.contentWrap}>
+            <ReferralInviteContent
+              referralCode={referralCode}
+              onAction={handleAction}
+            />
+          </View>
           <ApplyReferralCodeRow ownCode={referralCode} />
         </Animated.View>
       </View>
@@ -236,5 +238,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#17171a',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  contentWrap: {
+    flex: 1,
+    minHeight: 0,
+    overflow: 'hidden',
   },
 });
