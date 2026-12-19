@@ -6,9 +6,9 @@ import '@/utils/applyGlobalFont';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  BackHandler,
   Easing,
   LayoutAnimation,
-  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -167,7 +167,7 @@ export function CardAtelierStudio({
   const [tab, setTab] = useState<DockTab>('color');
   const [sheen, setSheen] = useState(0);
   const [stage, setStage] = useState({ w: 0, h: 0 });
-  const [flyFrom, setFlyFrom] = useState<{ dx: number; dy: number; scale: number } | null>(null);
+  const originOffsetRef = useRef<{ dx: number; dy: number; scale: number } | null>(null);
   const stageRef = useRef<View>(null);
   const startedRef = useRef(false);
   const [started, setStarted] = useState(false);
@@ -228,6 +228,9 @@ export function CardAtelierStudio({
   };
   const enter = useState(() => new Animated.Value(0))[0]; // backdrop + header fade-in
   const fly = useState(() => new Animated.Value(0))[0]; // 0 = sitting in deck slot, 1 = centered in studio
+  const flyX = useState(() => new Animated.Value(0))[0];
+  const flyY = useState(() => new Animated.Value(24))[0];
+  const flyScale = useState(() => new Animated.Value(0.88))[0];
   const dock = useState(() => new Animated.Value(0))[0]; // dock slide-up
   const cardFade = useState(() => new Animated.Value(1))[0]; // flying card fades out as it lands on the real one
   const tabPill = useState(() => new Animated.Value(0))[0];
@@ -258,7 +261,7 @@ export function CardAtelierStudio({
     cardFade.setValue(1);
     startedRef.current = false;
     setStarted(false);
-    setFlyFrom(null);
+    originOffsetRef.current = null;
     setDraft(initialArt ?? DEFAULT_CARD_ART);
     const initialUseDefault = !!defaultArtId && !!startWithDefault;
     setUseDefault(initialUseDefault);
@@ -270,43 +273,87 @@ export function CardAtelierStudio({
     enter.setValue(0);
     dock.setValue(0);
     fly.setValue(0);
+    flyX.setValue(0);
+    flyY.setValue(24);
+    flyScale.setValue(0.88);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const startOpen = () => {
+  const startOpen = (from: { dx: number; dy: number; scale: number } | null) => {
     if (startedRef.current) return;
     startedRef.current = true;
-    setStarted(true);
+    originOffsetRef.current = from;
+    if (from) {
+      flyX.setValue(from.dx);
+      flyY.setValue(from.dy);
+      flyScale.setValue(from.scale);
+      cardFade.setValue(1);
+      onLiftChange?.(true);
+    } else {
+      flyX.setValue(0);
+      flyY.setValue(24);
+      flyScale.setValue(0.88);
+      cardFade.setValue(1);
+    }
     fly.setValue(0);
     enter.setValue(0);
     dock.setValue(0);
     turn.setValue(1);
-    cardFade.setValue(1);
-    // Smooth, native-driven reveal: card gently rises & expands in place.
+    setStarted(true);
     Animated.parallel([
-      Animated.timing(enter, { toValue: 1, duration: 280, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(fly, { toValue: 1, duration: 360, easing: SILK, useNativeDriver: true }),
-      Animated.timing(dock, { toValue: 1, duration: 340, delay: 60, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(enter, { toValue: 1, duration: 300, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(fly, { toValue: 1, duration: 460, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyX, { toValue: 0, duration: 460, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyY, { toValue: 0, duration: 460, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyScale, { toValue: 1, duration: 460, easing: SILK, useNativeDriver: true }),
+      Animated.timing(dock, { toValue: 1, duration: 400, delay: 90, easing: SOFT, useNativeDriver: true }),
     ]).start();
     setSheen((n) => n + 1);
   };
 
   const onStageLayout = (w: number, h: number) => {
     setStage({ w, h });
-    if (!startedRef.current) {
-      startOpen();
+    if (startedRef.current) return;
+    if (!originRect || !stageRef.current) {
+      startOpen(null);
+      return;
     }
+    stageRef.current.measureInWindow((sx, sy, sw, sh) => {
+      if (sw <= 0 || sh <= 0) {
+        startOpen(null);
+        return;
+      }
+      const tScale = Math.min(1.04, (sh * 0.98) / cardW);
+      const dx = originRect.x + originRect.width / 2 - (sx + sw / 2);
+      const dy = originRect.y + originRect.height / 2 - (sy + sh / 2);
+      const visualW = cardH * tScale;
+      const visualH = cardW * tScale;
+      const scale =
+        originRect.height >= originRect.width
+          ? originRect.width / Math.max(1, visualW)
+          : originRect.width / Math.max(1, visualH);
+      startOpen({ dx, dy, scale: Math.max(0.45, Math.min(1.15, scale)) });
+    });
   };
 
   const dismiss = (after?: () => void) => {
     if (closingRef.current) return;
     closingRef.current = true;
     setClosing(true);
-    // Smooth, native-driven dismiss: card gently settles & fades back cleanly.
+    const back = originOffsetRef.current;
+    const dur = back ? 380 : 240;
+    if (back) setTimeout(() => onLiftChange?.(false), dur - 70);
     Animated.parallel([
       Animated.timing(dock, { toValue: 0, duration: 200, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(fly, { toValue: 0, duration: 240, easing: SOFT, useNativeDriver: true }),
-      Animated.timing(enter, { toValue: 0, duration: 240, easing: SOFT, useNativeDriver: true }),
+      Animated.timing(turn, { toValue: 1, duration: dur, easing: SILK, useNativeDriver: true }),
+      Animated.timing(fly, { toValue: 0, duration: dur, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyX, { toValue: back ? back.dx : 0, duration: dur, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyY, { toValue: back ? back.dy : 24, duration: dur, easing: SILK, useNativeDriver: true }),
+      Animated.timing(flyScale, { toValue: back ? back.scale : 0.88, duration: dur, easing: SILK, useNativeDriver: true }),
+      back
+        ? Animated.timing(cardFade, { toValue: 0, duration: 120, delay: dur - 90, useNativeDriver: true })
+        : Animated.timing(cardFade, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(enter, { toValue: 0, duration: dur - 40, easing: SOFT, useNativeDriver: true }),
     ]).start(() => {
       after?.();
       onLiftChange?.(false);
@@ -552,16 +599,23 @@ export function CardAtelierStudio({
 
   const glareSize = cardW * 1.4;
 
+  // Android hardware back button closes the inline studio smoothly.
+  useEffect(() => {
+    if (!visible || Platform.OS === 'web') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      dismiss();
+      return true;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
   const tabW = (contentW - 32 - 8) / 4; // dock padding 16*2, tab track padding 4*2
 
+  if (!visible) return null;
+
   return (
-    <Modal
-      visible={visible}
-      animationType="none"
-      transparent
-      statusBarTranslucent
-      onRequestClose={() => dismiss()}
-    >
+    <View style={[StyleSheet.absoluteFillObject, styles.overlayHost]}>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: enter }]}>
@@ -624,10 +678,11 @@ export function CardAtelierStudio({
             <Animated.View
               pointerEvents="none"
               style={{
-                opacity: enter,
+                opacity: started ? cardFade : 0,
                 transform: [
-                  { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-                  { scale: fly.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) },
+                  { translateX: flyX },
+                  { translateY: flyY },
+                  { scale: flyScale },
                   { perspective: 1300 },
                   { rotateX: tiltX.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) },
                   { rotateY: tiltY.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) },
@@ -675,7 +730,7 @@ export function CardAtelierStudio({
                       </View>
                     ) : null}
                     {/* Deck face cross-fades into the atelier finish while the card lifts */}
-                    {originColors && originColors.length >= 2 && flyFrom && !closing ? (
+                    {originColors && originColors.length >= 2 && originOffsetRef.current && !closing ? (
                       <Animated.View
                         pointerEvents="none"
                         style={[
@@ -962,11 +1017,15 @@ export function CardAtelierStudio({
               </Animated.View>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlayHost: {
+    zIndex: 999,
+    elevation: 999,
+  },
   root: {
     flex: 1,
     alignItems: 'center',

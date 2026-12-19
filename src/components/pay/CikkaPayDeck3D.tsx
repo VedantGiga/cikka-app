@@ -162,36 +162,36 @@ export function CikkaPayCardFace({
   const ink = artPalette
     ? { color: contrast.inkColor, ...deboss }
     : {
-        color: contrast.inkColor,
-        ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
-      };
+      color: contrast.inkColor,
+      ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
+    };
   const inkSoft = artPalette
     ? { color: contrast.inkColor, opacity: 0.74, ...deboss }
     : {
-        color: contrast.inkSoftColor,
-        ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
-      };
+      color: contrast.inkSoftColor,
+      ...(presetArt ? textHaloForInk(contrast.inkColor) : {}),
+    };
 
   const titleInk = artPalette
     ? { color: contrast.topLeftInk, ...deboss }
     : {
-        color: contrast.topLeftInk,
-        ...(presetArt ? textHaloForInk(contrast.topLeftInk) : {}),
-      };
+      color: contrast.topLeftInk,
+      ...(presetArt ? textHaloForInk(contrast.topLeftInk) : {}),
+    };
 
   const numberInk = artPalette
     ? { color: contrast.bottomLeftInk, opacity: 0.76, ...deboss }
     : {
-        color: withAlpha(contrast.bottomLeftInk, contrast.isLight ? 0.78 : 0.86),
-        ...(presetArt ? textHaloForInk(contrast.bottomLeftInk) : {}),
-      };
+      color: withAlpha(contrast.bottomLeftInk, contrast.isLight ? 0.78 : 0.86),
+      ...(presetArt ? textHaloForInk(contrast.bottomLeftInk) : {}),
+    };
 
   const dueTagInk = artPalette
     ? { color: contrast.topRightInk, ...deboss }
     : {
-        color: contrast.topRightInk,
-        ...(presetArt ? textHaloForInk(contrast.topRightInk) : {}),
-      };
+      color: contrast.topRightInk,
+      ...(presetArt ? textHaloForInk(contrast.topRightInk) : {}),
+    };
 
   return (
     <LinearGradient
@@ -461,7 +461,7 @@ export function CikkaPayDeck3D({
       }).start();
 
       if (nextIndex !== curIdx) {
-        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => { });
         onCardChange(nextIndex);
       }
 
@@ -628,11 +628,9 @@ export function CikkaPayDeck3D({
       })
       : 1;
 
-    const finalScale = isExpanded
-      ? Animated.multiply(Animated.multiply(swipe.scale, expandScale), flipScale)
-      : swipe.scale;
-    const finalOpacity = isExpanded ? Animated.multiply(swipe.opacity, expandOpacity) : swipe.opacity;
-    const finalTranslateX = isExpanded ? Animated.add(swipe.translateX, expandTranslateX) : swipe.translateX;
+    const finalScale = Animated.multiply(Animated.multiply(swipe.scale, expandScale), flipScale);
+    const finalOpacity = Animated.multiply(swipe.opacity, expandOpacity);
+    const finalTranslateX = Animated.add(swipe.translateX, expandTranslateX);
 
     return {
       isCurrentCenter,
@@ -645,270 +643,270 @@ export function CikkaPayDeck3D({
       frontFlipRotateY,
       backFlipRotateY,
     };
-  }), [swipeAnimNodes, cards.length, currentIndex, tScale, expandAnim, flipAnim, isExpanded]);
+}), [swipeAnimNodes, cards.length, currentIndex, tScale, expandAnim, flipAnim]);
 
-  // Strictly 3 cards: indices 0, 1, 2
-  // We map each card index i to its dynamic position:
-  // s_i = (animX + i * spacing) / spacing
-  return (
-    <View
-      pointerEvents="auto"
-      style={[
-        styles.deckContainer,
-        isTablet && { height: cardH },
-        Platform.OS === 'web' && ({
-          cursor: isDraggingState ? 'grabbing' : 'pointer',
-        } as any),
-      ]}
-      {...(!isExpanded ? panResponder.panHandlers : {})}
-    >
-      {cards.map((card, index) => {
-        const { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
-        const zIndex = isCurrentCenter ? 50 : 20;
+// Strictly 3 cards: indices 0, 1, 2
+// We map each card index i to its dynamic position:
+// s_i = (animX + i * spacing) / spacing
+return (
+  <View
+    pointerEvents="auto"
+    style={[
+      styles.deckContainer,
+      isTablet && { height: cardH },
+      Platform.OS === 'web' && ({
+        cursor: isDraggingState ? 'grabbing' : 'pointer',
+      } as any),
+    ]}
+    {...(!isExpanded ? panResponder.panHandlers : {})}
+  >
+    {cards.map((card, index) => {
+      const { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
+      const zIndex = isCurrentCenter ? 50 : 20;
 
-        return (
+      return (
+        <Animated.View
+          key={card.id || `deck-${index}`}
+          ref={isCurrentCenter ? (activeCardRef as any) : undefined}
+          collapsable={false}
+          style={[
+            styles.cardWrapper,
+            isTablet && { width: cardW, height: cardH, borderRadius: Math.round(11 * tScale) },
+            isCurrentCenter && styles.centerCardWrapper,
+            {
+              transform: [
+                { perspective: 1000 },
+                { translateX: finalTranslateX },
+                { translateY },
+                { rotateY },
+                { scale: finalScale },
+              ],
+              opacity: isCurrentCenter && hideActiveCard ? 0 : finalOpacity,
+              zIndex,
+            },
+          ]}
+        >
+          {/* Subtle soft natural gradient shadow pool below card (fades out when rotated 90deg) */}
           <Animated.View
-            key={card.id || `deck-${index}`}
-            ref={isCurrentCenter ? (activeCardRef as any) : undefined}
-            collapsable={false}
+            pointerEvents="none"
             style={[
-              styles.cardWrapper,
-              isTablet && { width: cardW, height: cardH, borderRadius: Math.round(11 * tScale) },
-              isCurrentCenter && styles.centerCardWrapper,
-              {
+              styles.gradientShadowPool,
+              isCurrentCenter && styles.centerGradientShadowPool,
+              { overflow: 'hidden' },
+              isCurrentCenter && {
+                opacity: Animated.multiply(
+                  expandAnim.interpolate({
+                    inputRange: [0, 0.35],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
+                  }),
+                  flipAnim.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [1, 0.25, 1],
+                  })
+                ),
                 transform: [
-                  { perspective: 1000 },
-                  { translateX: finalTranslateX },
-                  { translateY },
-                  { rotateY },
-                  { scale: finalScale },
+                  {
+                    scaleX: flipAnim.interpolate({
+                      inputRange: [0, 0.5, 1],
+                      outputRange: [1, 0.12, 1],
+                    }),
+                  },
                 ],
-                opacity: isCurrentCenter && hideActiveCard ? 0 : finalOpacity,
-                zIndex,
               },
             ]}
           >
-            {/* Subtle soft natural gradient shadow pool below card (fades out when rotated 90deg) */}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.gradientShadowPool,
-                isCurrentCenter && styles.centerGradientShadowPool,
-                { overflow: 'hidden' },
-                isCurrentCenter && {
-                  opacity: Animated.multiply(
-                    expandAnim.interpolate({
-                      inputRange: [0, 0.35],
-                      outputRange: [1, 0],
-                      extrapolate: 'clamp',
-                    }),
-                    flipAnim.interpolate({
-                      inputRange: [0, 0.5, 1],
-                      outputRange: [1, 0.25, 1],
-                    })
-                  ),
-                  transform: [
-                    {
-                      scaleX: flipAnim.interpolate({
-                        inputRange: [0, 0.5, 1],
-                        outputRange: [1, 0.12, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <LinearGradient
-                colors={
-                  isCurrentCenter
-                    ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
-                    : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
-                }
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
+            <LinearGradient
+              colors={
+                isCurrentCenter
+                  ? ['rgba(15, 12, 30, 0.40)', 'rgba(20, 16, 40, 0.18)', 'rgba(30, 24, 55, 0.05)', 'transparent']
+                  : ['rgba(15, 12, 30, 0.25)', 'rgba(20, 16, 40, 0.10)', 'transparent']
+              }
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </Animated.View>
 
-            <TouchableOpacity
-              activeOpacity={1}
-              onPress={() => {
-                if (hasMovedRef.current) return;
-                if (isCurrentCenter) {
-                  onToggleExpand();
-                } else {
-                  if (!isExpanded) {
-                    onCardChange(index);
-                  }
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {
+              if (hasMovedRef.current) return;
+              if (isCurrentCenter) {
+                onToggleExpand();
+              } else {
+                if (!isExpanded) {
+                  onCardChange(index);
                 }
-              }}
-              style={[
-                styles.touchArea,
-                isTablet && { borderRadius: Math.round(11 * tScale) },
-                Platform.OS === 'web' && ({
-                  cursor: isCurrentCenter ? 'pointer' : (isExpanded ? 'default' : 'pointer'),
-                } as any),
-              ]}
-            >
-              <View style={[styles.flipContainer, isTablet && { width: cardW, height: cardH }]}>
-                {/* Front face: kept mounted in the same tree structure for all cards so swipes never hitch */}
+              }
+            }}
+            style={[
+              styles.touchArea,
+              isTablet && { borderRadius: Math.round(11 * tScale) },
+              Platform.OS === 'web' && ({
+                cursor: isCurrentCenter ? 'pointer' : (isExpanded ? 'default' : 'pointer'),
+              } as any),
+            ]}
+          >
+            <View style={[styles.flipContainer, isTablet && { width: cardW, height: cardH }]}>
+              {/* Front face: kept mounted in the same tree structure for all cards so swipes never hitch */}
+              <Animated.View
+                style={[
+                  styles.flipFace,
+                  isTablet && { width: cardW, height: cardH },
+                  {
+                    transform: [
+                      { perspective: 1000 },
+                      { rotateY: frontFlipRotateY },
+                      { rotateZ: expandRotateZ },
+                    ],
+                  },
+                ]}
+              >
+                {renderCardContent(card, isCurrentCenter, isCurrentCenter && isExpanded)}
+              </Animated.View>
+
+              {/* Back face: only mounted for the active center card */}
+              {isCurrentCenter ? (
                 <Animated.View
-                  style={[
-                    styles.flipFace,
-                    isTablet && { width: cardW, height: cardH },
-                    {
-                      transform: [
-                        { perspective: 1000 },
-                        { rotateY: frontFlipRotateY },
-                        { rotateZ: expandRotateZ },
-                      ],
-                    },
-                  ]}
-                >
-                  {renderCardContent(card, isCurrentCenter, isCurrentCenter && isExpanded)}
-                </Animated.View>
-
-                {/* Back face: only mounted for the active center card */}
-                {isCurrentCenter ? (
-                  <Animated.View
-                    style={
-                      [
-                        styles.flipFaceBackPortrait,
-                        {
-                          width: cardH,
-                          height: cardW,
-                          left: (cardW - cardH) / 2,
-                          top: (cardH - cardW) / 2,
-                          borderRadius: cardRadius,
-                          transform: [
-                            { perspective: 1000 },
-                            { rotateY: backFlipRotateY },
-                          ],
-                        },
-                      ]}
-                  >
-                    {/* Rotated card skin background matching the vertical front card */}
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        width: cardW,
-                        height: cardH,
-                        left: (cardH - cardW) / 2,
-                        top: (cardW - cardH) / 2,
+                  style={
+                    [
+                      styles.flipFaceBackPortrait,
+                      {
+                        width: cardH,
+                        height: cardW,
+                        left: (cardW - cardH) / 2,
+                        top: (cardH - cardW) / 2,
                         borderRadius: cardRadius,
-                        overflow: 'hidden',
-                        transform: [{ rotateZ: '90deg' }],
-                      }}
+                        transform: [
+                          { perspective: 1000 },
+                          { rotateY: backFlipRotateY },
+                        ],
+                      },
+                    ]}
+                >
+                  {/* Rotated card skin background matching the vertical front card */}
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      width: cardW,
+                      height: cardH,
+                      left: (cardH - cardW) / 2,
+                      top: (cardW - cardH) / 2,
+                      borderRadius: cardRadius,
+                      overflow: 'hidden',
+                      transform: [{ rotateZ: '90deg' }],
+                    }}
+                  >
+                    <LinearGradient
+                      colors={resolveBankGradient(card)}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{ width: cardW, height: cardH }}
                     >
-                      <LinearGradient
-                        colors={resolveBankGradient(card)}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={{ width: cardW, height: cardH }}
+                      {artMap?.[card.id] ? (
+                        <View style={[styles.artClip, { borderRadius: cardRadius }]}>
+                          <AtelierSkin art={artMap[card.id]} />
+                        </View>
+                      ) : backInkFor(card).presetArt ? (
+                        <View style={[styles.artClip, { borderRadius: cardRadius }]}>
+                          {(() => {
+                            const backArtId = backInkFor(card).presetArt!;
+                            return CARD_ART_THUMBS[backArtId] ? (
+                              <Image
+                                source={CARD_ART_THUMBS[backArtId]}
+                                style={{ width: cardW, height: cardH }}
+                                resizeMode="cover"
+                                fadeDuration={0}
+                              />
+                            ) : (
+                              <CardArtLayer artId={backArtId} width={cardW} height={cardH} />
+                            );
+                          })()}
+                          <View style={[StyleSheet.absoluteFill, { backgroundColor: backInkFor(card).scrimColor }]} />
+                        </View>
+                      ) : null}
+                    </LinearGradient>
+                  </View>
+
+                  {/* Upright portrait card details */}
+                  < View style={[styles.cardBackBody, { padding: isTablet ? Math.round(16 * tScale) : 14 }]} >
+                    <View style={styles.cardBackHeaderRow}>
+                      <Text
+                        style={[
+                          styles.cardBackBankTitle,
+                          backInkFor(card).meta,
+                          isTablet && { fontSize: Math.round(11 * tScale) },
+                        ]}
+                        numberOfLines={1}
                       >
-                        {artMap?.[card.id] ? (
-                          <View style={[styles.artClip, { borderRadius: cardRadius }]}>
-                            <AtelierSkin art={artMap[card.id]} />
-                          </View>
-                        ) : backInkFor(card).presetArt ? (
-                          <View style={[styles.artClip, { borderRadius: cardRadius }]}>
-                            {(() => {
-                              const backArtId = backInkFor(card).presetArt!;
-                              return CARD_ART_THUMBS[backArtId] ? (
-                                <Image
-                                  source={CARD_ART_THUMBS[backArtId]}
-                                  style={{ width: cardW, height: cardH }}
-                                  resizeMode="cover"
-                                  fadeDuration={0}
-                                />
-                              ) : (
-                                <CardArtLayer artId={backArtId} width={cardW} height={cardH} />
-                              );
-                            })()}
-                            <View style={[StyleSheet.absoluteFill, { backgroundColor: backInkFor(card).scrimColor }]} />
-                          </View>
-                        ) : null}
-                      </LinearGradient>
+                        {card.name.toUpperCase()}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.cardBackLast4,
+                          backInkFor(card).label,
+                          isTablet && { fontSize: Math.round(10 * tScale) },
+                        ]}
+                      >
+                        •••• {card.last4}
+                      </Text>
                     </View>
 
-                    {/* Upright portrait card details */}
-                    < View style={[styles.cardBackBody, { padding: isTablet ? Math.round(16 * tScale) : 14 }]} >
-                      <View style={styles.cardBackHeaderRow}>
-                        <Text
-                          style={[
-                            styles.cardBackBankTitle,
-                            backInkFor(card).meta,
-                            isTablet && { fontSize: Math.round(11 * tScale) },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {card.name.toUpperCase()}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.cardBackLast4,
-                            backInkFor(card).label,
-                            isTablet && { fontSize: Math.round(10 * tScale) },
-                          ]}
-                        >
-                          •••• {card.last4}
+                    <View style={styles.cardBackField}>
+                      <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>FULL NAME</Text>
+                      <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11.5 * tScale) }]} numberOfLines={1}>
+                        {card.cardholder || '—'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.cardBackField}>
+                      <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>REGISTERED NUMBER</Text>
+                      <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11.5 * tScale) }]} numberOfLines={1}>
+                        {card.registeredNumber || defaultRegisteredNumber || '—'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.cardBackRow}>
+                      <View style={styles.cardBackCol}>
+                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
+                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                          {card.dueDate || card.dueText || '—'}
                         </Text>
                       </View>
-
-                      <View style={styles.cardBackField}>
-                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>FULL NAME</Text>
-                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11.5 * tScale) }]} numberOfLines={1}>
-                          {card.cardholder || '—'}
+                      <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
+                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>TOTAL DUE</Text>
+                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                          {card.dueAmount || card.balance || '—'}
                         </Text>
                       </View>
+                    </View>
 
-                      <View style={styles.cardBackField}>
-                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>REGISTERED NUMBER</Text>
-                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11.5 * tScale) }]} numberOfLines={1}>
-                          {card.registeredNumber || defaultRegisteredNumber || '—'}
+                    <View style={styles.cardBackRow}>
+                      <View style={styles.cardBackCol}>
+                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>MINIMUM DUE</Text>
+                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                          {card.minDue || '—'}
                         </Text>
                       </View>
-
-                      <View style={styles.cardBackRow}>
-                        <View style={styles.cardBackCol}>
-                          <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
-                          <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                            {card.dueDate || card.dueText || '—'}
-                          </Text>
-                        </View>
-                        <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                          <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>TOTAL DUE</Text>
-                          <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                            {card.dueAmount || card.balance || '—'}
-                          </Text>
-                        </View>
+                      <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
+                        <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>CARD NETWORK</Text>
+                        <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
+                          {card.network && card.network !== 'unknown' ? card.network.toUpperCase() : '—'}
+                        </Text>
                       </View>
-
-                      <View style={styles.cardBackRow}>
-                        <View style={styles.cardBackCol}>
-                          <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>MINIMUM DUE</Text>
-                          <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                            {card.minDue || '—'}
-                          </Text>
-                        </View>
-                        <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                          <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>CARD NETWORK</Text>
-                          <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                            {card.network && card.network !== 'unknown' ? card.network.toUpperCase() : '—'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View >
-                  </Animated.View>
-                ) : null}
-              </View>
-            </TouchableOpacity >
-          </Animated.View >
-        );
-      })}
-    </View >
-  );
+                    </View>
+                  </View >
+                </Animated.View>
+              ) : null}
+            </View>
+          </TouchableOpacity >
+        </Animated.View >
+      );
+    })}
+  </View >
+);
 }
 
 const styles = StyleSheet.create({

@@ -171,7 +171,14 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push(PRODUCTION_API_URL);
   }
 
-  return Array.from(new Set(candidates));
+  const unique = Array.from(new Set(candidates));
+  if (__DEV__) return unique;
+  // Release builds never talk to a loopback / LAN address (a stale env value or cached URL could name one):
+  // keep only public hosts and fall back to the production API.
+  const publicOnly = unique.filter(
+    (u) => !/^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u)
+  );
+  return publicOnly.length > 0 ? publicOnly : [PRODUCTION_API_URL];
 };
 
 export interface ApiRequestOptions extends RequestInit {

@@ -305,7 +305,11 @@ export default function PayScreen({
     }).start();
   }, [isExpanded]);
 
+  const [isAtTop, setIsAtTop] = useState(true);
+  const isAtTopRef = useRef(true);
+
   const handleToggleExpand = () => {
+    if (!isAtTopRef.current && !isExpandedRef.current) return;
     setIsExpanded((prev) => !prev);
   };
 
@@ -493,8 +497,8 @@ export default function PayScreen({
   const isExpandedRef = useRef(isExpanded);
   isExpandedRef.current = isExpanded;
   useEffect(() => {
-    setForceHideNav(isExpanded && isActive !== false);
-  }, [isExpanded, isActive, setForceHideNav]);
+    setForceHideNav((isExpanded || cardArtModalVisible) && isActive !== false);
+  }, [isExpanded, cardArtModalVisible, isActive, setForceHideNav]);
   const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
   /** Razorpay key: fetched up front, and again on demand if that first fetch failed (offline / backend slow). */
   const fetchRzpKey = React.useCallback(async (): Promise<string> => {
@@ -821,9 +825,15 @@ export default function PayScreen({
         showsVerticalScrollIndicator={false}
         bounces={!isExpanded}
         overScrollMode={isExpanded ? 'never' : 'auto'}
-        scrollEventThrottle={32}
+        scrollEventThrottle={16}
         onScroll={(e) => {
-          scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
+          const y = e.nativeEvent.contentOffset.y;
+          scrollOffsetYRef.current = y;
+          const nextAtTop = y <= 12;
+          if (nextAtTop !== isAtTopRef.current) {
+            isAtTopRef.current = nextAtTop;
+            setIsAtTop(nextAtTop);
+          }
         }}
       >
         {/* ── 1. UPPER BLACK STAGE (Height adjusted to shift white sheet further upwards) ── */}
@@ -950,7 +960,7 @@ export default function PayScreen({
 
           {/* ── 2. 3D HORIZONTAL ARC CAROUSEL DECK (Overlaps bottom boundary) ── */}
           <Animated.View
-            pointerEvents="box-none"
+            pointerEvents={isAtTop || isExpanded ? 'box-none' : 'none'}
             style={[
               styles.deckAnimatedWrapper,
               isTablet && {
@@ -1508,7 +1518,7 @@ export default function PayScreen({
         onAddCard={handleAddCardVariant}
         onCustomize={() => {
           setVariantSheetVisible(false);
-          openCardAtelier();
+          setTimeout(() => openCardAtelier(), 80);
         }}
         onClose={() => {
           setVariantSheetVisible(false);
