@@ -72,7 +72,9 @@ const PauseWhenHidden = React.memo<{ hidden: boolean; children: React.ReactNode 
  */
 const MallPlaceholder = React.memo(({ animate }: { animate: boolean }) => {
   const insets = useSafeAreaInsets();
-  if (animate) markMallPlaceholderShown();
+  React.useEffect(() => {
+    if (animate) markMallPlaceholderShown();
+  }, [animate]);
   return <MallSkeleton topInset={insets.top || 24} isActive={animate} />;
 });
 
@@ -175,36 +177,19 @@ function TabsLayoutInner() {
     };
   });
 
-  // Cikka Mall only: its layer shows <MallPlaceholder> until the heavy screen is built, one frame after a
-  // build is requested, as an interruptible transition (keeps the Mall tap instant).
+  // Cikka Mall: build immediately when the user taps Mall; otherwise warm up right after launch
+  // as an interruptible background transition so switching to Mall is instant with zero skeleton wait.
   const [readyTabs, setReadyTabs] = useState<Record<string, boolean>>(() => ({ mall: activeTab === 'mall' }));
-  // Build the real Mall screen when the user opens Mall, or when background warm-up reaches it.
-  const [mallBuildRequested, setMallBuildRequested] = useState(() => activeTab === 'mall');
   React.useEffect(() => {
-    if (activeTab === 'mall') setMallBuildRequested(true);
-  }, [activeTab]);
-  React.useEffect(() => {
-    const pending = mallBuildRequested && !readyTabs.mall ? ['mall'] : [];
-    if (!pending.length) return;
-    const id = requestAnimationFrame(() => {
-      React.startTransition(() => {
-        setReadyTabs((prev) => {
-          const next = { ...prev };
-          pending.forEach((t) => { next[t] = true; });
-          return next;
-        });
-      });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [mallBuildRequested, readyTabs]);
+    if (activeTab === 'mall' && !readyTabs.mall) {
+      setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
+    }
+  }, [activeTab, readyTabs.mall]);
 
   // Pre-warm remaining tab layers in the background so every tab switch is instant.
-  // PERF: these screens are huge (Profile ~8k lines, Mall ~4.7k); mounting them all within
-  // the first ~500ms blocked the JS thread and froze touches right after launch. We now wait
-  // until the first screen has settled, then mount one tab per idle slot with breathing room
-  // between them. A tab the user taps before it is warmed still mounts on demand (unchanged).
+  // Prioritize Mall first since it has the richest layout, starting shortly after first paint.
   React.useEffect(() => {
-    const order: MainTabName[] = ['pay', 'mall', 'rewards', 'home', 'profile'];
+    const order: MainTabName[] = ['mall', 'pay', 'rewards', 'home', 'profile'];
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let idleHandle: any = null;
@@ -214,7 +199,7 @@ function TabsLayoutInner() {
 
     const whenIdle = (cb: () => void) => {
       if (typeof ric === 'function') {
-        idleHandle = ric(cb, { timeout: 1000 });
+        idleHandle = ric(cb, { timeout: 300 });
       } else {
         cb();
       }
@@ -225,12 +210,16 @@ function TabsLayoutInner() {
       whenIdle(() => {
         if (cancelled) return;
         const tab = order[i];
-        if (tab === 'mall') setMallBuildRequested(true);
+        if (tab === 'mall') {
+          React.startTransition(() => {
+            setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
+          });
+        }
         setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-        timer = setTimeout(() => mountNext(i + 1), 350);
+        timer = setTimeout(() => mountNext(i + 1), 250);
       });
     };
-    timer = setTimeout(() => mountNext(0), 1500);
+    timer = setTimeout(() => mountNext(0), 400);
 
     return () => {
       cancelled = true;

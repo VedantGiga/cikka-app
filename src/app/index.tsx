@@ -22,7 +22,7 @@ export default function Index() {
 
     const timer = setTimeout(() => {
       setMinSplashDone(true);
-    }, 1200);
+    }, 2400); // let the full splash animation (logo 1.7s, wordmark 1.8s) play before moving on
     return () => clearTimeout(timer);
   }, [token, hasSecurityConfigured]);
 

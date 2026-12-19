@@ -1,3 +1,4 @@
+import { trackInterest } from '@/services/interestTracker';
 import { useRewardsConfig } from '@/services/rewardsConfig';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -279,6 +280,13 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     if (catLower === 'perfumes' || catLower === 'perfume') return 'Perfumes';
     return selectedCategory;
   }, [selectedCategory]);
+
+  // Interest signal for the notification dashboard: the shopper is browsing this category.
+  useEffect(() => {
+    if (isWishlistMode || isSpecialCategory) return;
+    const label = String(categoryLabelShort || '').trim();
+    if (label && label.toLowerCase() !== 'all') trackInterest({ type: 'VIEW_CATEGORY', category: label });
+  }, [categoryLabelShort, isWishlistMode, isSpecialCategory]);
 
   // Heading format:
   // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"

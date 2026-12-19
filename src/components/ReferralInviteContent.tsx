@@ -100,6 +100,8 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
       -webkit-font-smoothing: antialiased;
       color: var(--foreground);
       overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
     }
 
     .invite-sheet {
@@ -109,7 +111,9 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      overflow-y: auto;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
       padding: 10px 20px 14px;
       background: var(--invite-sheet);
     }
@@ -140,7 +144,7 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
       min-height: 136px;
       max-height: 152px;
       flex: 0 0 auto;
-      margin: 2px 0 4px;
+      margin: 4px 0 18px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -393,7 +397,7 @@ export function buildReferralInviteHtml(referralCode: string, summary?: Referral
         </defs>
 
         <g class="ticket-float">
-          <g transform="translate(30 48) scale(1.18) rotate(-8 120 115)">
+          <g transform="translate(30 34) scale(1.18) rotate(-8 120 115)">
             <path
               class="ticket-body"
               d="M 52 21 H 126 C 127 36 149 36 150 21 H 190 C 210 21 224 35 224 55 V 177 C 224 197 210 211 190 211 H 150 C 149 196 127 196 126 211 H 52 C 32 211 18 197 18 177 V 55 C 18 35 32 21 52 21 Z"
@@ -504,8 +508,9 @@ export const ReferralInviteContent: React.FC<ReferralInviteContentProps> = ({
       source={{ html }}
       onMessage={(event: WebViewMessageEvent) => onAction(event.nativeEvent.data)}
       style={styles.webview}
-      scrollEnabled
+      scrollEnabled={false}
       bounces={false}
+      overScrollMode="never"
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}
       androidLayerType="hardware"

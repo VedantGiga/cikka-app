@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { trackInterest } from '@/services/interestTracker';
 export interface WishlistContextType {
   wishlist: Set<string>;
   wishlistCount: number;
@@ -96,6 +97,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           next.delete(cleanId);
         } else {
           next.add(cleanId);
+          trackInterest({ type: 'WISHLIST_ADD', productId: cleanId });
         }
         return next;
       });
@@ -106,6 +108,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addToWishlist = useCallback((id: string) => {
     if (!id) return;
     const cleanId = id.split('-inf-')[0];
+    trackInterest({ type: 'WISHLIST_ADD', productId: cleanId });
     setWishlist((prev) => {
       const next = new Set(prev);
       next.add(cleanId);

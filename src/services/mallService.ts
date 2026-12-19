@@ -283,7 +283,7 @@ export const fetchActiveProductsFromApi = async (
   if (filters.limit) {
     queryParams.set('limit', String(filters.limit));
   } else {
-    queryParams.set('limit', '50');
+    queryParams.set('limit', '500');
   }
 
   const queryStr = queryParams.toString();
