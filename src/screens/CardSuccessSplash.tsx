@@ -53,6 +53,7 @@ export interface CardSuccessSplashProps {
   /** Popup texts (defaults: "Card linked and added" / "Your card is ready to earn CI Points."). */
   headline?: string;
   subheadline?: string;
+  footerNote?: string;
 }
 
 export default function CardSuccessSplash({
@@ -65,6 +66,7 @@ export default function CardSuccessSplash({
   ctaLabel,
   headline,
   subheadline,
+  footerNote,
 }: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
@@ -734,16 +736,18 @@ export default function CardSuccessSplash({
           </Animated.View>
 
           {/* Step 2: "Your card is ready to earn CI Points." */}
-          <Animated.View
-            style={{
-              opacity: subheadlineOpacity,
-              transform: [{ translateY: subheadlineTranslateY }],
-            }}
-          >
-            <Text style={[styles.subheadline, isTablet && styles.subheadlineTablet]}>
-              {subheadline || 'Your card is ready to earn CI Points.'}
-            </Text>
-          </Animated.View>
+          {subheadline !== '' ? (
+            <Animated.View
+              style={{
+                opacity: subheadlineOpacity,
+                transform: [{ translateY: subheadlineTranslateY }],
+              }}
+            >
+              <Text style={[styles.subheadline, isTablet && styles.subheadlineTablet]}>
+                {subheadline || 'Your card is ready to earn CI Points.'}
+              </Text>
+            </Animated.View>
+          ) : null}
         </View>
       </View>
 
@@ -761,6 +765,7 @@ export default function CardSuccessSplash({
           },
         ]}
       >
+        {footerNote ? <Text style={styles.footerNote}>{footerNote}</Text> : null}
         <TouchableOpacity
           style={[styles.enterClubBtn, isTablet && styles.enterClubBtnTablet]}
           onPress={handlePressComplete}
@@ -1122,6 +1127,16 @@ const styles = StyleSheet.create({
   footerWrap: {
     width: '100%',
     alignItems: 'center',
+  },
+  footerNote: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 11.5,
+    color: '#9CA3AF',
+    textAlign: 'center',
+    lineHeight: 16,
+    maxWidth: 300,
+    marginBottom: 12,
+    includeFontPadding: false,
   },
   enterClubBtn: {
     width: '100%',

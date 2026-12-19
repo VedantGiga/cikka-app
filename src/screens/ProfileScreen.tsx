@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
-import { apiRequest, isApiError } from '@/api/client';
+import { apiRequest, getActiveBaseUrl, isApiError } from '@/api/client';
 import { getProfileCompletion, ProfileCompletionStatus } from '@/api/profileCompletion';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -12,7 +12,7 @@ import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
-import { MOCK_MONTHLY_STATEMENTS } from '@/data/mockStatements';
+
 import { downloadMonthlyStatementPdf } from '@/utils/monthlyStatementPdf';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
@@ -90,12 +90,11 @@ interface SavedCardItem {
   id: string;
   name: string;
   last: string;
-  limit: string;
   used: string;
   balance: string;
   dueText: string;
   color: string;
-  network: 'visa' | 'mastercard' | 'rupay' | 'amex';
+  network: 'visa' | 'mastercard' | 'rupay' | 'amex' | 'diners' | 'unknown';
   cardholder: string;
 }
 
@@ -139,7 +138,12 @@ interface UserOrderItem {
   /** Server-driven action flags (undefined when the backend did not send them). */
   canCancel?: boolean;
   canReturn?: boolean;
+  canReportDamage?: boolean;
   canExchange?: boolean;
+  /** Free re-dispatch created by an approved damage claim. */
+  isReplacement?: boolean;
+  /** Latest damage claim on this order (backend: isDamageClaim/resolution/...). */
+  damageClaim?: { resolution?: 'REPLACEMENT' | 'REFUND'; status?: string; replacementOrderId?: string; slaDueAt?: string } | null;
   /** Line items from GET /user/orders/my-orders. */
   items?: {
     id?: string;
@@ -429,7 +433,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   activeUserIdRef.current = token && user?.id ? user.id : null;
 
   const toProperTitleCase = (name?: string): string => {
-    if (!name || name.toUpperCase() === 'DEV BYPASS USER') {
+    if (!name) {
       return 'Cikka Member';
     }
     return name
@@ -655,7 +659,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       id: c.id,
       name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
       last: c.last4 || '••••',
-      limit: c.limit || '1,50,000',
       used: c.used || '0',
       balance: c.balance || c.dueAmount || '₹0.00',
       dueText: c.dueText || 'Due in 4 days',
@@ -743,6 +746,64 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [cancelOrderError, setCancelOrderError] = useState<string | null>(null);
   const [exchangeCause, setExchangeCause] = useState('SIZE');
   const [returnReason, setReturnReason] = useState('QUALITY');
+  const [damagePhotos, setDamagePhotos] = useState<{ uri: string; url?: string; uploading?: boolean; failed?: boolean }[]>([]);
+  const [damageResolution, setDamageResolution] = useState<'REPLACEMENT' | 'REFUND' | null>(null);
+  const isDamageFlow = returnReason === 'DAMAGED';
+  const uploadDamagePhoto = useCallback(async (uri: string) => {
+    setDamagePhotos((p) => p.map((x) => (x.uri === uri ? { ...x, uploading: true, failed: false } : x)));
+    try {
+      const formData = new FormData();
+      const ext = (uri.split('.').pop() || 'jpg').split('?')[0].toLowerCase();
+      formData.append('file', {
+        uri: Platform.OS === 'android' ? uri : uri.replace('file://', ''),
+        name: `damage_${Date.now()}.${ext}`,
+        type: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+      } as any);
+      const res = await fetch(`${getActiveBaseUrl()}/uploads/media?folder=returns`, {
+        method: 'POST',
+        body: formData,
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      const json = await res.json();
+      const url = json.url || json.key;
+      if (!url) throw new Error('Upload failed');
+      setDamagePhotos((p) => p.map((x) => (x.uri === uri ? { ...x, url, uploading: false } : x)));
+    } catch {
+      setDamagePhotos((p) => p.map((x) => (x.uri === uri ? { ...x, uploading: false, failed: true } : x)));
+    }
+  }, []);
+  const addDamagePhoto = useCallback(async (source: 'camera' | 'gallery') => {
+    if (damagePhotos.length >= 2) return;
+    try {
+      const perm = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setReturnError('Please allow camera / photo access to attach damage photos.');
+        return;
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
+      const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (r.canceled || !r.assets?.[0]?.uri) return;
+      const uri = r.assets[0].uri;
+      setReturnError(null);
+      setDamagePhotos((p) => (p.length >= 2 ? p : [...p, { uri }]));
+      uploadDamagePhoto(uri);
+    } catch {
+      setReturnError('Could not open the camera / gallery. Please try again.');
+    }
+  }, [damagePhotos.length, uploadDamagePhoto]);
+  const damagePhotosReady = damagePhotos.length >= 1 && damagePhotos.every((x) => x.url && !x.uploading && !x.failed);
+  const openDamageClaim = useCallback((order: UserOrderItem) => {
+    setSelectedOrder(order);
+    if (order.rewardWithdrawn) { setActiveDrawer('rewardLockInfo'); return; }
+    if ((order.canReportDamage ?? order.canReturn) === false) { showToast('This order is no longer eligible for a damage claim.'); return; }
+    setReturnReason('DAMAGED');
+    setDamagePhotos([]);
+    setDamageResolution(null);
+    setActiveDrawer('returnOrder');
+  }, []);
   const [customExchangeAddr, setCustomExchangeAddr] = useState('');
   // Start pickup/replacement from the address the order was placed with at checkout
   useEffect(() => {
@@ -830,7 +891,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           exchangesLeft: Number.isFinite(Number(o.exchangesLeft)) ? Number(o.exchangesLeft) : undefined,
           canCancel: typeof o.canCancel === 'boolean' ? o.canCancel : undefined,
           canReturn: typeof o.canReturn === 'boolean' ? o.canReturn : undefined,
+          canReportDamage: typeof o.canReportDamage === 'boolean' ? o.canReportDamage : undefined,
           canExchange: typeof o.canExchange === 'boolean' ? o.canExchange : undefined,
+          isReplacement: Boolean(o.isReplacement),
+          damageClaim: (() => {
+            const c = Array.isArray(o.damageClaims) && o.damageClaims.length ? o.damageClaims[0] : null;
+            if (!c) return null;
+            return {
+              resolution: c.resolution === 'REFUND' ? 'REFUND' : c.resolution === 'REPLACEMENT' ? 'REPLACEMENT' : undefined,
+              status: typeof c.status === 'string' ? c.status : undefined,
+              replacementOrderId: c.replacementOrderNumber ? String(c.replacementOrderNumber) : c.replacementOrderId ? String(c.replacementOrderId) : undefined,
+              slaDueAt: c.slaDueAt || undefined,
+            };
+          })(),
           items: Array.isArray(o.items)
             ? o.items
               .filter((it: any) => it && it.productId)
@@ -962,13 +1035,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       showToast('Returns are available for Cikka Mall orders placed in the app.');
       return;
     }
+    if (returnReason === 'DAMAGED') {
+      if (!damagePhotosReady) { setReturnError('Please add and upload 1–2 photos of the damage.'); return; }
+      if (!damageResolution) { setReturnError('Please choose Instant free replacement or Full refund.'); return; }
+    }
     const chosen = order.items?.find((it) => it.productId === returnItemId) || order.items?.[0];
     const productId = chosen?.productId;
     const qty = chosen ? Math.min(Math.max(1, returnQty), Math.max(1, returnableOf(chosen))) : undefined;
     setIsSubmittingReturn(true);
     setReturnError(null);
     try {
-      const res = await apiRequest<{ success?: boolean; error?: string; code?: string }>('/returns/request', {
+      const res = await apiRequest<{ success?: boolean; error?: string; code?: string; autoApproved?: boolean; status?: string; resolution?: string; replacementOrderId?: string; data?: any }>('/returns/request', {
         method: 'POST',
         body: JSON.stringify({
           orderId: order.internalId || order.id,
@@ -976,6 +1053,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           ...(chosen?.variantId ? { variantId: chosen.variantId } : {}),
           ...(qty ? { quantity: qty } : {}),
           reason: returnReason,
+          ...(returnReason === 'DAMAGED'
+            ? { photos: damagePhotos.map((x) => x.url), resolution: damageResolution }
+            : {}),
         }),
       });
       if (res?.success === false) {
@@ -984,11 +1064,37 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         throw e;
       }
       // Partial returns leave the order DELIVERED; the refetch below brings the real status.
-      showToast('Return requested. Your refund is issued once the seller receives your item.');
+      if (returnReason === 'DAMAGED') {
+        const replId = res?.data?.replacementOrderId || res?.replacementOrderId;
+        const approved = res?.autoApproved === true;
+        if (damageResolution === 'REPLACEMENT') {
+          showToast(replId || approved
+            ? 'Replacement approved - it will be dispatched shortly. Free courier pickup of the damaged item is arranged.'
+            : 'Claim received. Our team reviews it within 4 hours; if approved, your replacement is dispatched and the damaged item is picked up free.');
+        } else {
+          showToast(approved
+            ? 'Refund initiated. Free courier pickup of the damaged item is arranged.'
+            : 'Claim received. Our team reviews it within 4 hours and your refund starts once approved.');
+        }
+        setDamagePhotos([]);
+        setDamageResolution(null);
+      } else {
+        showToast('Return requested. Your refund is issued once the seller receives your item.');
+      }
       setActiveDrawer('orders');
       fetchBackendOrders();
     } catch (err: any) {
       const code = isApiError(err) ? err.code || err.body?.code : err?.code;
+      const damageMsgs: Record<string, string> = {
+        PHOTOS_REQUIRED: 'Please add 1–2 clear photos of the damage.',
+        INVALID_PHOTO_URL: 'One of the photos could not be verified. Remove it and upload again.',
+        INVALID_RESOLUTION: 'Please choose Instant free replacement or Full refund.',
+        CLAIM_WINDOW_EXPIRED: 'The window to report damage for this item has ended.',
+      };
+      if (code && damageMsgs[code]) {
+        setReturnError(damageMsgs[code]);
+        return;
+      }
       if (code === 'RETURN_WINDOW_CLOSED' || code === 'REWARD_LOCKED' || code === 'RETURN_ALREADY_OPEN') {
         fetchBackendOrders();
       }
@@ -997,7 +1103,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setIsSubmittingReturn(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOrder, isSubmittingReturn, returnItemId, returnQty, returnReason, fetchBackendOrders]);
+  }, [selectedOrder, isSubmittingReturn, returnItemId, returnQty, returnReason, fetchBackendOrders, damagePhotos, damagePhotosReady, damageResolution]);
 
   const handleConfirmCancelOrder = useCallback(async () => {
     const order = selectedOrder;
@@ -1312,7 +1418,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         entries: b.entries.sort((a, z) => z.timestamp - a.timestamp),
       }))
       .sort((a, z) => z.monthKey.localeCompare(a.monthKey));
-    return result.length > 0 ? result : MOCK_MONTHLY_STATEMENTS;
+    return result;
   }, [billpayReceipts, userOrders]);
 
   const selectedMonthStatement = useMemo(
@@ -1591,7 +1697,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     if (itemKey === 'CompleteProfile') {
       onNavigate?.('complete-profile');
     } else if (itemKey === 'Cards') {
-      setActiveDrawer('cards');
+      setActiveDrawer('none');
+      onNavigate?.('saved-cards', { from: 'profile' });
     } else if (itemKey === 'History') {
       openHistoryPage();
     } else if (itemKey === 'BankAccounts') {
@@ -3118,7 +3225,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               </View>
                             )}
                             <View style={{ flex: 1, justifyContent: 'center' }}>
-                              <Text style={styles.exactOrderBrandTag}>{order.brand.toUpperCase()}</Text>
+                              <Text style={styles.exactOrderBrandTag}>{order.brand.toUpperCase()}{order.isReplacement ? '  ·  REPLACEMENT' : ''}</Text>
                               <Text style={styles.exactOrderTitleText} numberOfLines={1}>
                                 {order.title}
                               </Text>
@@ -3280,6 +3387,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                         showToast('This order cannot be returned.');
                                         return;
                                       }
+                                      if (returnReason === 'DAMAGED') setReturnReason('QUALITY');
                                       setActiveDrawer('returnOrder');
                                     }}
                                   >
@@ -3314,6 +3422,22 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   </TouchableOpacity>
                                 </View>
                               )}
+                              {!order.isReplacement && (order.canReportDamage ?? order.canReturn) !== false && (
+                                <TouchableOpacity
+                                  style={[styles.orderLightBtn, { marginTop: 8, borderColor: '#fecdd3' }]}
+                                  activeOpacity={0.8}
+                                  onPress={() => openDamageClaim(order)}
+                                >
+                                  <Text style={[styles.orderLightBtnText, { color: '#be123c' }]}>Report Issue / Replace Item</Text>
+                                </TouchableOpacity>
+                              )}
+                              {order.damageClaim ? (
+                                <Text style={{ marginTop: 8, fontSize: 12, color: '#be123c', fontWeight: '700' }}>
+                                  Damaged item claim · {order.damageClaim.resolution === 'REFUND' ? 'Full refund' : order.damageClaim.resolution === 'REPLACEMENT' ? 'Replacement' : 'Pending review'}
+                                  {order.damageClaim.status ? ` · ${order.damageClaim.status.replace(/_/g, ' ').toLowerCase()}` : ''}
+                                  {order.damageClaim.replacementOrderId ? ` · Replacement order #${order.damageClaim.replacementOrderId}` : ''}
+                                </Text>
+                              ) : null}
                             </View>
                           )}
                         </View>
@@ -3876,6 +4000,77 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               );
             })}
 
+            {isDamageFlow ? (
+              <View style={{ marginBottom: 14 }}>
+                <Text style={styles.dialogSectionLabel}>PHOTOS OF THE DAMAGE (1–2 REQUIRED)</Text>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {damagePhotos.map((ph) => (
+                    <View key={ph.uri} style={{ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
+                      <Image source={{ uri: ph.uri }} style={{ width: 84, height: 84 }} contentFit="cover" />
+                      {ph.uploading ? (
+                        <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,23,42,0.45)', alignItems: 'center', justifyContent: 'center' }}>
+                          <ActivityIndicator color="#ffffff" />
+                          <Text style={{ color: '#fff', fontSize: 10, marginTop: 4 }}>Uploading…</Text>
+                        </View>
+                      ) : null}
+                      {ph.failed ? (
+                        <TouchableOpacity
+                          onPress={() => uploadDamagePhoto(ph.uri)}
+                          style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(190,18,60,0.75)', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Retry</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        accessibilityLabel="Remove photo"
+                        onPress={() => setDamagePhotos((p) => p.filter((x) => x.uri !== ph.uri))}
+                        style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(15,23,42,0.7)', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800', lineHeight: 16 }}>×</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+                {damagePhotos.length < 2 ? (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('camera')}>
+                      <Text style={styles.orderLightBtnText}>Take Photo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('gallery')}>
+                      <Text style={styles.orderLightBtnText}>Choose from Gallery</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
+                <Text style={[styles.dialogSectionLabel, { marginTop: 14 }]}>HOW SHOULD WE RESOLVE IT?</Text>
+                {([
+                  { id: 'REPLACEMENT', label: 'Instant free replacement', sub: 'We dispatch a new item; the damaged one is picked up free' },
+                  { id: 'REFUND', label: 'Full refund', sub: 'Refund is initiated once your claim is approved' },
+                ] as const).map((o) => {
+                  const sel = damageResolution === o.id;
+                  return (
+                    <TouchableOpacity
+                      key={o.id}
+                      style={[styles.luxurySelectCard, sel && styles.luxurySelectCardActive]}
+                      activeOpacity={0.82}
+                      onPress={() => setDamageResolution(o.id)}
+                    >
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <Text style={[styles.luxurySelectTitle, sel && styles.luxurySelectTitleActive]}>{o.label}</Text>
+                        <Text style={styles.luxurySelectSub}>{o.sub}</Text>
+                      </View>
+                      <View style={[styles.luxurySelectCheckWrap, sel && styles.luxurySelectCheckWrapActive]}>
+                        {sel && <View style={styles.luxurySelectDot} />}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+                <Text style={{ fontSize: 12, color: '#475569', fontWeight: '600', lineHeight: 17, marginTop: 4 }}>
+                  Free courier pickup of the damaged item. Our team approves your claim within 4 hours.
+                </Text>
+              </View>
+            ) : null}
+
             {/* Courier Pickup & Refund Card */}
             <View style={styles.dialogCourierCard}>
               <View style={styles.dialogCourierHeaderRow}>
@@ -3909,16 +4104,16 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           </Text>
         ) : null}
         <TouchableOpacity
-          style={[styles.dialogPrimaryBtn, (isSubmittingReturn || selectedOrder?.returnWindowEnded) && { opacity: 0.6 }]}
+          style={[styles.dialogPrimaryBtn, (isSubmittingReturn || selectedOrder?.returnWindowEnded || (isDamageFlow && (!damagePhotosReady || !damageResolution))) && { opacity: 0.6 }]}
           activeOpacity={0.88}
-          disabled={isSubmittingReturn || Boolean(selectedOrder?.returnWindowEnded)}
+          disabled={isSubmittingReturn || Boolean(selectedOrder?.returnWindowEnded) || (isDamageFlow && (!damagePhotosReady || !damageResolution))}
           onPress={handleSubmitReturn}
         >
           {isSubmittingReturn ? (
             <ActivityIndicator color="#ffffff" />
           ) : (
             <Text style={styles.dialogPrimaryBtnText}>
-              {selectedOrder?.returnWindowEnded ? 'Return window ended' : 'Submit Return Request'}
+              {selectedOrder?.returnWindowEnded ? 'Return window ended' : isDamageFlow ? 'Submit Damage Claim' : 'Submit Return Request'}
             </Text>
           )}
         </TouchableOpacity>

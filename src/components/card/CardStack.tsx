@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   Extrapolation,
@@ -181,7 +182,7 @@ export interface CardStackProps {
 }
 
 /** Same spring as before (was Animated.spring with these values). */
-const SETTLE_SPRING = { damping: 22, stiffness: 220, mass: 0.85 };
+const SETTLE_SPRING = { damping: 30, stiffness: 150, mass: 1, overshootClamping: true };
 
 /**
  * One card in the stack. Its position/scale are computed on the UI thread from the shared `clock`
@@ -350,6 +351,10 @@ function CardStack({
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
+  const tick = useCallback(() => {
+    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+  }, []);
+
   const pressCardAt = useCallback((idx: number) => {
     const activeCard = cardsRef.current[idx];
     if (activeCard) onCardPressRef.current?.(activeCard, idx);
@@ -386,7 +391,9 @@ function CardStack({
             : Math.floor(dragStartIndex.value - 0.05);
         }
         target = Math.max(0, Math.min(maxIndex, target));
-        clock.value = withSpring(target, SETTLE_SPRING);
+        clock.value = withSpring(target, { ...SETTLE_SPRING, velocity: primaryVelocity * 1000 / dragDistance }, (finished) => {
+          if (finished && Math.round(dragStartIndex.value) !== target) runOnJS(tick)();
+        });
       });
 
     const tap = Gesture.Tap()
@@ -400,7 +407,7 @@ function CardStack({
       });
 
     return Gesture.Race(pan, tap);
-  }, [clock, dragStartIndex, count, maxIndex, width, pressCardAt]);
+  }, [clock, dragStartIndex, count, maxIndex, width, pressCardAt, tick]);
 
   const layers = useMemo(() => {
     if (!ready) return [];
@@ -437,7 +444,7 @@ function CardStack({
           const card = cards[index];
           return (
             <StackCard
-              key={card.id || index}
+              key={card.id || `stack-${index}`}
               card={card}
               clock={clock}
               inputRange={inputRange}

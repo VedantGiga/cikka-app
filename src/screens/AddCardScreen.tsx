@@ -270,17 +270,17 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
   const cardExpandScale = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.72],
+    outputRange: [1, 1],
   });
 
   const cardExpandTranslateY = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -92],
+    outputRange: [0, -48],
   });
 
   const cardExpandOpacity = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.88],
+    outputRange: [1, 1],
   });
 
   const stageTitleScale = sheetExpandAnim.interpolate({
@@ -401,7 +401,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         last4: (last4 || '').replace(/\D/g, '').slice(-4),
         expiry: expiry || '',
         cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
-        network: (selectedBank.network.toLowerCase() as any) || 'visa',
+        network: 'unknown',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
@@ -795,6 +795,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   placeholder="1234"
                   placeholderTextColor="#94a3b8"
                   keyboardType="number-pad"
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="noExcludeDescendants"
                   maxLength={4}
                   style={styles.last4TextInput}
                   onFocus={() => handleInputFocus(120)}
@@ -896,7 +899,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           last4,
           cardholder,
           expiry,
-          network: selectedBank.network,
+          network: undefined,
           bgGradient: selectedBank.bgGradient,
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
         }}

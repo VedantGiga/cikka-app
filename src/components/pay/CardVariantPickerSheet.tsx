@@ -202,6 +202,7 @@ const CompactVariantTile = React.memo(function CompactVariantTile({
   active,
   tileW,
   tileH,
+  popular,
   onSelect,
 }: {
   artId: string;
@@ -227,7 +228,7 @@ const CompactVariantTile = React.memo(function CompactVariantTile({
             fadeDuration={0}
           />
         ) : (
-          <CardArtLayer artId={artId} width={tileW - 8} height={tileH} />
+          <CardArtLayer artId={artId} width={tileW - 4} height={tileH} />
         )}
         {active ? (
           <View style={styles.checkBadgeSmall}>
@@ -263,6 +264,12 @@ export interface CardVariantPickerSheetProps {
   /** Bank and network as reported by Razorpay for the tokenised card. */
   bankName?: string;
   network?: string;
+  /** Cikka bank id detected from the card number (IIN lookup). Falls back to the bank name. */
+  bankId?: string | null;
+  /** Detected card type from the IIN lookup (credit | debit | prepaid | unknown). */
+  cardType?: string | null;
+  /** Art ids other users with this card picked most, shown first. */
+  suggestedArtIds?: string[];
   last4?: string;
   currentArtId?: string;
   onAddCard: (artId: string) => void;
@@ -279,6 +286,9 @@ export function CardVariantPickerSheet({
   onChangeVariant,
   bankName,
   network,
+  bankId,
+  cardType,
+  suggestedArtIds,
   last4,
   currentArtId,
   onAddCard,

@@ -6,6 +6,10 @@ export interface BankCardArtEntry {
   name: string;
   /** TEMPORARY test card number (no BIN lookup yet) that adds this card art without tokenisation. */
   testCard: string;
+  /** OPTIONAL (scripts/cardart/variant-meta.csv): networks this variant is issued on (e.g. ["VISA"]). Omit = shown for every network. */
+networks ?: string[];
+/** OPTIONAL (variant-meta.csv): card types. Omit = credit. */
+cardTypes ?: string[];
 }
 
 export const BANK_CARD_ARTS: BankCardArtEntry[] = [
@@ -182,4 +186,36 @@ export const BANK_CARD_ARTS: BankCardArtEntry[] = [
   { artId: 'sbi_landmark_rewards_sbi_card', bankId: 'sbi', name: "Landmark Rewards SBI Card", testCard: '4000010702500001' },
   { artId: 'sbi_landmark_rewards_sbi_card_prime', bankId: 'sbi', name: "Landmark Rewards SBI Card PRIME", testCard: '4000010702600009' },
   { artId: 'sbi_landmark_rewards_sbi_card_select', bankId: 'sbi', name: "Landmark Rewards SBI Card SELECT", testCard: '4000010702700007' },
+  { artId: 'yes_yes_private', bankId: 'yes', name: "YES PRIVATE", testCard: '4000010800100001' },
+  { artId: 'yes_marquee', bankId: 'yes', name: "MARQUEE", testCard: '4000010800200009' },
+  { artId: 'yes_reserv', bankId: 'yes', name: "RESERV", testCard: '4000010800300007' },
+  { artId: 'yes_elite_plus', bankId: 'yes', name: "Elite+", testCard: '4000010800400005' },
+  { artId: 'yes_ace', bankId: 'yes', name: "ACE", testCard: '4000010800500002' },
+  { artId: 'yes_select', bankId: 'yes', name: "Select", testCard: '4000010800600000' },
+  { artId: 'yes_yes_bank_rupay', bankId: 'yes', name: "YES Bank RuPay", testCard: '4000010800700008' },
+  { artId: 'yes_klick', bankId: 'yes', name: "Klick", testCard: '4000010800800006' },
+  { artId: 'yes_finbooster', bankId: 'yes', name: "FinBooster", testCard: '4000010800900004' },
+  { artId: 'yes_wellness_plus', bankId: 'yes', name: "Wellness Plus", testCard: '4000010801000002' },
+  { artId: 'yes_wellness', bankId: 'yes', name: "Wellness", testCard: '4000010801100000' },
+  { artId: 'yes_emi', bankId: 'yes', name: "EMI", testCard: '4000010801200008' },
+  { artId: 'yes_yes_prosperity_business', bankId: 'yes', name: "YES Prosperity Business", testCard: '4000010801300006' },
+  { artId: 'yes_yes_first_business', bankId: 'yes', name: "YES First Business", testCard: '4000010801400004' },
+  { artId: 'yes_yes_essence_women_s', bankId: 'yes', name: "YES Essence Women’s", testCard: '4000010801500001' },
+  { artId: 'yes_yes_bank_max', bankId: 'yes', name: "YES BANK Max", testCard: '4000010801600009' },
+  { artId: 'yes_yes_bank_novio_mastercard', bankId: 'yes', name: "YES BANK novio Mastercard", testCard: '4000010801700007' },
+  { artId: 'yes_yes_bank_novio_rupay', bankId: 'yes', name: "YES BANK novio RuPay", testCard: '4000010801800005' },
+  { artId: 'hsbc_hsbc_visa_platinum', bankId: 'hsbc', name: "HSBC Visa Platinum", testCard: '4000010900100000' },
+  { artId: 'hsbc_hsbc_rupay_platinum', bankId: 'hsbc', name: "HSBC RuPay Platinum", testCard: '4000010900200008' },
+  { artId: 'hsbc_hsbc_rupay_cashback', bankId: 'hsbc', name: "HSBC RuPay Cashback", testCard: '4000010900300006' },
+  { artId: 'hsbc_hsbc_live_plus', bankId: 'hsbc', name: "HSBC Live+", testCard: '4000010900400004' },
+  { artId: 'hsbc_hsbc_travelone', bankId: 'hsbc', name: "HSBC TravelOne", testCard: '4000010900500001' },
+  { artId: 'hsbc_hsbc_premier_metal', bankId: 'hsbc', name: "HSBC Premier Metal", testCard: '4000010900600009' },
+  { artId: 'hsbc_hsbc_taj', bankId: 'hsbc', name: "HSBC Taj", testCard: '4000010900700007' },
+  { artId: 'hsbc_hsbc_prive', bankId: 'hsbc', name: "HSBC Privé", testCard: '4000010900800005' },
 ];
+
+/** Metadata for library arts that are not generated here (hand-written HDFC arts). Applied in cardArtLibrary.ts. */
+export const EXTRA_ART_META: Record<string, { networks?: string[]; cardTypes?: string[] }> = {
+  hdfc_diners_privilege: { networks: ['DINERS'] },
+};
+

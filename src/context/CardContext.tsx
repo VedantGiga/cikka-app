@@ -14,7 +14,7 @@ import {
   type ManualFetchOutcome,
 } from '../services/cardRefetch.service';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
-import { cancelCardDueReminders, scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
+import { sendLocalCardNotification } from '../services/pushNotifications.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { parseIndianBankDate } from '../utils/dateParser';
 import { useAuth } from './AuthContext';
@@ -38,7 +38,7 @@ export interface AppCardItem {
   dueYear?: number;
   gradient: [string, string];
   color?: string;
-  network: 'visa' | 'mastercard' | 'rupay' | 'amex';
+  network: 'visa' | 'mastercard' | 'rupay' | 'amex' | 'diners' | 'unknown';
   limit?: string;
   used?: string;
   bankType?: 'hdfc' | 'icici' | 'axis' | 'sbi' | 'kotak' | 'federal' | 'other';
@@ -241,29 +241,27 @@ export const isDuplicateCard = (
   });
 };
 
+const dedupeCardsById = (list: AppCardItem[]): AppCardItem[] => {
+  const seen = new Set<string>();
+  const seenIdentity = new Set<string>();
+  const out: AppCardItem[] = [];
+  for (const c of list) {
+    if (!c?.id || seen.has(c.id)) continue;
+    // Backend and local copies of one card can carry different ids: also collapse by last4 + bank.
+    const last4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+    const bank = (c.bankType && c.bankType !== 'other' ? c.bankType : (c.bankName || c.name || '').toLowerCase().split(' ')[0]) || '';
+    const identity = last4 ? `${last4}|${bank}` : '';
+    if (identity && seenIdentity.has(identity)) continue;
+    seen.add(c.id);
+    if (identity) seenIdentity.add(identity);
+    out.push(c);
+  }
+  return out;
+};
+
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
   const [cards, setCards] = useState<AppCardItem[]>([]);
-
-  // Due reminders (10/7/5/3/2/1 days before due, 09:00 local): re-planned whenever a card's bill or paid state
-  // changes (fetch, server sync, payment) and cancelled when the card is gone. Local only; never fetches.
-  const reminderSigRef = useRef<Map<string, string>>(new Map());
-  useEffect(() => {
-    const seen = new Set<string>();
-    for (const c of cards) {
-      seen.add(c.id);
-      const sig = [c.dueDateIso, c.dueYear, c.dueMonthIdx, c.dueDay, c.billAmount, c.dueAmount, c.lastFetchedAt, c.lastPaidAt, c.localPaidAt, c.last4, c.bankName].join('|');
-      if (reminderSigRef.current.get(c.id) === sig) continue;
-      reminderSigRef.current.set(c.id, sig);
-      void scheduleCardDueReminders(c);
-    }
-    for (const id of Array.from(reminderSigRef.current.keys())) {
-      if (!seen.has(id)) {
-        reminderSigRef.current.delete(id);
-        void cancelCardDueReminders(id);
-      }
-    }
-  }, [cards]);
 
   const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.CARDS, user.id) : null;
   const activeStorageKeyRef = useRef<string | null>(storageKey);
@@ -307,7 +305,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   dueText: liveDue.dueText,
                 };
               });
-            setCards(cleaned);
+            setCards(dedupeCardsById(cleaned));
           }
         }
       } catch {
@@ -342,10 +340,11 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const saveCards = async (newCards: AppCardItem[]) => {
-    setCards(newCards);
+    const deduped = dedupeCardsById(newCards);
+    setCards(deduped);
     const targetKey = activeStorageKeyRef.current || 'cikka_saved_cards';
     try {
-      await AsyncStorage.setItem(targetKey, JSON.stringify(newCards));
+      await AsyncStorage.setItem(targetKey, JSON.stringify(deduped));
     } catch (err) {
       console.warn('Failed to persist cards:', err);
     }
@@ -433,17 +432,16 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 dueYear: undefined,
                 gradient,
                 color: isFederal ? '#0d9488' : (bankMatch?.bgGradient[1] || '#093a74'),
-                network: ((bc.cardNetwork || bankMatch?.network || 'visa').toLowerCase()) as AppCardItem['network'],
+                network: ((bc.cardNetwork || 'unknown').toLowerCase()) as AppCardItem['network'],
                 ...tokenFields,
-                limit: '1,50,000',
-                used: '0',
                 bankType,
               });
             }
           }
 
-          AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => { });
-          return merged;
+          const uniqueMerged = dedupeCardsById(merged);
+          AsyncStorage.setItem(storageKey, JSON.stringify(uniqueMerged)).catch(() => { });
+          return uniqueMerged;
         });
       } catch (err) {
         console.warn('[CardContext] Backend card sync notice:', err);
@@ -569,7 +567,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addCard = async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
     const bankName = newCard.bankName || newCard.name || 'HDFC Bank';
     const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '';
-    const cleanNetwork = (newCard.network?.toLowerCase() as any) || 'visa';
+    const cleanNetwork = (newCard.network?.toLowerCase() as any) || 'unknown';
 
     let bankType: AppCardItem['bankType'] = 'other';
     const lowerBank = bankName.toLowerCase();
@@ -611,7 +609,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       gradient: isFederal ? ['#0d9488', '#042f2e'] : (newCard.gradient || defaultGradient),
       color: isFederal ? '#0d9488' : (newCard.color || defaultColor),
       network: cleanNetwork,
-      limit: newCard.limit || '1,50,000',
       used: newCard.used || '0',
       bankType,
       ...newCard,
@@ -666,7 +663,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (res?.success && res.card?.id && res.card.id !== fullCard.id) {
             const backendId = res.card.id;
             setCards((prev) => {
-              const synced = prev.map((c) => (c.id === fullCard.id ? { ...c, id: backendId } : c));
+              const synced = dedupeCardsById(prev.map((c) => (c.id === fullCard.id ? { ...c, id: backendId } : c)));
               const key = activeStorageKeyRef.current;
               if (key) AsyncStorage.setItem(key, JSON.stringify(synced)).catch(() => { });
               return synced;
@@ -689,7 +686,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const removed = cards.find((c) => c.id === id);
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
-    void cancelCardDueReminders(id);
     if (token && user?.id && id) {
       const last4 = String(removed?.last4 || '').replace(/\D/g, '').slice(-4);
       // Backend revokes the card and deletes its Razorpay token.
@@ -759,7 +755,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return (cardMatch.id && c.id === cardMatch.id) || (cleanTargetLast4 && cLast4 === cleanTargetLast4);
       });
       if (targetCard) {
-        void scheduleCardDueReminders(targetCard);
       }
     }
   };
@@ -860,7 +855,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? `₹${paidAmt.toLocaleString('en-IN')} paid toward ${label} (•••• ${targetCard.last4}). Remaining due: ₹${res.nextDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
           : `₹${paidAmt.toLocaleString('en-IN')} paid. Your ${label} (•••• ${targetCard.last4}) bill is fully paid!`;
         void sendLocalCardNotification('Bill Payment Recorded', body);
-        void scheduleCardDueReminders(targetCard);
       }
       // The server subtracts the payment on the SUCCESS webhook; re-read the cache once (DB read, no Setu fetch).
       setTimeout(() => { void syncServerBills(); }, 6000);

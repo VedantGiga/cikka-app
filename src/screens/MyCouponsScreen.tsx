@@ -230,7 +230,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
     const map = new Map<string, BrandGroup>();
 
     for (const v of vouchers) {
-      const isTargetTab = filterTab === 'active' ? v.status !== 'REDEEMED' : v.status === 'REDEEMED';
+      const isTargetTab = filterTab === 'active' ? v.status === 'ACTIVE' : v.status !== 'ACTIVE';
       if (!isTargetTab) continue;
 
       const title = v.brandTitle || 'Brand Voucher';
@@ -328,6 +328,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   };
 
   const toggleVoucherStatus = async (voucher: UserVoucherItem) => {
+    if (voucher.status === 'EXPIRED') return; // expired vouchers can't be changed
     const nextStatus = voucher.status === 'ACTIVE' ? 'REDEEMED' : 'ACTIVE';
     try {
       // Optimistic update
@@ -661,7 +662,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
                             v.status === 'REDEEMED' && styles.statusToggleTextRedeemed,
                           ]}
                         >
-                          {v.status === 'REDEEMED' ? 'Marked Used' : 'Active'}
+                          {v.status === 'REDEEMED' ? 'Marked Used' : v.status === 'EXPIRED' ? 'Expired' : 'Active'}
                         </Text>
                       </TouchableOpacity>
                     </View>

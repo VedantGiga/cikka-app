@@ -87,24 +87,6 @@ interface WalletContextType {
   creditCashback: (amountRupees: number, orderId?: string, description?: string) => Promise<boolean>;
 }
 
-export const isBypassUserPhone = (phoneRaw?: string | null): boolean => {
-  if (!phoneRaw) return false;
-  const digits = phoneRaw.replace(/\D/g, '');
-  return (
-    digits === '1111111111' ||
-    digits === '11111111111' ||
-    digits === '911111111111' ||
-    digits === '9111111111111' ||
-    digits.endsWith('1111111111')
-  );
-};
-
-export const isBypassAccount = (user?: { id?: string; phone?: string } | null): boolean => {
-  if (!user) return false;
-  if (user.id === 'dev-bypass-1' || user.id === 'dev-bypass-user-id') return true;
-  return isBypassUserPhone(user.phone);
-};
-
 const DEFAULT_WALLET: WalletState = {
   ciPoints: 0,
   cashRupees: 0,
@@ -122,57 +104,12 @@ const DEFAULT_WALLET: WalletState = {
   freeWithdrawableCashRupees: 0,
 };
 
-const BYPASS_DEFAULT_WALLET: WalletState = {
-  ciPoints: 100000,
-  cashRupees: 10000,
-  cashPaise: 1000000,
-  lifetimeEarnedPoints: 100000,
-  lifetimeRedeemedPoints: 0,
-  lifetimeEarnedRupees: 10000,
-  lifetimeRedeemedRupees: 0,
-  appRatingClaimed: false,
-  heldPoints: 0,
-  heldCashRupees: 0,
-  mainCiPoints: 0,
-  mainCashRupees: 0,
-  freeWithdrawablePoints: 100000,
-  freeWithdrawableCashRupees: 10000,
-};
-
-const BYPASS_DEFAULT_LEDGER: LedgerItem[] = [
-  {
-    id: 'bypass-initial-points',
-    tx_type: 'EARN_SIGNUP',
-    points_delta: 100000,
-    cash_paise_delta: 0,
-    cash_rupees_delta: 0,
-    balance_after_points: 100000,
-    balance_after_paise: 0,
-    balance_after_rupees: 0,
-    description: 'Dev Bypass Account Welcome CI Points Bonus',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'bypass-initial-cashback',
-    tx_type: 'EARN_CASHBACK',
-    points_delta: 0,
-    cash_paise_delta: 1000000,
-    cash_rupees_delta: 10000,
-    balance_after_points: 100000,
-    balance_after_paise: 1000000,
-    balance_after_rupees: 10000,
-    description: 'Dev Bypass Account Welcome Cashback Bonus',
-    created_at: new Date().toISOString(),
-  },
-];
-
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
 export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
-  const isBypass = isBypassAccount(user);
-  const [wallet, setWallet] = useState<WalletState>(isBypass ? BYPASS_DEFAULT_WALLET : DEFAULT_WALLET);
-  const [ledger, setLedger] = useState<LedgerItem[]>(isBypass ? BYPASS_DEFAULT_LEDGER : []);
+  const [wallet, setWallet] = useState<WalletState>(DEFAULT_WALLET);
+  const [ledger, setLedger] = useState<LedgerItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
@@ -188,10 +125,9 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // 1. Fetch authoritative wallet and ledger from server
   const fetchWallet = useCallback(async () => {
     const requestUserId = activeUserId;
-    const currentIsBypass = isBypassAccount(user);
     if (!token || !requestUserId) {
-      setWallet(currentIsBypass ? BYPASS_DEFAULT_WALLET : DEFAULT_WALLET);
-      setLedger(currentIsBypass ? BYPASS_DEFAULT_LEDGER : []);
+      setWallet(DEFAULT_WALLET);
+      setLedger([]);
       setIsRefreshing(false);
       setIsLoading(false);
       return;
@@ -225,18 +161,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (balRes?.success && balRes.balance) {
         const b = balRes.balance;
         const newWallet: WalletState = {
-          ciPoints: currentIsBypass ? Math.max(b.ci_points ?? 0, 100000) : (b.ci_points ?? 0),
-          cashPaise: currentIsBypass ? Math.max(b.cash_paise ?? 0, 1000000) : (b.cash_paise ?? 0),
-          cashRupees: currentIsBypass
-            ? Math.max(b.cash_rupees ?? (b.cash_paise ? b.cash_paise / 100 : 0), 10000)
-            : (b.cash_rupees ?? (b.cash_paise ? b.cash_paise / 100 : 0)),
-          lifetimeEarnedPoints: currentIsBypass
-            ? Math.max(b.lifetime_earned_points ?? 0, 100000)
-            : (b.lifetime_earned_points ?? 0),
+          ciPoints: b.ci_points ?? 0,
+          cashPaise: b.cash_paise ?? 0,
+          cashRupees: b.cash_rupees ?? (b.cash_paise ? b.cash_paise / 100 : 0),
+          lifetimeEarnedPoints: b.lifetime_earned_points ?? 0,
           lifetimeRedeemedPoints: b.lifetime_redeemed_points ?? 0,
-          lifetimeEarnedRupees: currentIsBypass
-            ? Math.max(b.lifetime_earned_rupees ?? 0, 10000)
-            : (b.lifetime_earned_rupees ?? 0),
+          lifetimeEarnedRupees: b.lifetime_earned_rupees ?? 0,
           lifetimeRedeemedRupees: b.lifetime_redeemed_rupees ?? 0,
           appRatingClaimed: Boolean(b.app_rating_claimed ?? (balRes as any)?.app_rating_claimed),
           heldPoints: Math.max(0, Number(b.held_points ?? 0) || 0),
@@ -256,38 +186,16 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (reqWalletKey) {
           AsyncStorage.setItem(reqWalletKey, JSON.stringify(newWallet)).catch(() => { });
         }
-      } else if (currentIsBypass) {
-        // Built standalone APK fallback / offline guarantee for bypass account
-        setWallet((prev) => ({
-          ...prev,
-          ciPoints: Math.max(prev.ciPoints, 100000),
-          cashRupees: Math.max(prev.cashRupees, 10000),
-          cashPaise: Math.max(prev.cashPaise, 1000000),
-          lifetimeEarnedPoints: Math.max(prev.lifetimeEarnedPoints, 100000),
-          lifetimeEarnedRupees: Math.max(prev.lifetimeEarnedRupees, 10000),
-        }));
       }
 
-      if (ledgerRes?.success && Array.isArray(ledgerRes.entries) && ledgerRes.entries.length > 0) {
+      if (ledgerRes?.success && Array.isArray(ledgerRes.entries)) {
         setLedger(ledgerRes.entries);
         if (reqLedgerKey) {
           AsyncStorage.setItem(reqLedgerKey, JSON.stringify(ledgerRes.entries)).catch(() => { });
         }
-      } else if (currentIsBypass) {
-        setLedger((prev) => (prev.length > 0 ? prev : BYPASS_DEFAULT_LEDGER));
       }
     }, async (err: any) => {
       console.warn('[WalletContext] Error refreshing wallet:', err?.message);
-      if (currentIsBypass) {
-        setWallet((prev) => ({
-          ...prev,
-          ciPoints: Math.max(prev.ciPoints, 100000),
-          cashRupees: Math.max(prev.cashRupees, 10000),
-          cashPaise: Math.max(prev.cashPaise, 1000000),
-          lifetimeEarnedPoints: Math.max(prev.lifetimeEarnedPoints, 100000),
-          lifetimeEarnedRupees: Math.max(prev.lifetimeEarnedRupees, 10000),
-        }));
-      }
     }, async () => {
       if (activeUserIdRef.current === requestUserId) {
         setIsRefreshing(false);
@@ -298,9 +206,8 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // 2. Reset in-memory state on sign-out/account switch, hydrate user-scoped cache, then sync server
   useEffect(() => {
-    const currentIsBypass = isBypassAccount(user);
-    setWallet(currentIsBypass ? BYPASS_DEFAULT_WALLET : DEFAULT_WALLET);
-    setLedger(currentIsBypass ? BYPASS_DEFAULT_LEDGER : []);
+    setWallet(DEFAULT_WALLET);
+    setLedger([]);
 
     if (!token || !activeUserId || !walletCacheKey || !ledgerCacheKey) {
       setIsRefreshing(false);
@@ -319,28 +226,11 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ]);
         if (isMounted && activeUserIdRef.current === activeUserId) {
           if (cachedW) {
-            const parsed = JSON.parse(cachedW);
-            if (currentIsBypass) {
-              setWallet({
-                ...BYPASS_DEFAULT_WALLET,
-                ...parsed,
-                ciPoints: Math.max(parsed.ciPoints ?? 0, 100000),
-                cashRupees: Math.max(parsed.cashRupees ?? 0, 10000),
-                cashPaise: Math.max(parsed.cashPaise ?? 0, 1000000),
-                lifetimeEarnedPoints: Math.max(parsed.lifetimeEarnedPoints ?? 0, 100000),
-                lifetimeEarnedRupees: Math.max(parsed.lifetimeEarnedRupees ?? 0, 10000),
-              });
-            } else {
-              setWallet({ ...DEFAULT_WALLET, ...parsed });
-            }
-          } else if (currentIsBypass) {
-            setWallet(BYPASS_DEFAULT_WALLET);
+            setWallet({ ...DEFAULT_WALLET, ...JSON.parse(cachedW) });
           }
           if (cachedL) {
             const parsedL = JSON.parse(cachedL);
-            setLedger(Array.isArray(parsedL) && parsedL.length > 0 ? parsedL : (currentIsBypass ? BYPASS_DEFAULT_LEDGER : []));
-          } else if (currentIsBypass) {
-            setLedger(BYPASS_DEFAULT_LEDGER);
+            setLedger(Array.isArray(parsedL) ? parsedL : []);
           }
         }
       }, async (err) => {
@@ -447,20 +337,6 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (walletViewedKey) {
           await AsyncStorage.removeItem(walletViewedKey);
         }
-        if (isBypassAccount(user)) {
-          setWallet((prev) => {
-            const nextPoints = prev.ciPoints + points;
-            const updated: WalletState = {
-              ...prev,
-              ciPoints: nextPoints,
-              lifetimeEarnedPoints: prev.lifetimeEarnedPoints + points,
-            };
-            if (walletCacheKey) {
-              AsyncStorage.setItem(walletCacheKey, JSON.stringify(updated)).catch(() => {});
-            }
-            return updated;
-          });
-        }
         await fetchWallet();
         return true;
       } catch (err) {
@@ -478,21 +354,6 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         if (walletViewedKey) {
           await AsyncStorage.removeItem(walletViewedKey);
-        }
-        if (isBypassAccount(user)) {
-          setWallet((prev) => {
-            const nextCash = prev.cashRupees + amountRupees;
-            const updated: WalletState = {
-              ...prev,
-              cashRupees: nextCash,
-              cashPaise: Math.round(nextCash * 100),
-              lifetimeEarnedRupees: prev.lifetimeEarnedRupees + amountRupees,
-            };
-            if (walletCacheKey) {
-              AsyncStorage.setItem(walletCacheKey, JSON.stringify(updated)).catch(() => {});
-            }
-            return updated;
-          });
         }
         await fetchWallet();
         return true;

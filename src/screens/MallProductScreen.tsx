@@ -14,6 +14,7 @@ import {
 } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
+import { trackInterest } from '@/services/interestTracker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -99,6 +100,12 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
   const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
   const [resolvedLiveProduct, setResolvedLiveProduct] = useState<MallProduct | null>(null);
+
+  // Interest signal for the notification dashboard (category is resolved server-side from the product id).
+  useEffect(() => {
+    const idStr = rawRouteId ? String(rawRouteId).trim() : '';
+    if (isDbProductId(idStr)) trackInterest({ type: 'VIEW_PRODUCT', productId: idStr });
+  }, [rawRouteId]);
 
   useEffect(() => {
     let active = true;

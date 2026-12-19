@@ -3852,13 +3852,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   {selectedBrand.title}
                 </Text>
 
-                <TouchableOpacity
-                  style={styles.detailCircleBtn}
-                  onPress={() => setIsShareModalOpen(true)}
-                  activeOpacity={0.8}
-                >
-                  <CikkaIcon name="Share2" size={17} color="#FFFFFF" />
-                </TouchableOpacity>
+                {/* Sharing only after redemption; spacer keeps title centred. */}
+                <View style={{ width: 38, height: 38 }} />
               </View>
 
               <View
@@ -3996,10 +3991,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             style={[
                               styles.heroAmountTextInput,
                               {
-                                width: Math.max(
-                                  64,
-                                  ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
-                                ),
+                                width: isAmountFocused ? 150 : Math.max(64, (String(denomination).length || 1) * 23 + 12),
                               },
                             ]}
                             value={isAmountFocused ? customAmountInput : String(denomination)}
@@ -4350,26 +4342,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* C. INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) */}
               {/* ========================================================================= */}
               {renderInfoBottomSheet(selectedBrand || generatedVoucher?.brand || null)}
-
-              {/* D. BRAND VOUCHER SHARE MODAL */}
-              {isShareModalOpen && (
-                <View style={styles.nestedConfirmOverlay}>
-                  <CikkaBlurBackdrop
-                    onPress={() => setIsShareModalOpen(false)}
-                    blurIntensity={16}
-                    blurRadius={6}
-                    darkness="rgba(8, 6, 16, 0.5)"
-                    inModal={true}
-                  />
-                  <BrandVoucherShareModal
-                    visible={isShareModalOpen}
-                    onClose={() => setIsShareModalOpen(false)}
-                    brand={selectedBrand}
-                    voucher={null}
-                    isDirectContent={true}
-                  />
-                </View>
-              )}
             </View>
           );
         })()}

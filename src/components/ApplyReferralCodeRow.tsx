@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { apiRequest, isApiError } from '@/api/client';
 import { getProfileCompletion } from '@/api/profileCompletion';
 import { deviceIdHeaders } from '@/utils/deviceId';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 /** Map POST /referral/apply answers to a message the buyer can act on. */
 const describeApplyError = (err: unknown): { message: string; hide: boolean } => {
@@ -108,7 +108,15 @@ export const ApplyReferralCodeRow: React.FC<{ ownCode?: string }> = ({ ownCode }
 };
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: '#17171a', paddingHorizontal: 20, paddingVertical: 12, gap: 6 },
+  wrap: {
+    backgroundColor: '#17171a',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    gap: 6,
+  },
   link: { color: '#a5b4fc', fontSize: 14, fontWeight: '600', textAlign: 'center' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   input: { flex: 1, backgroundColor: '#212124', color: '#fafafa', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, letterSpacing: 1 },

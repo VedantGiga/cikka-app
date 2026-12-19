@@ -52,10 +52,11 @@ import {
   UpiAppId,
 } from '../services/razorpayCustomCheckout';
 import { CikkaIcon } from './CikkaComponents';
-import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from './home/BankPickerModal';
 import type { RazorpayCheckoutResult } from './RazorpayModal';
-import { testCardArtFor, type TestCardArt } from '@/utils/cardBin';
+import { iinPrefixFor, isTestCardAllowed, testCardArtFor, type TestCardArt } from '@/utils/cardBin';
+import { lookupCardIin, toAppNetwork, type CardIinInfo, type IinLookupResult } from '@/api/cardIin';
+import { bankIdFromName } from '@/constants/cardArtLibrary';
 
 const HIDE_RAZORPAY_BRANDING_JS = `(function(){
   try {
@@ -348,14 +349,17 @@ export interface CardFormOptions {
   /** Shows this bank as a fixed row instead of the bank selector. */
   lockedBank?: { name: string; last4?: string };
   onCardSaved?: (
-    card: { last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string },
+    card: { last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string; network?: 'visa' | 'mastercard' | 'rupay' | 'amex'; cardType?: 'credit' | 'debit' | 'prepaid' | 'unknown' },
     rawResponse?: any
   ) => void;
   /**
-   * TEMPORARY (no BIN/IIN lookup yet): when set and the typed number is a Card Art test card
-   * (src/utils/cardBin.ts), the form closes without tokenising and this is called instead.
+   * Card Art mode. When set: the first 6 digits (IIN) are looked up (credit-only, issuer must match
+   * lockedBank), and a Card Art test card (non-production builds only, src/utils/cardBin.ts) closes the
+   * form without tokenising and calls this instead. `iin` is null when the lookup was unavailable.
    */
-  onTestCard?: (card: TestCardArt) => void;
+  onTestCard?: (card: TestCardArt, iin: CardIinInfo | null) => void;
+  /** Card Art mode, real card: called just before the Rs1 tokenisation starts with the IIN result (null = unavailable). */
+  onIinInfo?: (iin: CardIinInfo | null) => void;
 }
 
 export interface RazorpayCustomBridgeHandle {
@@ -371,6 +375,8 @@ export interface RazorpayCustomBridgeProps {
   onSuccess: (result: RazorpayCheckoutResult) => void;
   onFailure: (errorMessage: string, error?: unknown) => void;
   onCancel?: () => void;
+  /** Fires when the sheet/overlay opens or closes (e.g. so a screen can hide its floating nav). */
+  onVisibleChange?: (visible: boolean) => void;
 }
 
 /**
@@ -383,7 +389,7 @@ export interface RazorpayCustomBridgeProps {
 export const RazorpayCustomBridge = React.forwardRef<
   RazorpayCustomBridgeHandle,
   RazorpayCustomBridgeProps
->(({ keyId, customerId, verifyEndpoint = '/payment/verify-payment', onMethodsReady, onSuccess, onFailure, onCancel }, ref) => {
+>(({ keyId, customerId, verifyEndpoint = '/payment/verify-payment', onMethodsReady, onSuccess, onFailure, onCancel, onVisibleChange }, ref) => {
   const NativeWebViewComponent = getNativeWebView();
   const webViewRef = useRef<any>(null);
   const bridgeReadyRef = useRef(false);
@@ -401,6 +407,11 @@ export const RazorpayCustomBridge = React.forwardRef<
   callbacksRef.current = { onMethodsReady, onSuccess, onFailure };
 
   const [challengeVisible, setChallengeVisible] = useState(false);
+  const onVisibleChangeRef = useRef(onVisibleChange);
+  onVisibleChangeRef.current = onVisibleChange;
+  useEffect(() => {
+    onVisibleChangeRef.current?.(challengeVisible);
+  }, [challengeVisible]);
   const [verifying, setVerifying] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [bridgeKey, setBridgeKey] = useState(0);
@@ -414,7 +425,72 @@ export const RazorpayCustomBridge = React.forwardRef<
   const [cardFormError, setCardFormError] = useState('');
   const [cardSubmitting, setCardSubmitting] = useState(false);
   const cardFormOptsRef = useRef<CardFormOptions | null>(null);
-  const pendingSavedCardRef = useRef<{ last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string } | null>(null);
+  const pendingSavedCardRef = useRef<{ last4: string; expiry_month: string; expiry_year: string; name: string; bankName?: string; network?: 'visa' | 'mastercard' | 'rupay' | 'amex'; cardType?: 'credit' | 'debit' | 'prepaid' | 'unknown' } | null>(null);
+  // ── Card Art: IIN lookup (first 6 digits only; one call per distinct prefix per session) ──
+  const [iinMap, setIinMap] = useState<Record<string, IinLookupResult>>({});
+  const iinInflightRef = useRef<Set<string>>(new Set());
+  // Normal 'pay with a new card' mode (no lockedBank): same lookup, used only to display/save the detected bank.
+  const detectMode = cardFormMode && !!cardFormOptsRef.current && !cardFormOptsRef.current.lockedBank && !cardFormOptsRef.current.onTestCard;
+  const [bankManual, setBankManual] = useState(false);
+  const iinPrefix = cardFormMode && (cardFormOptsRef.current?.onTestCard || detectMode) ? iinPrefixFor(cardNumber) : null;
+  const detResult = detectMode && iinPrefix ? iinMap[iinPrefix] : undefined;
+  const detInfo = detResult && detResult.status === 'ok' ? detResult.info : null;
+  const detBank = detInfo?.bankId ? CIKKA_BANKS.find((b) => b.id === detInfo.bankId) : undefined;
+  const detLoading = detectMode && !!iinPrefix && !detResult;
+  const showDetectedRow = detectMode && !bankManual && !!detInfo && (!!detBank || !!detInfo.issuerName);
+  const detFade = useRef(new Animated.Value(0)).current;
+  const detKey = showDetectedRow ? (detBank?.id || detInfo?.issuerName || '') : '';
+  useEffect(() => {
+    detFade.setValue(0);
+    if (detKey) Animated.timing(detFade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+  }, [detKey, detFade]);
+  useEffect(() => {
+    if (!iinPrefix || iinMap[iinPrefix] || iinInflightRef.current.has(iinPrefix)) return;
+    const timer = setTimeout(() => {
+      iinInflightRef.current.add(iinPrefix);
+      lookupCardIin(iinPrefix).then((r) => {
+        iinInflightRef.current.delete(iinPrefix);
+        // Stored by prefix, so a stale response can never be shown for a different number.
+        setIinMap((m) => ({ ...m, [iinPrefix]: r }));
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [iinPrefix, iinMap]);
+
+  type IinGate =
+    | { state: 'off' | 'idle' | 'unavailable' }
+    | { state: 'loading' }
+    | { state: 'ok'; info: CardIinInfo; text: string }
+    | { state: 'blocked'; message: string };
+  const getIinGate = (digits: string): IinGate => {
+    const o = cardFormOptsRef.current;
+    if (!o?.onTestCard) return { state: 'off' };
+    const prefix = iinPrefixFor(digits);
+    if (!prefix) return { state: 'idle' };
+    const r = iinMap[prefix];
+    if (!r) return { state: 'loading' };
+    if (r.status === 'unavailable') return { state: 'unavailable' };
+    if (r.status === 'not_found') {
+      // Dev/staging test numbers (8-digit prefix) are allowed even when the lookup does not know them.
+      if (isTestCardAllowed() && prefix.length === 8) return { state: 'unavailable' };
+      return { state: 'blocked', message: 'We could not recognise this card number.' };
+    }
+    const info = r.info;
+    if (info.type === 'debit' || info.type === 'prepaid') {
+      return { state: 'blocked', message: 'Cikka Pay supports credit cards only' };
+    }
+    const expectedId = bankIdFromName(o.lockedBank?.name);
+    if (info.bankId && expectedId && info.bankId !== expectedId) {
+      const last4 = String(o.lockedBank?.last4 || '').replace(/\D/g, '').slice(-4);
+      return {
+        state: 'blocked',
+        message: `This looks like a ${info.issuerName || 'different bank'} card, but you selected ${o.lockedBank?.name}.${last4 ? ` Enter the card ending in ${last4}.` : ''}`,
+      };
+    }
+    const typeLabel = info.type === 'credit' ? 'Credit card' : '';
+    return { state: 'ok', info, text: [info.issuerName, typeLabel].filter(Boolean).join(' · ') };
+  };
+
   const insets = useSafeAreaInsets();
   const [kbHeight, setKbHeight] = useState(0);
   const [overlayHeight, setOverlayHeight] = useState(0);
@@ -554,7 +630,8 @@ export const RazorpayCustomBridge = React.forwardRef<
   };
 
   const dispatchCustomPayment = (payload: CustomCheckoutPaymentPayload, verifyExtra: Record<string, any> = {}) => {
-    verifyExtraRef.current = verifyExtra;
+    // The server decides persistence: it saves a token only when this explicit flag is true (and by the real card type).
+    verifyExtraRef.current = { ...verifyExtra, save_card: payload.method === 'card' && Boolean(payload.saveCard) };
     orderIdRef.current = payload.order.order_id;
     preferredUpiAppRef.current = payload.method === 'upi' ? (payload.upiApp || null) : null;
     const baseApi = getActiveBaseUrl();
@@ -623,10 +700,30 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardFormError('Please enter a valid card number.');
       return;
     }
-    // TEMPORARY (no BIN/IIN lookup yet): a Card Art test card skips Razorpay tokenisation entirely.
+    const iinGate = getIinGate(digits);
+    if (iinGate.state === 'loading') return;
+    if (iinGate.state === 'blocked') {
+      setCardFormError(iinGate.message);
+      return;
+    }
+    const iinInfo = iinGate.state === 'ok' ? iinGate.info : null;
+    // Card Art test cards (non-production builds only): a test card skips Razorpay tokenisation entirely.
     // The number is only matched on the device; it is never sent anywhere.
     const testCard = opts.onTestCard ? testCardArtFor(digits) : undefined;
     if (testCard) {
+      // Test cards are accepted only with expiry 12/28 and CVV 123.
+      if (cardExpiry.trim() !== '12/28' || cardCvv.replace(/\D/g, '') !== '123') {
+        setCardFormError('Test cards use expiry 12/28 and CVV 123.');
+        return;
+      }
+      // The card art must be unlocked by the card the user tapped: the typed number's last 4 digits
+      // have to match the Cikka Pay card (same rule the backend enforces for real cards).
+      const expectedLast4 = String(opts.lockedBank?.last4 || '').replace(/\D/g, '').slice(-4);
+      const typedLast4 = digits.slice(-4);
+      if (expectedLast4.length === 4 && typedLast4 !== expectedLast4) {
+        setCardFormError(`That card ends in ${typedLast4}, not ${expectedLast4}. Please enter the card ending in ${expectedLast4}.`);
+        return;
+      }
       const onTestCard = opts.onTestCard!;
       cardFormOptsRef.current = null;
       pendingSavedCardRef.current = null;
@@ -638,7 +735,7 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardCvv('');
       setCardName('');
       setSaveCard(false);
-      onTestCard(testCard);
+      onTestCard(testCard, iinInfo);
       return;
     }
     const exp =cardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
@@ -674,6 +771,7 @@ export const RazorpayCustomBridge = React.forwardRef<
     setCardFormError('');
     setCardSubmitting(true);
     try {
+      opts.onIinInfo?.(iinInfo);
       const orderInfo = await opts.onRequestOrder();
       pendingSavedCardRef.current = saveCard
         ? {
@@ -681,7 +779,11 @@ export const RazorpayCustomBridge = React.forwardRef<
             expiry_month: exp[1],
             expiry_year: exp[2],
             name: holderName.toUpperCase(),
-            bankName: selectedBank?.name || 'Card',
+            bankName:
+              (bankManual ? selectedBank?.name : detBank?.name || detInfo?.issuerName) || 'Card',
+            // IIN type is only an early hint; after payment the server's saved_card.cardType is authoritative.
+            cardType: detInfo?.type,
+            network: detectMode && !bankManual ? toAppNetwork(detInfo?.network) : detectMode ? toAppNetwork(detInfo?.network) : undefined,
           }
         : null;
       dispatchCustomPayment(
@@ -726,6 +828,7 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardCvv('');
       setCardName(options.defaultName || '');
       setSelectedBank(resolveLockedBank(options.lockedBank) || CIKKA_BANKS[0]);
+      setBankManual(false);
       setSaveCard(Boolean(options.forceSaveCard));
       setCardFormError('');
       setCardSubmitting(false);
@@ -856,112 +959,50 @@ export const RazorpayCustomBridge = React.forwardRef<
   const kbPad = kbHeight > 0 && !windowResized ? kbHeight : 0;
   const usableHeight = (overlayHeight > 0 ? overlayHeight : screenHeight) - kbPad - Math.max(insets.top, 24) - 12;
 
-  return (
-    <View
-      pointerEvents={challengeVisible ? 'auto' : 'none'}
-      onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}
-      style={[
-        challengeVisible ? styles.fullscreenOverlay : styles.hiddenBridge,
-        challengeVisible && kbPad > 0 ? { paddingBottom: kbPad } : null,
-        challengeVisible && !cardFormMode ? { backgroundColor: 'rgba(9, 9, 15, 0.48)' } : null,
+  const cardFormModalVisible = challengeVisible && cardFormMode && !verifying;
+  const webOverlayVisible = challengeVisible && (!cardFormMode || verifying);
+
+  const renderCardFormContent = () => (
+    <ScrollView
+      ref={cardScrollRef}
+      onContentSizeChange={() => {
+        if (kbHeight > 0) cardScrollRef.current?.scrollToEnd({ animated: true });
+      }}
+      contentContainerStyle={[
+        styles.cardFormScroll,
+        { paddingBottom: kbHeight > 0 ? 18 + Math.max(insets.bottom, 28) : Math.max(insets.bottom, 24) },
       ]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      bounces={false}
     >
-      {challengeVisible && cardFormMode ? <CikkaBlurBackdrop /> : null}
-      <Animated.View
-        style={[
-          styles.modalContainer,
-          cardFormMode
-            ? {
-              height: undefined,
-              maxHeight: kbHeight > 0 ? Math.max(260, usableHeight) : '88%',
-            }
-            : kbHeight > 0
-              ? {
-                height: Math.max(260, usableHeight),
-              }
-              : null,
-          { transform: [{ translateY: slideAnim }] },
-        ]}
-      >
-        {cardFormMode ? (
-          <View style={styles.cardVerifyHandleWrap}>
-            <View style={styles.dragHandle} />
-          </View>
-        ) : (
-          <View style={styles.sheetTopBar}>
-            <View style={styles.dragHandle} />
-            {!verifying && (
-              <TouchableOpacity
-                onPress={() => {
-                  pendingCreateDataRef.current = null;
-                  bridgeReadyRef.current = false;
-                  setBridgeKey((k) => k + 1);
-                  setVerifying(false);
-                  if (cardFormOptsRef.current && cardNumber.trim().length > 0) {
-                    setCardFormError('');
-                    setCardSubmitting(false);
-                    setCardFormMode(true);
-                    setChallengeVisible(true);
-                    return;
-                  }
-                  setChallengeVisible(false);
-                  setCardFormMode(false);
-                  onCancel?.();
-                }}
-                style={styles.closeBtn}
-              >
-                <CikkaIcon name="X" size={19} color="#475569" />
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
+      <View style={styles.sheetHeaderRow}>
+        <Text style={styles.sheetTitle}>{cardFormOptsRef.current?.title || 'Pay with Card'}</Text>
+        <TouchableOpacity
+          onPress={() => {
+            if (cardSubmitting) return;
+            cardFormOptsRef.current = null;
+            pendingSavedCardRef.current = null;
+            setCardNumber('');
+            setCardExpiry('');
+            setCardCvv('');
+            setCardName('');
+            setSaveCard(false);
+            setChallengeVisible(false);
+            setVerifying(false);
+            setCardFormMode(false);
+            bridgeReadyRef.current = false;
+            setBridgeKey((k) => k + 1);
+            onCancel?.();
+          }}
+          activeOpacity={0.7}
+          disabled={cardSubmitting}
+        >
+          <Text style={styles.cancelText}>Cancel</Text>
+        </TouchableOpacity>
+      </View>
 
-        {verifying ? (
-          <View style={styles.loadingWrap}>
-            <CikkaLogoFillLoader />
-            <Text style={styles.loadingText}>{statusText}</Text>
-          </View>
-        ) : cardFormMode ? (
-          <ScrollView
-            ref={cardScrollRef}
-            onContentSizeChange={() => {
-              if (kbHeight > 0) cardScrollRef.current?.scrollToEnd({ animated: true });
-            }}
-            contentContainerStyle={[
-              styles.cardFormScroll,
-              { paddingBottom: kbHeight > 0 ? 18 + Math.max(insets.bottom, 28) : Math.max(insets.bottom, 24) },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-          >
-            <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle}>{cardFormOptsRef.current?.title || 'Pay with Card'}</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  if (cardSubmitting) return;
-                  cardFormOptsRef.current = null;
-                  pendingSavedCardRef.current = null;
-                  setCardNumber('');
-                  setCardExpiry('');
-                  setCardCvv('');
-                  setCardName('');
-                  setSaveCard(false);
-                  setChallengeVisible(false);
-                  setVerifying(false);
-                  setCardFormMode(false);
-                  bridgeReadyRef.current = false;
-                  setBridgeKey((k) => k + 1);
-                  onCancel?.();
-                }}
-                activeOpacity={0.7}
-                disabled={cardSubmitting}
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.sheetForm}>
+      <View style={styles.sheetForm}>
               {cardFormOptsRef.current?.lockedBank ? (
                 <>
                   <Text style={styles.fieldLabel}>CARD</Text>
@@ -977,43 +1018,7 @@ export const RazorpayCustomBridge = React.forwardRef<
                     ) : null}
                   </View>
                 </>
-              ) : (
-                <>
-                <Text style={styles.fieldLabel}>SELECT BANK</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.bankChipsScroll}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {CIKKA_BANKS.map((bank) => {
-                    const active = selectedBank.id === bank.id;
-                    return (
-                      <TouchableOpacity
-                        key={bank.id}
-                        style={[styles.bankChip, active && styles.bankChipActive]}
-                        onPress={() => {
-                          setSelectedBank(bank);
-                          if (cardFormError) setCardFormError('');
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        {bank.logoSource ? (
-                          <Image
-                            source={bank.logoSource}
-                            style={styles.bankChipLogo}
-                            resizeMode="contain"
-                          />
-                        ) : null}
-                        <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
-                          {bank.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-                  </>
-              )}
+              ) : null}
 
               <Text style={styles.fieldLabel}>
                 {/^3[47]/.test(cardNumber.replace(/\D/g, '')) ? '15-DIGIT CARD NUMBER' : '16-DIGIT CARD NUMBER'}
@@ -1021,9 +1026,13 @@ export const RazorpayCustomBridge = React.forwardRef<
               <View style={styles.cardNumberRow}>
                 <TextInput
                   style={styles.cardNumberInput}
-                  placeholder="4532 8910 2345 4820"
+                  placeholder="0000 0000 0000 0000"
                   placeholderTextColor="#94a3b8"
                   keyboardType="number-pad"
+                  autoComplete="off"
+                  autoCorrect={false}
+                  textContentType="none"
+                  importantForAutofill="no"
                   maxLength={19}
                   value={cardNumber}
                   onChangeText={(txt) => {
@@ -1046,25 +1055,22 @@ export const RazorpayCustomBridge = React.forwardRef<
                   returnKeyType="next"
                   onSubmitEditing={() => cardExpiryRef.current?.focus()}
                 />
-                {(() => {
-                  const d = cardNumber.replace(/\D/g, '');
-                  let net: string | null = null;
-                  if (/^4/.test(d)) {
-                    net = 'VISA';
-                  } else if (/^(5[1-5]|2(2[2-9]|[3-6]|7[01]|720))/.test(d)) {
-                    net = 'MASTERCARD';
-                  } else if (/^(60|65|81|82|508)/.test(d)) {
-                    net = 'RUPAY';
-                  } else if (/^3[47]/.test(d)) {
-                    net = 'AMEX';
-                  }
-                  return net ? (
-                    <View style={styles.networkPill}>
-                      <Text style={styles.networkPillText}>{net}</Text>
-                    </View>
-                  ) : null;
-                })()}
+                {detectMode && detLoading ? (
+                  <ActivityIndicator size="small" color="#94a3b8" />
+                ) : detectMode && detBank?.logoSource ? (
+                  <Animated.View style={{ opacity: detFade }}>
+                    <Image source={detBank.logoSource} style={{ width: 34, height: 26 }} resizeMode="contain" />
+                  </Animated.View>
+                ) : null}
               </View>
+
+              {(() => {
+                const g = getIinGate(cardNumber.replace(/\D/g, ''));
+                if (g.state === 'loading') return <Text style={styles.iinStatus}>Checking card...</Text>;
+                if (g.state === 'ok') return g.text ? <Text style={styles.iinStatus}>{g.text}</Text> : null;
+                if (g.state === 'blocked') return <Text style={styles.errorText}>{g.message}</Text>;
+                return null;
+              })()}
 
               <View style={styles.rowInputs}>
                 <View style={{ flex: 1 }}>
@@ -1075,6 +1081,9 @@ export const RazorpayCustomBridge = React.forwardRef<
                     placeholder="MM/YY"
                     placeholderTextColor="#94a3b8"
                     keyboardType="number-pad"
+                    autoComplete="off"
+                    textContentType="none"
+                    importantForAutofill="noExcludeDescendants"
                     maxLength={5}
                     value={cardExpiry}
                     onChangeText={(txt) => {
@@ -1101,6 +1110,9 @@ export const RazorpayCustomBridge = React.forwardRef<
                         placeholder={isAmexCard ? '••••' : '•••'}
                         placeholderTextColor="#94a3b8"
                         keyboardType="number-pad"
+                        autoComplete="off"
+                        textContentType="none"
+                        importantForAutofill="noExcludeDescendants"
                         secureTextEntry
                         maxLength={cvvMax}
                         value={cardCvv}
@@ -1130,6 +1142,9 @@ export const RazorpayCustomBridge = React.forwardRef<
                   autoCapitalize="characters"
                   autoCorrect={false}
                   spellCheck={false}
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="no"
                   value={cardName}
                   onChangeText={(txt) => {
                     setCardName(txt.toUpperCase());
@@ -1154,28 +1169,145 @@ export const RazorpayCustomBridge = React.forwardRef<
                 </Text>
               </TouchableOpacity>
               ) : null}
+              {!cardFormOptsRef.current?.forceSaveCard && (detInfo?.type === 'debit' || detInfo?.type === 'prepaid') ? (
+                <Text style={styles.debitSaveNote}>Debit cards are saved for Mall checkout only, not in Cikka Pay.</Text>
+              ) : null}
 
               {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
 
-              <TouchableOpacity
-                style={[styles.payBtn, cardSubmitting && { opacity: 0.7 }]}
-                onPress={handleCardFormSubmit}
-                disabled={cardSubmitting}
-                activeOpacity={0.88}
-              >
-                {cardSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.payBtnText}>
-                    {cardFormOptsRef.current?.submitLabel || `Pay ₹${Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        ) : null}
+              {(() => {
+                const digits = cardNumber.replace(/\D/g, '');
+                const isAmex = /^3[47]/.test(digits);
+                const hasValidCardLen = isAmex
+                  ? digits.length === 15
+                  : digits.length >= 13 && digits.length <= 16;
+                const hasExpiry = /^\d{2}\/\d{2}$/.test(cardExpiry.trim());
+                const hasCvv = cardCvv.replace(/\D/g, '').length === (isAmex ? 4 : 3);
+                const hasName = (cardName || cardFormOptsRef.current?.defaultName || '').trim().length >= 2;
+                const isFormComplete = hasValidCardLen && hasExpiry && hasCvv && hasName;
+                const iinState = getIinGate(digits).state;
+                const isDisabled = cardSubmitting || !isFormComplete || iinState === 'loading' || iinState === 'blocked';
+                return (
+                  <TouchableOpacity
+                    style={[styles.payBtn, isDisabled && styles.payBtnDisabled]}
+                    onPress={handleCardFormSubmit}
+                    disabled={isDisabled}
+                    activeOpacity={0.88}
+                  >
+                    {cardSubmitting ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={[styles.payBtnText, !isFormComplete && styles.payBtnTextDisabled]}>
+                        {cardFormOptsRef.current?.submitLabel || `Pay ₹${Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })()}
+      </View>
+    </ScrollView>
+  );
 
-        {!verifying && (
+  return (
+    <>
+      <Modal
+        visible={cardFormModalVisible}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={() => {
+          if (cardSubmitting) return;
+          cardFormOptsRef.current = null;
+          pendingSavedCardRef.current = null;
+          setCardNumber('');
+          setCardExpiry('');
+          setCardCvv('');
+          setCardName('');
+          setSaveCard(false);
+          setChallengeVisible(false);
+          setVerifying(false);
+          setCardFormMode(false);
+          bridgeReadyRef.current = false;
+          setBridgeKey((k) => k + 1);
+          onCancel?.();
+        }}
+      >
+        <View
+          onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}
+          style={[
+            styles.fullscreenOverlay,
+            { backgroundColor: 'rgba(9, 9, 15, 0.48)' },
+            kbPad > 0 ? { paddingBottom: kbPad } : null,
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.modalContainer,
+              {
+                height: undefined,
+                maxHeight: kbHeight > 0 ? Math.max(260, usableHeight) : '88%',
+                transform: [{ translateY: slideAnim }],
+              },
+            ]}
+          >
+            <View style={styles.cardVerifyHandleWrap}>
+              <View style={styles.dragHandle} />
+            </View>
+            {renderCardFormContent()}
+          </Animated.View>
+        </View>
+      </Modal>
+
+      <View
+        pointerEvents={webOverlayVisible ? 'auto' : 'none'}
+        style={[
+          webOverlayVisible ? styles.fullscreenOverlay : styles.hiddenBridge,
+          webOverlayVisible && kbPad > 0 ? { paddingBottom: kbPad } : null,
+          webOverlayVisible ? { backgroundColor: 'rgba(9, 9, 15, 0.48)' } : null,
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.modalContainer,
+            kbHeight > 0 ? { height: Math.max(260, usableHeight) } : null,
+            { transform: [{ translateY: slideAnim }] },
+          ]}
+        >
+          <View style={styles.sheetTopBar}>
+            <View style={styles.dragHandle} />
+            {!verifying && (
+              <TouchableOpacity
+                onPress={() => {
+                  pendingCreateDataRef.current = null;
+                  bridgeReadyRef.current = false;
+                  setBridgeKey((k) => k + 1);
+                  setVerifying(false);
+                  if (cardFormOptsRef.current && cardNumber.trim().length > 0) {
+                    setCardFormError('');
+                    setCardSubmitting(false);
+                    setCardFormMode(true);
+                    setChallengeVisible(true);
+                    return;
+                  }
+                  setChallengeVisible(false);
+                  setCardFormMode(false);
+                  onCancel?.();
+                }}
+                style={styles.closeBtn}
+              >
+                <CikkaIcon name="X" size={19} color="#475569" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {verifying ? (
+            <View style={styles.loadingWrap}>
+              <CikkaLogoFillLoader />
+              <Text style={styles.loadingText}>{statusText}</Text>
+            </View>
+          ) : null}
+
+          {!verifying && (
           <NativeWebViewComponent
             key={bridgeKey}
             ref={webViewRef}
@@ -1240,9 +1372,10 @@ export const RazorpayCustomBridge = React.forwardRef<
             nestedScrollEnabled={false}
             style={cardFormMode ? { width: 0, height: 0, opacity: 0 } : styles.webview}
           />
-        )}
-      </Animated.View>
-    </View>
+          )}
+        </Animated.View>
+      </View>
+    </>
   );
 });
 
@@ -1485,6 +1618,20 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 16,
   },
+  debitSaveNote: {
+    fontSize: 11,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748b',
+    lineHeight: 15,
+    marginTop: -4,
+    marginBottom: 8,
+  },
+  iinStatus: {
+    color: '#64748b',
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    marginTop: 2,
+  },
   errorText: {
     color: '#dc2626',
     fontSize: 12,
@@ -1503,6 +1650,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 12,
     elevation: 4,
+  },
+  payBtnDisabled: {
+    backgroundColor: '#d4d4d8',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  payBtnTextDisabled: {
+    color: '#71717a',
   },
   payBtnText: {
     color: '#ffffff',

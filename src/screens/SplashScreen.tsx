@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View, Image, Animated, Dimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-
-const { width } = Dimensions.get('window');
+import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 export interface SplashScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -10,7 +8,15 @@ export interface SplashScreenProps {
   data?: any;
 }
 
+// Timings mirror the approved design (All V.1.0.0.html):
+//   logo     : fade + scale 0.85 -> 1, 1.5s ease-out, after 0.2s
+//   wordmark : fade + rise 8px -> 0,  1.2s ease-out, after 0.6s
+const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
+const NAVIGATE_AFTER_MS = 2400;
+
 export default function SplashScreen({ onNavigate }: SplashScreenProps) {
+  const { width, height } = useWindowDimensions();
+  const logoOpacity = useState(() => new Animated.Value(0))[0];
   const logoScale = useState(() => new Animated.Value(0.85))[0];
   const textOpacity = useState(() => new Animated.Value(0))[0];
   const textTranslateY = useState(() => new Animated.Value(8))[0];
@@ -21,58 +27,70 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
   }, [onNavigate]);
 
   useEffect(() => {
-    // Animations
-    Animated.parallel([
-      Animated.timing(logoScale, {
-        toValue: 1,
-        duration: 1200,
-        useNativeDriver: true,
-      }),
-      Animated.sequence([
-        Animated.delay(400),
-        Animated.parallel([
-          Animated.timing(textOpacity, {
-            toValue: 1,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(textTranslateY, {
-            toValue: 0,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-        ]),
+    const logo = Animated.sequence([
+      Animated.delay(200),
+      Animated.parallel([
+        Animated.timing(logoOpacity, { toValue: 1, duration: 1500, easing: EASE_OUT, useNativeDriver: true }),
+        Animated.timing(logoScale, { toValue: 1, duration: 1500, easing: EASE_OUT, useNativeDriver: true }),
       ]),
-    ]).start();
+    ]);
+    const text = Animated.sequence([
+      Animated.delay(600),
+      Animated.parallel([
+        Animated.timing(textOpacity, { toValue: 1, duration: 1200, easing: EASE_OUT, useNativeDriver: true }),
+        Animated.timing(textTranslateY, { toValue: 0, duration: 1200, easing: EASE_OUT, useNativeDriver: true }),
+      ]),
+    ]);
+    Animated.parallel([logo, text]).start();
 
-    // Auto-navigate after splash animation finishes if callback provided
-    const timer = setTimeout(() => {
-      onNavigateRef.current?.('onboarding');
-    }, 2000);
-
+    // Auto-navigate after the animation finishes if a callback was provided
+    const timer = setTimeout(() => onNavigateRef.current?.('onboarding'), NAVIGATE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [logoOpacity, logoScale, textOpacity, textTranslateY]);
+
+  // CSS: radial-gradient(circle at center, #000 40%, rgba(139,92,246,.2) 130%) over #000.
+  // At the far corner (100%) that works out to roughly rgb(19,12,33).
+  const radius = Math.sqrt(width * width + height * height) / 2;
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        colors={['#1a0f30', '#050507', '#1a0f30']}
-        locations={[0, 0.5, 1.0]}
-        style={StyleSheet.absoluteFill}
-      />
-      
-      <Animated.View style={[styles.content, { transform: [{ scale: logoScale }] }]}>
-        <View style={styles.logoWrapper}>
-          <Image
-            source={require('../../assets/images/image.png')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-        </View>
-        
-        <Animated.View style={{ opacity: textOpacity, transform: [{ translateY: textTranslateY }] }}>
-          <Text style={styles.tagline}>YOUR CREDIT CARDS, SMARTER.</Text>
-        </Animated.View>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="bg" cx={width / 2} cy={height / 2} r={radius} gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#000000" />
+            <Stop offset="0.4" stopColor="#000000" />
+            <Stop offset="1" stopColor="rgb(19,12,33)" />
+          </RadialGradient>
+        </Defs>
+        <Rect x={0} y={0} width={width} height={height} fill="url(#bg)" />
+      </Svg>
+
+      <Animated.View style={{ opacity: logoOpacity, transform: [{ scale: logoScale }] }}>
+        <Image source={require('../../assets/images/cikka-logo.png')} style={styles.logo} resizeMode="contain" />
+      </Animated.View>
+
+      <Animated.View style={[styles.wordmark, { opacity: textOpacity, transform: [{ translateY: textTranslateY }] }]}>
+        <Svg width={150} height={36}>
+          <Defs>
+            <LinearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#e9d5ff" />
+              <Stop offset="0.5" stopColor="#a855f7" />
+              <Stop offset="1" stopColor="#6b21a8" />
+            </LinearGradient>
+          </Defs>
+          <SvgText
+            x={79}
+            y={27}
+            textAnchor="middle"
+            fontFamily="Poppins-Medium"
+            fontSize={24}
+            fontWeight="500"
+            letterSpacing={8}
+            fill="url(#word)"
+          >
+            CIKKA
+          </SvgText>
+        </Svg>
       </Animated.View>
     </View>
   );
@@ -81,39 +99,18 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#050507',
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  content: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoWrapper: {
-    width: 180,
-    height: 180,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 24,
+    gap: 16,
   },
   logo: {
-    width: '100%',
-    height: '100%',
+    width: 110,
+    height: 110,
+    borderRadius: 22,
   },
-  brandText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#fff',
-    letterSpacing: 8,
-    textAlign: 'center',
-    marginVertical: 4,
-  },
-  tagline: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.4)',
-    letterSpacing: 4,
-    textAlign: 'center',
-    marginTop: 4,
+  wordmark: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

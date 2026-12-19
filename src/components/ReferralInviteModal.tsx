@@ -11,9 +11,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ReferralInviteContent, buildReferralInviteHtml } from './ReferralInviteContent';
 import { WebView } from 'react-native-webview';
-import { ApplyReferralCodeRow } from './ApplyReferralCodeRow';
+import { ReferralInviteContent, buildReferralInviteHtml } from './ReferralInviteContent';
 
 import { runTry } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -126,7 +125,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
     return <ReferralWebViewWarmup referralCode={referralCode} />;
   }
 
-  const sheetHeight = Math.min(SCREEN_HEIGHT * 0.86, 700);
+  const sheetHeight = Math.min(SCREEN_HEIGHT * 0.73, 575);
 
   return (
     <Modal
@@ -167,7 +166,6 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
             referralCode={referralCode}
             onAction={handleAction}
           />
-          <ApplyReferralCodeRow ownCode={referralCode} />
         </Animated.View>
       </View>
     </Modal>
@@ -233,6 +231,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     borderRadius: 30,
     overflow: 'hidden',
-    backgroundColor: 'transparent',
+    backgroundColor: '#17171a',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
   },
 });

@@ -363,7 +363,8 @@ return (
                 startDelayMs={artApplyOnly ? 420 : 60}
                 ctaLabel="Got it"
                 headline={artApplyOnly ? 'Card art applied' : undefined}
-                subheadline={artApplyOnly ? 'Your card now shows its real design in Cikka Pay.' : undefined}
+                subheadline={artApplyOnly ? '' : undefined}
+                footerNote={artApplyOnly ? 'Card designs are stylized representations for visual identification only.' : undefined}
                 cardArt={cardDetails?.artId}
                 card={{
                   bankName: cardDetails?.bankName,

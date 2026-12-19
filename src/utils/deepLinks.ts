@@ -72,7 +72,7 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
 
   try {
     const trimmed = rawUrl.trim();
-    const isCustomScheme = /^cikkaapp:\/\//i.test(trimmed);
+    const isCustomScheme = /^(cikkaapp|cikka):\/\//i.test(trimmed);
     const isCikkaWeb = /^https?:\/\/(www\.)?cikka\.club(\/|$)/i.test(trimmed);
     if (!isCustomScheme && !isCikkaWeb) return null;
 
@@ -80,8 +80,10 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
     const queryParams: Record<string, string> = {};
 
     if (isCustomScheme) {
-      const withoutScheme = trimmed.replace(/^cikkaapp:\/\//i, '');
-      const [p, q] = withoutScheme.split('?');
+      const withoutScheme = trimmed.replace(/^(cikkaapp|cikka):\/\//i, '');
+      const qIdx = withoutScheme.indexOf('?');
+      const p = qIdx >= 0 ? withoutScheme.slice(0, qIdx) : withoutScheme;
+      const q = qIdx >= 0 ? withoutScheme.slice(qIdx + 1) : '';
       pathPart = p || '';
       if (q) {
         for (const pair of q.split('&')) {
@@ -109,6 +111,48 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
 
     const [head, second, third] = segments;
     const headLower = head.toLowerCase();
+
+    // cikka://pay, cikka://pay/bill/{bill_id}[?boost=golden_hour]
+    if (headLower === 'pay') {
+      const billId = (second || '').toLowerCase() === 'bill' ? third : undefined;
+      return {
+        pathname: '/(main)/(tabs)/pay',
+        params: { ...queryParams, ...(billId ? { cardRef: billId } : {}) },
+      };
+    }
+
+    // cikka://wallet/rewards (CI Points), cikka://wallet/main (cash wallet), cikka://wallet/vouchers/{id}
+    if (headLower === 'wallet') {
+      const sec = (second || '').toLowerCase();
+      if (sec === 'vouchers' || sec === 'voucher') {
+        return {
+          pathname: '/(main)/my-coupons',
+          params: { ...queryParams, ...(third ? { voucherId: third } : {}) },
+        };
+      }
+      if (sec === 'rewards') return { pathname: '/(main)/wallet', params: { ...queryParams, tab: 'points' } };
+      if (sec === 'main') return { pathname: '/(main)/wallet', params: { ...queryParams, tab: 'cashback' } };
+      return { pathname: '/(main)/wallet', params: queryParams };
+    }
+
+    // cikka://profile/kyc → profile details drawer (no dedicated KYC/PAN screen exists)
+    if (headLower === 'profile' && (second || '').toLowerCase() === 'kyc') {
+      return { pathname: '/(main)/profile', params: { ...queryParams, openDrawer: 'detail', section: 'kyc' } };
+    }
+
+    // cikka://mall/product/{id}, mall/collection/{slug}, mall/events/{id}
+    if (headLower === 'mall' && second) {
+      const sec = second.toLowerCase();
+      if (sec === 'product' && third) {
+        return { pathname: '/(main)/mall-product', params: { ...queryParams, id: third } };
+      }
+      if (sec === 'collection' || sec === 'collections') {
+        return { pathname: '/(main)/(tabs)/mall', params: { ...queryParams, ...(third ? { collection: third } : {}) } };
+      }
+      if (sec === 'events' || sec === 'event') {
+        return { pathname: '/(main)/(tabs)/mall', params: { ...queryParams, ...(third ? { eventId: third } : {}) } };
+      }
+    }
 
     // /invite-:code or /invite/:code
     if (headLower === 'invite' || headLower.startsWith('invite-')) {

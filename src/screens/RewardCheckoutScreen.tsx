@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'expo-router';
+import { useAppResumeGuard } from '@/utils/useAppResumeGuard';
 import {
   StyleSheet,
   Text,
@@ -139,7 +140,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         name: wc.bankName || wc.name || 'Card',
         bankName: wc.bankName || wc.name || 'Card',
         last: cleanLast4,
-        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'VISA').toUpperCase(),
+        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'UNKNOWN').toUpperCase(),
         dueText: 'Credit card',
       };
     });
@@ -227,6 +228,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // Keyboard avoidance & synchronized upper hero shrink + auto-scroll
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const isResuming = useAppResumeGuard(keyboardShiftAnim);
   const [currentKeyboardHeight, setCurrentKeyboardHeight] = useState(0);
   const currentKeyboardHeightRef = useRef(0);
   const checkoutScrollRef = useRef<ScrollView>(null);
@@ -492,7 +494,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           scrollFocusTimerRef.current = null;
         }
         setCurrentKeyboardHeight(0);
-        Animated.timing(keyboardShiftAnim, {
+        if (isResuming()) {
+          keyboardShiftAnim.stopAnimation();
+          keyboardShiftAnim.setValue(0);
+        } else Animated.timing(keyboardShiftAnim, {
           toValue: 0,
           duration: Platform.OS === 'ios' ? (e.duration || 250) : 200,
           useNativeDriver: true,
@@ -547,7 +552,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     let isMounted = true;
     const fetchSavedCards = async () => {
       try {
-        const res = await apiRequest<{ success: boolean; cards?: any[] }>('/cards/saved');
+        const res = await apiRequest<{ success: boolean; cards?: any[] }>('/cards/saved?scope=mall');
         if (isMounted && res.success && res.cards && res.cards.length > 0) {
           const mapped: CardItem[] = res.cards
             .filter((c: any) => c && c.id && (!c.status || String(c.status).toUpperCase() === 'ACTIVE'))
@@ -2002,7 +2007,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       >
         <CikkaBlurBackdrop
           blurIntensity={Platform.OS === 'ios' ? 25 : 18}
-          darkness="rgba(5, 8, 6, 0.65)"
+          darkness="rgba(5, 8, 6, 0.5)"
+          inModal
           style={styles.sheetOverlay}
           onPress={closeAddressSheet}
         />

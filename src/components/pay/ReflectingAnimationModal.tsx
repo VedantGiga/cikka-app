@@ -380,9 +380,9 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
 
   const activeBank = bank || CIKKA_BANKS[0];
   const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(0, 4);
-  const displayLast4 = cleanLast4 ? cleanLast4.padEnd(4, '•').slice(0, 4) : '4820';
+  const displayLast4 = cleanLast4 ? cleanLast4.padEnd(4, '•').slice(0, 4) : '••••';
   const displayCardholder = cardholder ? cardholder.toUpperCase() : 'CIKKA MEMBER';
-  const displayExpiry = expiry || '12/28';
+  const displayExpiry = expiry || '••/••';
 
   const unitW = Math.min(screenWidth || 390, 440);
   const isTablet = Math.min(screenWidth, screenHeight) >= 560;

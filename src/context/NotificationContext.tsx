@@ -4,13 +4,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
-import { dueMilestoneToday, dueReminderText, reminderAmount, reminderDueDate } from '@/services/dueReminders';
 import {
   presentLocalOSNotification,
   registerForPushNotificationsAsync,
   subscribeToForegroundPushReceipts,
   unregisterPushTokenAsync,
 } from '@/services/pushNotifications.service';
+import { trackNotificationOpened } from '@/utils/notificationNavigation';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 
 /**
@@ -41,6 +41,9 @@ export interface NotificationItem {
   actionScreen?: string;
   actionParams?: Record<string, any>;
   actionText?: string;
+  /** Server-provided deep link (cikka://...) and priority (P0..P3); both optional. */
+  url?: string;
+  priority?: string;
 }
 
 export interface NotificationPreferences {
@@ -492,6 +495,8 @@ function normalizeServerNotification(raw: any): NotificationItem {
     actionScreen: typeof raw?.actionScreen === 'string' ? raw.actionScreen : undefined,
     actionParams: raw?.actionParams && typeof raw.actionParams === 'object' ? raw.actionParams : undefined,
     actionText: typeof raw?.actionText === 'string' ? raw.actionText : undefined,
+    url: typeof raw?.url === 'string' ? raw.url : (typeof raw?.metadata?.url === 'string' ? raw.metadata.url : undefined),
+    priority: typeof raw?.priority === 'string' ? raw.priority : (typeof raw?.metadata?.priority === 'string' ? raw.metadata.priority : undefined),
   });
 }
 
@@ -732,8 +737,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       fetchServerNotifications();
     });
 
+    // "App opened" signal: re-register the push token on every foreground (server tracks last-seen).
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        registerForPushNotificationsAsync().then((registered) => {
+          if (!cancelled && registered) pushTokenRef.current = registered;
+        }).catch(() => { });
+      }
+    });
+
     return () => {
       cancelled = true;
+      appStateSub.remove();
       unsubscribePushReceipts();
     };
   }, [token, activeUserId, fetchServerNotifications]);
@@ -890,75 +905,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       imageUrl: typeof newItem.metadata?.imageUrl === 'string' ? newItem.metadata.imageUrl : undefined,
     });
   }, [saveNotifications]);
-
-  // Re-evaluate bill due milestones on app resume and every minute (handles midnight rollover)
-  const [milestoneTick, setMilestoneTick] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setMilestoneTick(Date.now()), 60_000);
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setMilestoneTick(Date.now());
-    });
-    return () => {
-      clearInterval(interval);
-      sub.remove();
-    };
-  }, []);
-
-  // In-app Bill Due reminders on milestone days (10, 7, 5, 3, 2, 1 days before due). Unpaid bills only, deduped per
-  // (card, due date, milestone). Reads local card data only: never fetches a bill.
-  useEffect(() => {
-    if (!token || !activeUserId || !cards || cards.length === 0) return;
-    let cancelled = false;
-    const milestoneStorageKey = `@cikka_bill_due_milestones_v2_${activeUserId}`;
-
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(milestoneStorageKey);
-        const sentSet = new Set<string>(raw ? JSON.parse(raw) : []);
-        let changed = false;
-
-        for (const c of cards) {
-          if (cancelled) return;
-          const milestone = dueMilestoneToday(c);
-          if (milestone === null) continue;
-          const due = reminderDueDate(c);
-          const cycleKey = `${c.id}_${due ? due.getFullYear() + '-' + due.getMonth() + '-' + due.getDate() : ''}_d${milestone}`;
-          if (sentSet.has(cycleKey)) continue;
-
-          sentSet.add(cycleKey);
-          changed = true;
-
-          const bankLabel = c.bankName || c.name || 'Credit Card';
-          const text = dueReminderText(bankLabel, c.last4, reminderAmount(c), milestone);
-          addNotification({
-            category: 'bills',
-            type: 'BILL_DUE',
-            title: text.title,
-            desc: text.body,
-            actionText: 'Pay Bill Now',
-            actionScreen: 'pay',
-            metadata: {
-              type: 'BILL_DUE',
-              cardId: c.id,
-              bankName: bankLabel,
-              last4: c.last4,
-              daysRemaining: milestone,
-            },
-          });
-        }
-
-        if (changed && !cancelled) {
-          await AsyncStorage.setItem(milestoneStorageKey, JSON.stringify(Array.from(sentSet).slice(-200)));
-        }
-      } catch {
-        // Non-fatal
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [token, activeUserId, cards, milestoneTick, addNotification]);
 
   const updatePreferences = useCallback((updates: Partial<NotificationPreferences>) => {
     setPreferences((prev) => {

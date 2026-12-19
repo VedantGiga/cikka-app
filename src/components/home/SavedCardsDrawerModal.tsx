@@ -38,7 +38,6 @@ interface SavedCardItem {
   id: string;
   name: string;
   last: string;
-  limit: string;
   used: string;
   balance: string;
   dueText: string;
@@ -62,7 +61,7 @@ export default function SavedCardsDrawerModal({
   const [rendered, setRendered] = useState(visible);
 
   const defaultCardholder =
-    user?.name && !user.name.includes('DEV BYPASS')
+    user?.name
       ? user.name.toUpperCase()
       : 'CIKKA MEMBER';
 
@@ -75,7 +74,6 @@ export default function SavedCardsDrawerModal({
       id: c.id,
       name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
       last: c.last4 || '4821',
-      limit: c.limit || '1,50,000',
       used: c.used || '0',
       balance: c.balance || c.dueAmount || '₹0.00',
       dueText: c.dueText || 'Due in 4 days',
