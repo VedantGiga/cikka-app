@@ -70,7 +70,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   // Detect tablets/iPads by shortest viewport edge so all phones (portrait & landscape) remain untouched
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
   const isCompactTabletHeight = isTablet && windowHeight < 850;
-  const sceneScale = isTablet ? (isCompactTabletHeight ? 0.85 : 0.74) : 1;
+  const sceneScale = isTablet ? (isCompactTabletHeight ? 0.85 : 0.74) : 0.82;
 
   const [currentPage, setCurrentPage] = useState(0);
   const [renderedPage, setRenderedPage] = useState(0);
