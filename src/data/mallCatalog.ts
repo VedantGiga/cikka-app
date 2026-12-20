@@ -73,6 +73,7 @@ export interface CategoryPillItem {
   discount: string;
   topBgColor: string;
   bottomImage: string;
+  imageSource?: any;
   isSplit?: boolean;
   splitLeftImage?: string;
   splitRightImage?: string;
@@ -1635,16 +1636,18 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     name: 'Cosmetics',
     label: 'Cosmetics',
     discount: 'UP TO 45% REWARDS',
-    topBgColor: '#F5EBE1',
+    topBgColor: '#F5F5F7',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80', 400),
+    imageSource: require('../../assets/mall-categories/cosmetics.jpg'),
   },
   {
     id: 'Fashion',
     name: 'Fashion',
     label: 'Fashion',
     discount: 'UP TO 55% REWARDS',
-    topBgColor: '#E8EEF8',
+    topBgColor: '#F5F5F7',
     bottomImage: '',
+    imageSource: require('../../assets/mall-categories/fashion.jpg'),
     isSplit: true,
     splitLeftImage: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400&q=80', 300),
     splitRightImage: optimizeImageUrl('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80', 300),
@@ -1654,8 +1657,9 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     name: 'Bags',
     label: 'Bags',
     discount: 'UP TO 35% REWARDS',
-    topBgColor: '#E2ECE4',
+    topBgColor: '#F5F5F7',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80', 400),
+    imageSource: require('../../assets/mall-categories/bags.jpg'),
     titleColor: '#7C3AED',
   },
   {
@@ -1663,8 +1667,9 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     name: 'Shoes',
     label: 'Shoes',
     discount: 'UP TO 50% REWARDS',
-    topBgColor: '#FDF2F4',
+    topBgColor: '#F5F5F7',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 400),
+    imageSource: require('../../assets/mall-categories/shoes.jpg'),
   },
 ];
 

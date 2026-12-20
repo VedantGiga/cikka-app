@@ -2479,10 +2479,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   similarPointsBadge: {
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 9,
+    backgroundColor: 'transparent',
   },
   similarPointsBadgeText: {
     fontSize: 10.5,

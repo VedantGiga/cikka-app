@@ -23,8 +23,6 @@ export interface MallCategoriesScreenProps {
   onBack?: () => void;
 }
 
-const COSMETICS_LOCAL_IMAGE = require('../../assets/images/cosmetics-category.png');
-
 interface DisplayCategoryCard {
   id: string;
   label: string;
@@ -44,21 +42,11 @@ const EXTRA_CURATED_CATEGORIES: Omit<DisplayCategoryCard, 'productCount'>[] = [
     id: 'Electronics',
     label: 'Electronics',
     discount: 'UP TO 40% REWARDS',
-    topBgColor: '#EEF2FF',
-    titleColor: '#3730A3',
+    topBgColor: '#F5F5F7',
+    titleColor: '#0F172A',
+    imageSource: require('../../assets/mall-categories/electronics.jpg'),
     bottomImage: optimizeImageUrl(
       'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-      450
-    ),
-  },
-  {
-    id: 'Watches',
-    label: 'Watches',
-    discount: 'UP TO 35% REWARDS',
-    topBgColor: '#FEF3C7',
-    titleColor: '#92400E',
-    bottomImage: optimizeImageUrl(
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
       450
     ),
   },
@@ -66,21 +54,11 @@ const EXTRA_CURATED_CATEGORIES: Omit<DisplayCategoryCard, 'productCount'>[] = [
     id: 'Perfume',
     label: 'Perfumes',
     discount: 'UP TO 45% REWARDS',
-    topBgColor: '#FCE7F3',
-    titleColor: '#9D174D',
+    topBgColor: '#F5F5F7',
+    titleColor: '#0F172A',
+    imageSource: require('../../assets/mall-categories/perfumes.jpg'),
     bottomImage: optimizeImageUrl(
       'https://images.unsplash.com/photo-1541643600914-78b084683601?w=800&q=80',
-      450
-    ),
-  },
-  {
-    id: 'Beauty',
-    label: 'Beauty & Care',
-    discount: 'UP TO 40% REWARDS',
-    topBgColor: '#ECFDF5',
-    titleColor: '#065F46',
-    bottomImage: optimizeImageUrl(
-      'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
       450
     ),
   },
@@ -145,6 +123,7 @@ export default function MallCategoriesScreen({
       'perfume',
       'perfumes',
       'beauty',
+      'rewards',
       'credit_card',
       'all',
     ]);
@@ -155,7 +134,7 @@ export default function MallCategoriesScreen({
       discount: item.discount,
       topBgColor: item.topBgColor,
       titleColor: item.titleColor,
-      imageSource: item.id.toLowerCase() === 'cosmetic' ? COSMETICS_LOCAL_IMAGE : undefined,
+      imageSource: item.imageSource,
       bottomImage: item.isSplit
         ? item.splitLeftImage ||
         optimizeImageUrl(
@@ -306,13 +285,16 @@ export default function MallCategoriesScreen({
                   <Image
                     source={cat.imageSource || { uri: cat.bottomImage }}
                     style={styles.circleImage}
-                    contentFit={cat.imageSource ? 'contain' : 'cover'}
+                    contentFit="cover"
                     transition={0}
                     cachePolicy="memory-disk"
                   />
                 </View>
-                <Text style={styles.cardTitle} numberOfLines={2}>
+                <Text style={styles.cardTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                   {cat.label}
+                </Text>
+                <Text style={styles.cardOffer} numberOfLines={1}>
+                  {cat.discount.replace(/\s*REWARDS/i, '')}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -418,23 +400,36 @@ const styles = StyleSheet.create({
   circleImageWrap: {
     width: 88,
     height: 88,
-    borderRadius: 20,
+    borderRadius: 22,
     overflow: 'hidden',
-    backgroundColor: 'transparent',
+    backgroundColor: '#F5F5F7',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#240A4C',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
   circleImage: {
     width: '100%',
     height: '100%',
   },
   cardTitle: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#1E293B',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
     textAlign: 'center',
     marginTop: 8,
-    lineHeight: 18,
+    lineHeight: 17,
+  },
+  cardOffer: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#7C3AED',
+    textAlign: 'center',
+    marginTop: 2,
+    letterSpacing: 0.2,
   },
   emptyCard: {
     backgroundColor: '#F8FAFC',

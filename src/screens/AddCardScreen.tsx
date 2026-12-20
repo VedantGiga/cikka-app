@@ -88,6 +88,50 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   // Numbers the user can link a card with: main number, plus their verified alternate number.
   const [alternatePhone, setAlternatePhone] = useState<string | null>(null);
   const [useAlternate, setUseAlternate] = useState(false);
+  const isKeyboardOpenRef = useRef(false);
+  const closePendingRef = useRef(false);
+  const closeTimerRef = useRef<any>(null);
+
+  const finishClose = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    closePendingRef.current = false;
+    onBack?.();
+  };
+
+  const handleClose = () => {
+    const kbdVisible =
+      isKeyboardOpenRef.current ||
+      Boolean(last4Ref.current?.isFocused?.()) ||
+      Boolean(typeof (Keyboard as any).isVisible === 'function' && (Keyboard as any).isVisible());
+
+    last4Ref.current?.blur();
+    Keyboard.dismiss();
+
+    if (!kbdVisible) {
+      finishClose();
+      return;
+    }
+
+    if (closePendingRef.current) return;
+    closePendingRef.current = true;
+    closeTimerRef.current = setTimeout(() => {
+      finishClose();
+    }, 160);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      Keyboard.dismiss();
+    };
+  }, []);
+
   useEffect(() => {
     getProfileCompletion()
       .then((st) => {
@@ -192,11 +236,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
+      isKeyboardOpenRef.current = true;
       setKeyboardHeight(e.endCoordinates.height);
       animateSheetExpansion(true);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
+      isKeyboardOpenRef.current = false;
       setKeyboardHeight(0);
+      if (closePendingRef.current) {
+        finishClose();
+      }
     });
 
     return () => {
@@ -743,7 +792,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
               </View>
               <TouchableOpacity
-                onPress={onBack}
+                onPress={handleClose}
                 style={styles.addCardCloseBtn}
                 activeOpacity={0.75}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}

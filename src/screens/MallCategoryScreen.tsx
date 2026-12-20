@@ -1267,10 +1267,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   cardPointsBadge: {
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
-    borderRadius: 10,
+    backgroundColor: 'transparent',
   },
   cardPointsBadgeText: {
     fontSize: 11.5,
