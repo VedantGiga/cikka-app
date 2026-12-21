@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Line, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { LedgerHold, LedgerItem, useWallet } from '@/context/WalletContext';
 import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 
@@ -106,7 +108,21 @@ export const WalletHoldRow = React.memo(function WalletHoldRow({ hold, tab }: { 
   );
 });
 
-/** Last-20 history (incoming and outgoing) for one tab. */
+type HistoryFilter = 'all' | 'in' | 'out';
+
+function formatHistoryDate(iso?: string): string {
+  if (!iso) return 'Recent';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Recent';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+/** Last-20 history (incoming and outgoing) for one tab, matching 2.html Obsidian Edition. */
 export function WalletHistorySheet({
   visible,
   tab,
@@ -121,6 +137,7 @@ export function WalletHistorySheet({
   const [rows, setRows] = useState<LedgerItem[]>([]);
   const [holds, setHolds] = useState<LedgerHold[]>([]);
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<HistoryFilter>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,47 +158,361 @@ export function WalletHistorySheet({
 
   useEffect(() => {
     if (visible) {
+      setFilter('all');
       setRows([]);
       setHolds([]);
       load();
     }
   }, [visible, load]);
 
+  const filteredRows = useMemo(() => {
+    if (filter === 'all') return rows;
+    return rows.filter((item) => {
+      const d = deltaFor(item, tab);
+      return filter === 'in' ? d >= 0 : d < 0;
+    });
+  }, [rows, filter, tab]);
+
+  const isCashback = tab === 'cashback';
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>{tab === 'points' ? 'CI Points History' : 'Cashback History'}</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={styles.close}>Close</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.headerSub}>Last 20 entries, money in and out</Text>
-        {loading && rows.length === 0 ? (
-          <ActivityIndicator color="#A78BFA" style={{ marginTop: 40 }} />
-        ) : (
-          <FlatList
-            data={rows}
-            keyExtractor={(i, idx) => i.id || String(idx)}
-            ListHeaderComponent={
-              holds.length > 0 ? (
-                <View>
-                  {holds.map((h) => <WalletHoldRow key={`hold_${h.id}`} hold={h} tab={tab} />)}
-                </View>
-              ) : null
+      <View style={hpStyles.screen}>
+        {/* Obsidian Hero Header matching 2.html .hp-header */}
+        <View style={[hpStyles.header, { paddingTop: insets.top + 14 }]}>
+          <LinearGradient
+            colors={
+              isCashback
+                ? ['#030405', '#07090b', '#0f2620', '#164b3b']
+                : ['#040307', '#0b0712', '#2c1250', '#4d1958']
             }
-            renderItem={({ item }) => <WalletHistoryRow item={item} tab={tab} />}
-            initialNumToRender={12}
-            windowSize={7}
-            removeClippedSubviews={Platform.OS === 'android'}
-            contentContainerStyle={{ paddingBottom: insets.bottom + 24, paddingHorizontal: 18 }}
-            ListEmptyComponent={<Text style={styles.empty}>No activity yet.</Text>}
+            locations={[0, 0.34, 0.72, 1]}
+            start={{ x: 0, y: 0.25 }}
+            end={{ x: 1, y: 0.65 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
           />
-        )}
+          <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
+            <Defs>
+              <RadialGradient id="hpCornerGlow" cx="98%" cy="4%" rx="50%" ry="50%">
+                <Stop
+                  offset="0%"
+                  stopColor={isCashback ? '#10b981' : '#eb4498'}
+                  stopOpacity={isCashback ? '0.28' : '0.38'}
+                />
+                <Stop offset="100%" stopColor={isCashback ? '#10b981' : '#eb4498'} stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill="url(#hpCornerGlow)" />
+          </Svg>
+
+          <View style={hpStyles.navRow}>
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              style={({ pressed }) => [hpStyles.backBtn, pressed && hpStyles.pressedFade]}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Polyline points="15 18 9 12 15 6" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </Pressable>
+            <View>
+              <Text style={hpStyles.title}>
+                {isCashback ? 'Cashback History' : 'CI Points History'}
+              </Text>
+              <Text style={hpStyles.sub}>
+                Showing {filteredRows.length} of last 20 rewards
+              </Text>
+            </View>
+          </View>
+
+          <View style={hpStyles.filtersRow}>
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'in', label: 'Incoming' },
+              { id: 'out', label: 'Outgoing' },
+            ] as const).map((f) => {
+              const active = filter === f.id;
+              return (
+                <Pressable
+                  key={f.id}
+                  onPress={() => setFilter(f.id)}
+                  style={[hpStyles.filterBtn, active && hpStyles.filterBtnActive]}
+                >
+                  <Text style={[hpStyles.filterText, active && hpStyles.filterTextActive]}>
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Scrollable White Card Body */}
+        <ScrollView
+          style={hpStyles.scroll}
+          contentContainerStyle={[hpStyles.scrollContent, { paddingBottom: Math.max(24, insets.bottom + 18) }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {loading && rows.length === 0 ? (
+            <ActivityIndicator color={isCashback ? '#0f8a5f' : '#4e50e3'} style={{ marginTop: 40 }} />
+          ) : (
+            <View style={hpStyles.card}>
+              {holds.map((h) => {
+                const holdAmt = isCashback
+                  ? `+₹${(Number(h.cash_paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+                  : `+${Math.floor(Number(h.points || 0)).toLocaleString('en-IN')} CI`;
+                return (
+                  <View key={`hold_${h.id}`} style={hpStyles.txItem}>
+                    <View style={hpStyles.txLeft}>
+                      <View style={[hpStyles.txIcon, hpStyles.txIconHold]}>
+                        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                          <Line x1="17" y1="7" x2="7" y2="17" stroke="#b45309" strokeWidth={2.4} strokeLinecap="round" />
+                          <Polyline points="17 17 7 17 7 7" stroke="#b45309" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                        </Svg>
+                      </View>
+                      <View style={hpStyles.txInfo}>
+                        <Text style={hpStyles.txTitle} numberOfLines={1}>
+                          {h.label || 'Pending reward'}
+                        </Text>
+                        <Text style={hpStyles.txMeta} numberOfLines={1}>
+                          On hold · {formatHistoryDate(h.created_at)}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[hpStyles.txAmount, hpStyles.txAmountHold]}>{holdAmt}</Text>
+                  </View>
+                );
+              })}
+
+              {filteredRows.length === 0 && holds.length === 0 ? (
+                <View style={hpStyles.emptyWrap}>
+                  <Text style={hpStyles.emptyText}>No rewards in this filter</Text>
+                </View>
+              ) : (
+                filteredRows.map((item, idx) => {
+                  const delta = deltaFor(item, tab);
+                  const isIn = delta >= 0;
+                  const fmt = formatLedgerEntry(item.description, item.tx_type);
+                  const abs = isCashback ? Math.abs(delta) / 100 : Math.abs(delta);
+                  const signed = isCashback
+                    ? `${isIn ? '+' : '-'}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+                    : `${isIn ? '+' : '-'}${Math.floor(abs).toLocaleString('en-IN')} CI`;
+                  const isLast = idx === filteredRows.length - 1;
+                  return (
+                    <View key={item.id || String(idx)} style={[hpStyles.txItem, isLast && hpStyles.txItemLast]}>
+                      <View style={hpStyles.txLeft}>
+                        <View style={[hpStyles.txIcon, isIn ? hpStyles.txIconIn : hpStyles.txIconOut]}>
+                          {isIn ? (
+                            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                              <Line x1="17" y1="7" x2="7" y2="17" stroke="#15803d" strokeWidth={2.4} strokeLinecap="round" />
+                              <Polyline points="17 17 7 17 7 7" stroke="#15803d" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                            </Svg>
+                          ) : (
+                            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                              <Line x1="7" y1="17" x2="17" y2="7" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" />
+                              <Polyline points="7 7 17 7 17 17" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                            </Svg>
+                          )}
+                        </View>
+                        <View style={hpStyles.txInfo}>
+                          <Text style={hpStyles.txTitle} numberOfLines={1}>
+                            {fmt.title || 'Wallet Reward'}
+                          </Text>
+                          <Text style={hpStyles.txMeta} numberOfLines={1}>
+                            {formatHistoryDate(item.created_at)}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={[hpStyles.txAmount, isIn ? hpStyles.txAmountIn : hpStyles.txAmountOut]}>
+                        {signed}
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          )}
+          <Text style={hpStyles.countNote}>Displays up to the last 20 wallet rewards</Text>
+        </ScrollView>
       </View>
     </Modal>
   );
 }
+
+const hpStyles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#f4f4f6',
+  },
+  header: {
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 14,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    color: '#ffffff',
+  },
+  sub: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.78)',
+    marginTop: 1,
+  },
+  filtersRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  filterBtn: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+  },
+  filterBtnActive: {
+    backgroundColor: '#ffffff',
+    borderColor: '#ffffff',
+  },
+  filterText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
+  filterTextActive: {
+    color: '#111218',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#ececf0',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  txItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f1f4',
+  },
+  txItemLast: {
+    borderBottomWidth: 0,
+  },
+  txLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+    minWidth: 0,
+  },
+  txIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  txIconIn: {
+    backgroundColor: '#ecf7f0',
+  },
+  txIconOut: {
+    backgroundColor: '#f1f1f4',
+  },
+  txIconHold: {
+    backgroundColor: '#fef3c7',
+  },
+  txInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  txTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#141620',
+    letterSpacing: -0.15,
+  },
+  txMeta: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#848899',
+    marginTop: 2,
+  },
+  txAmount: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+  },
+  txAmountIn: {
+    color: '#15803d',
+  },
+  txAmountOut: {
+    color: '#16161d',
+  },
+  txAmountHold: {
+    color: '#b45309',
+  },
+  emptyWrap: {
+    paddingVertical: 28,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    color: '#848899',
+  },
+  countNote: {
+    fontFamily: 'Inter_400Regular',
+    textAlign: 'center',
+    fontSize: 11.5,
+    color: '#8b8fa0',
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  pressedFade: {
+    opacity: 0.78,
+  },
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },

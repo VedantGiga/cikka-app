@@ -31,6 +31,7 @@ import { HubbleCouponsSection, type BrandItem } from '../components/HubbleCoupon
 import { getCachedHubbleBrands, setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
+import { hitSlopFor } from '@/constants/touch';
 interface CategoryChipDef {
   id: string;
   label: string;
@@ -1098,7 +1099,7 @@ export default function AllCouponCategoriesScreen() {
         ]}
       >
         <View style={styles.topLeftGroup}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(42)}
             activeOpacity={0.75}
             onPress={() => router.back()}
             style={styles.backCircleBtn}
@@ -1196,7 +1197,7 @@ export default function AllCouponCategoriesScreen() {
                   autoCorrect={false}
                 />
                 {searchQuery.length > 0 ? (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Clear search"
                     onPress={() => {
                       setSearchQuery('');
                       setDebouncedQuery('');

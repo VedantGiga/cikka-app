@@ -4,6 +4,7 @@ import * as LucideIcons from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
@@ -114,13 +115,13 @@ export const TopHeader = ({
         </TouchableOpacity>
 
         {/* Bell Button */}
-        <TouchableOpacity onPress={onNotificationPress} style={styles.circleBtn} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Notifications" hitSlop={hitSlopFor(32)} onPress={onNotificationPress} style={styles.circleBtn} activeOpacity={0.8}>
           <CikkaIcon name="Bell" size={17} color="#fff" />
           <View style={styles.badgeDot} />
         </TouchableOpacity>
 
         {/* Profile Button */}
-        <TouchableOpacity onPress={onProfilePress} style={styles.avatarContainer} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Profile" onPress={onProfilePress} style={styles.avatarContainer} activeOpacity={0.8}>
           <Image
             source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80' }}
             style={styles.avatarImage}
@@ -274,7 +275,7 @@ export const CikkaToastAlert = ({ visible, message, type = 'error', onDismiss }:
           />
         </View>
         <Text style={styles.toastMessage}>{message}</Text>
-        <TouchableOpacity onPress={hideToast} style={styles.toastCloseBtn}>
+        <TouchableOpacity accessibilityLabel="Close" onPress={hideToast} style={styles.toastCloseBtn}>
           <CikkaIcon name="X" color="rgba(255,255,255,0.8)" size={18} />
         </TouchableOpacity>
       </TouchableOpacity>

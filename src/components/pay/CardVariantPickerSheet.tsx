@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Image,
   Modal,
   Platform,
@@ -28,11 +29,13 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getMatchingCardArts, type CardArtVariant } from '@/constants/cardArtLibrary';
 import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
+import { hitSlopFor } from '@/constants/touch';
 const OPEN_MS = 320;
 const OPEN_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
@@ -202,7 +205,6 @@ const CompactVariantTile = React.memo(function CompactVariantTile({
   active,
   tileW,
   tileH,
-  popular,
   onSelect,
 }: {
   artId: string;
@@ -296,6 +298,7 @@ export function CardVariantPickerSheet({
   onClose,
 }: CardVariantPickerSheetProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const allVariants = useMemo(() => getMatchingCardArts(bankName, network), [bankName, network]);
   const [query, setQuery] = useState('');
@@ -328,8 +331,8 @@ export function CardVariantPickerSheet({
   const handleClose = useCallback(() => {
     backdropOpacity.value = withTiming(0, { duration: 180 });
     sheetY.value = withTiming(winHeight * 0.55, { duration: 220, easing: Easing.in(Easing.cubic) });
-    setTimeout(onClose, 180);
-  }, [backdropOpacity, sheetY, winHeight, onClose]);
+    later(onClose, 180);
+  }, [backdropOpacity, sheetY, winHeight, onClose, later]);
 
   useEffect(() => {
     if (!visible) return;
@@ -408,6 +411,15 @@ export function CardVariantPickerSheet({
   const activeVariant =
     filteredVariants.find((v) => v.artId === selected) ?? filteredVariants[activeIndex];
 
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, handleClose]);
+
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: backdropOpacity.value,
   }));
@@ -460,7 +472,7 @@ export function CardVariantPickerSheet({
               {metaLine ? <Text style={styles.subtitle}>{metaLine}</Text> : null}
             </View>
 
-            <TouchableOpacity
+            <TouchableOpacity hitSlop={hitSlopFor(32)}
               style={styles.closeBtn}
               activeOpacity={0.75}
               onPress={handleClose}
@@ -558,7 +570,7 @@ export function CardVariantPickerSheet({
                     autoCapitalize="none"
                   />
                   {query.length > 0 ? (
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityLabel="Clear search"
                       onPress={() => setQuery('')}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       style={styles.searchClear}

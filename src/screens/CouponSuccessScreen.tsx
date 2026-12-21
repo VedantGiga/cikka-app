@@ -9,6 +9,7 @@ import Reanimated from 'react-native-reanimated';
 import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal';
 import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 
+import { hitSlopFor } from '@/constants/touch';
 const { height } = Dimensions.get('window');
 
 export interface CouponSuccessScreenProps {
@@ -92,7 +93,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
         {/* TOP CLOSE BUTTON */}
         <View style={styles.topBar}>
           <View style={{ flex: 1 }} />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(28)}
             style={styles.closeBtn}
             onPress={() => {
               if (onNavigate) {
@@ -206,7 +207,19 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
           <View style={styles.infoBox}>
             <CikkaIcon name="Calendar" size={20} color="#8B5CF6" />
             <Text style={styles.infoLabel}>EXPIRY</Text>
-            <Text style={styles.infoValue}>Never Expires</Text>
+            <Text style={styles.infoValue}>
+              {(() => {
+                const raw = data?.validTill;
+                if (raw && !/never|no\s*expiry|na$|n\/a/i.test(String(raw).trim())) {
+                  const d = new Date(raw);
+                  return Number.isNaN(d.getTime())
+                    ? String(raw)
+                    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                }
+                const m = data?.voucherExpiryInMonths;
+                return typeof m === 'number' && m > 0 ? `${m} ${m === 1 ? 'Month' : 'Months'}` : 'Never Expires';
+              })()}
+            </Text>
           </View>
           <View style={styles.infoBox}>
             <CikkaIcon name="RefreshCw" size={20} color="#8B5CF6" />
@@ -254,7 +267,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
       </ScrollView>
 
       {/* BLURRED MODALS */}
-      <Modal visible={modalType !== 'none'} transparent animationType="none">
+      <Modal visible={modalType !== 'none'} transparent animationType="none" onRequestClose={closeModal}>
         <View style={styles.modalOverlay}>
           <CikkaBlurBackdrop
             opacityAnim={fadeAnim}
@@ -271,7 +284,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
               >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>How to redeem</Text>
-                  <TouchableOpacity style={styles.modalCloseBtn} onPress={closeModal}>
+                  <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(28)} style={styles.modalCloseBtn} onPress={closeModal}>
                     <CikkaIcon name="X" size={16} color="#A1A1AA" />
                   </TouchableOpacity>
                 </View>
@@ -304,7 +317,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
               >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Terms & conditions</Text>
-                  <TouchableOpacity style={styles.modalCloseBtn} onPress={closeModal}>
+                  <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(28)} style={styles.modalCloseBtn} onPress={closeModal}>
                     <CikkaIcon name="X" size={16} color="#A1A1AA" />
                   </TouchableOpacity>
                 </View>

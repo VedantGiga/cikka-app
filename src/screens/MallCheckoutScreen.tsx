@@ -10,6 +10,7 @@ import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModa
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
 import { useNotifications } from '@/context/NotificationContext';
@@ -69,6 +70,7 @@ import Svg, {
   Rect
 } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
@@ -425,6 +427,7 @@ const describeCardError = (err: unknown, fallback: string): string => {
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -745,7 +748,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           setPincodeError(res.message || 'Pincode not found. Please enter a valid 6-digit pincode.');
         }
       })
-      .catch(() => { })
+      .catch((e: any) => {
+        if (active && e?.name !== 'AbortError') setPincodeError("Couldn't verify the pincode. Check your connection and try again.");
+      })
       .finally(() => {
         if (active) setPincodeLoading(false);
       });
@@ -1670,7 +1675,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }).start(() => {
       otpInputs.current[0]?.focus();
     });
-    setTimeout(() => {
+    later(() => {
       otpInputs.current[0]?.focus();
     }, 200);
   };
@@ -2769,7 +2774,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       setOtp(nextArr);
       if (nextArr.every((d) => d && d.trim() !== '')) {
         Keyboard.dismiss();
-        setTimeout(() => {
+        later(() => {
           handleVerifyBankOtp(nextArr.join(''));
         }, 120);
       } else {
@@ -2787,7 +2792,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
     if (cleaned && next.every((d) => d && d.trim() !== '')) {
       Keyboard.dismiss();
-      setTimeout(() => {
+      later(() => {
         handleVerifyBankOtp(next.join(''));
       }, 120);
     }
@@ -2904,7 +2909,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     <View style={styles.container}>
       {/* ── TOP HEADER ── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.circleHeaderBtn} onPress={handleHeaderBack} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)} style={styles.circleHeaderBtn} onPress={handleHeaderBack} activeOpacity={0.8}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Line x1="19" y1="12" x2="5" y2="12" />
             <Polyline points="12 19 5 12 12 5" />
@@ -4096,7 +4101,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                 </View>
 
-                <TouchableOpacity onPress={() => closeCardVerifyModal()} activeOpacity={0.7} style={styles.otpCloseBtn}>
+                <TouchableOpacity hitSlop={hitSlopFor(28)} onPress={() => closeCardVerifyModal()} activeOpacity={0.7} style={styles.otpCloseBtn}>
                   <Text style={styles.otpCloseBtnText}>✕</Text>
                 </TouchableOpacity>
               </View>
@@ -4308,7 +4313,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     <View style={styles.rbiDot} />
                     <Text style={styles.rbiText}>RBI Verified</Text>
                   </View>
-                  <TouchableOpacity onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
+                  <TouchableOpacity hitSlop={hitSlopFor(28)} onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
                     <Text style={styles.otpCloseBtnText}>✕</Text>
                   </TouchableOpacity>
                 </View>

@@ -30,6 +30,7 @@ import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import LoadErrorNotice from '@/components/common/LoadErrorNotice';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const formatCikkaTxId = (
@@ -291,6 +292,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [isSyncingSetu, setIsSyncingSetu] = useState(true);
   const [isInitialGateOpen, setIsInitialGateOpen] = useState(false);
   const [setuSyncTrigger, setSetuSyncTrigger] = useState(1);
@@ -452,6 +454,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const loadTransactions = async () => {
     return await runTryAsync(async () => {
       setIsLoading(true);
+      setLoadError(false);
       const rawHistory = await getBillpayHistory();
       const history = rawHistory.filter(
         (item) => item.status === 'SUCCESS' || item.status === 'FAILED'
@@ -471,7 +474,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         setHistoryData([]);
       }
     }, async (_err) => {
-      setHistoryData((prev) => (prev));
+      setLoadError(true);
     }, async () => {
       setIsLoading(false);
       initialHistoryLoadedRef.current = true;
@@ -813,6 +816,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               Syncing transactions…
             </Text>
           </View>
+        ) : filteredGroups.length === 0 && loadError ? (
+          <LoadErrorNotice tone="light" message="Couldn't load your payment history." onRetry={loadTransactions} />
         ) : filteredGroups.length === 0 ? (
           <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 6 }}>
             <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a' }}>No transactions yet</Text>

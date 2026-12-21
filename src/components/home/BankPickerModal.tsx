@@ -26,6 +26,7 @@ import Reanimated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '../CikkaComponents';
 
+import { hitSlopFor } from '@/constants/touch';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface BankItem {
@@ -557,7 +558,7 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
               Select your credit card issuing bank
             </Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={onClose}
             style={[styles.closeBtn, isTablet && styles.closeBtnTablet]}
             activeOpacity={0.7}

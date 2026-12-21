@@ -65,7 +65,7 @@ export default function PaySeeAllScreen({
     <View style={styles.container}>
       {/* ── 1. Top Header Bar ── */}
       <View style={[styles.headerBar, { paddingTop: topPadding + 6 }]}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           onPress={onBack}
           activeOpacity={0.7}
           style={styles.backBtn}

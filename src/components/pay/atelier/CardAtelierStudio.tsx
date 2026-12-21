@@ -43,6 +43,7 @@ import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { ATELIER_CARD_RATIO, AtelierCardBack, AtelierCardVisual } from './AtelierCardVisual';
 
+import { hitSlopFor } from '@/constants/touch';
 type DockTab = 'color' | 'finish' | 'pattern' | 'emblem';
 
 function TabIcon({ id, color, active }: { id: DockTab; color: string; active: boolean }) {
@@ -645,7 +646,7 @@ export function CardAtelierStudio({
         <View style={[styles.column, { width: dockColW }]}>
           {/* ── Top bar ── */}
           <Animated.View style={[styles.header, { opacity: enter }]}>
-            <Pressable
+            <Pressable hitSlop={hitSlopFor(36)}
               onPress={() => dismiss()}
               accessibilityRole="button"
               accessibilityLabel="Back"

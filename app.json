@@ -5,9 +5,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": ["cikkaapp", "cikka"],
-    "userInterfaceStyle": "automatic",
-    "backgroundColor": "#050507",
+    "scheme": [
+      "cikkaapp",
+      "cikka"
+    ],
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.cikka.app",
@@ -18,9 +21,8 @@
       ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Cikka requires your location to secure transactions in accordance with NPCI guidelines and auto-detect delivery addresses.",
-        "NSCameraUsageDescription": "Cikka needs camera access to scan UPI QR codes and take profile photos.",
-        "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture.",
+        "NSCameraUsageDescription": "Cikka uses your camera so you can take a profile photo or a photo to attach to a support request.",
+        "NSPhotoLibraryUsageDescription": "Cikka needs access to your photos so you can choose a profile picture and attach photos to reviews and support requests.",
         "NSFaceIDUsageDescription": "Unlock Cikka securely with Face ID.",
         "LSApplicationQueriesSchemes": [
           "tez",
@@ -30,81 +32,109 @@
           "gpay",
           "bhim"
         ]
+      },
+      "requireFullScreen": true,
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "0A2A.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
+          }
+        ]
       }
     },
     "android": {
       "package": "com.cikka.app",
       "icon": "./assets/images/icon.png",
-      "navigationBar": {
-        "barStyle": "dark-content",
-        "backgroundColor": "#00000000"
-      },
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/invite"
-              },
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/mall"
-              },
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/cikkamall"
-              },
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/rewards"
-              },
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/rewardstore"
-              },
-              {
-                "scheme": "https",
-                "host": "cikka.club",
-                "pathPrefix": "/gift-cards"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/invite"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/mall"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/cikkamall"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/rewards"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/rewardstore"
-              },
-              {
-                "scheme": "https",
-                "host": "www.cikka.club",
-                "pathPrefix": "/gift-cards"
-              }
-            ],
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/mall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/cikkamall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewards"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewardstore"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/gift-cards"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/mall"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/cikkamall"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/rewards"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/rewardstore"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/gift-cards"
+            }
+          ],
           "category": [
             "BROWSABLE",
             "DEFAULT"
@@ -131,7 +161,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "allowBackup": false
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -162,7 +193,7 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
+            "usesCleartextTraffic": false,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
             "buildArchs": [
@@ -192,8 +223,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Cikka needs access to your photos to update your profile picture.",
-          "cameraPermission": "Cikka needs camera access to scan UPI QR codes and take profile photos."
+          "photosPermission": "Cikka needs access to your photos so you can choose a profile picture and attach photos to reviews and support requests.",
+          "cameraPermission": "Cikka uses your camera so you can take a profile photo or a photo to attach to a support request."
         }
       ],
       "expo-secure-store",

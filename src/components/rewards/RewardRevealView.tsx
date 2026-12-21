@@ -2,13 +2,12 @@ import { apiRequest } from '@/api/client';
 import type { BrandItem } from '@/components/HubbleCouponsSection';
 import { rupeesToCiPoints } from '@/constants/rewards';
 import {
-  MALL_PRODUCTS,
   MallProduct,
   getCIPointsForPrice,
   getCashbackForPrice,
   optimizeImageUrl,
 } from '@/data/mallCatalog';
-import { fetchActiveProductsFromApi, getInMemoryCatalog } from '@/services/mallService';
+import { DEV_MOCK_CATALOG, fetchActiveProductsFromApi, getInMemoryCatalog } from '@/services/mallService';
 import { getCachedHubbleBrands, setCachedHubbleBrands } from '@/utils/hubbleCatalogCache';
 import { handleMainNavigate, exitFlowToMainTab, navigateToMainTab } from '@/utils/mainNavigation';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -351,7 +350,7 @@ export function RewardRevealView({
   const [selectedAd, setSelectedAd] = useState<DiscoverAdItem | null>(null);
   const [featuredProducts, setFeaturedProducts] = useState<MallProduct[]>(() => {
     const live = getInMemoryCatalog().filter((p) => p?.image);
-    const merged = [...live, ...MALL_PRODUCTS.filter((m) => !live.some((l) => l.id === m.id))];
+    const merged = [...live, ...DEV_MOCK_CATALOG.filter((m) => !live.some((l) => l.id === m.id))];
     return merged.slice(0, 4);
   });
   const [featuredCoupons, setFeaturedCoupons] = useState<FeaturedCouponItem[]>(() =>
@@ -367,7 +366,7 @@ export function RewardRevealView({
           if (!active || !Array.isArray(list) || list.length === 0) return;
           const valid = list.filter((p) => p?.image);
           if (valid.length > 0) {
-            const combined = [...valid, ...MALL_PRODUCTS.filter((m) => !valid.some((v) => v.id === m.id))];
+            const combined = [...valid, ...DEV_MOCK_CATALOG.filter((m) => !valid.some((v) => v.id === m.id))];
             setFeaturedProducts(combined.slice(0, 4));
           }
         })

@@ -33,6 +33,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { buildCouponDiscoveryShareMessage } from '@/utils/shareLinks';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 export interface BrandShareData {
   id?: string;
   title?: string;
@@ -88,6 +89,7 @@ export default function BrandVoucherShareModal({
 }: BrandVoucherShareModalProps) {
   const [activeTab, setActiveTab] = useState<'link' | 'qr'>('link');
   const [copied, setCopied] = useState(false);
+  const later = useSafeTimeout();
   const [imageFailed, setImageFailed] = useState(false);
   const [sharingPass, setSharingPass] = useState(false);
   const voucherCanvasRef = useRef<any>(null);
@@ -205,7 +207,7 @@ export default function BrandVoucherShareModal({
       await copyToClipboard(fullUrl);
     } catch (_) { }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    later(() => setCopied(false), 2000);
   };
 
   const captureVoucherPass = async (): Promise<string | null> => {

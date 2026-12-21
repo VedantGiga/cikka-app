@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Ellipse, Line, LinearGradient as SvgLinearGradient, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { BrandGroup } from './MyCouponsScreen';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 
 interface CouponDetailScreenProps {
   group: BrandGroup;
@@ -25,6 +26,7 @@ interface CouponDetailScreenProps {
 
 export default function CouponDetailScreen({ group, onBack }: CouponDetailScreenProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const [activeIdx, setActiveIdx] = useState(0);
   const [copiedType, setCopiedType] = useState<'code' | 'pin' | null>(null);
   const [showPin, setShowPin] = useState(false);
@@ -77,7 +79,7 @@ export default function CouponDetailScreen({ group, onBack }: CouponDetailScreen
   const handleCopyCode = () => {
     Clipboard.setString(voucher.cardNumber);
     setCopiedType('code');
-    setTimeout(() => setCopiedType(null), 1800);
+    later(() => setCopiedType(null), 1800);
   };
 
   const handlePinAction = () => {
@@ -85,7 +87,7 @@ export default function CouponDetailScreen({ group, onBack }: CouponDetailScreen
       setShowPin((prev) => !prev);
       Clipboard.setString(voucher.cardPin);
       setCopiedType('pin');
-      setTimeout(() => setCopiedType(null), 1800);
+      later(() => setCopiedType(null), 1800);
     } else {
       handleCopyCode();
     }
@@ -127,7 +129,7 @@ export default function CouponDetailScreen({ group, onBack }: CouponDetailScreen
 
       {/* Top Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 18) }]}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.backBtn}
           onPress={onBack}
           activeOpacity={0.75}

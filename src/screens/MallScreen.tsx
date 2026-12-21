@@ -1,3 +1,4 @@
+import { DEV_MOCK_CATALOG } from '@/services/mallService';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -103,6 +104,7 @@ import {
   isSpecialSellerProduct
 } from '@/data/mallCatalog';
 
+import { hitSlopFor } from '@/constants/touch';
 export {
   BAG_BRANDS,
   BAG_ESSENTIALS, BANNERS, BEAUTY_BRANDS,
@@ -1784,7 +1786,7 @@ const MallSearchInput = React.memo<{
       </Pressable>
 
       {hasText && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Clear search"
           style={styles.searchClearBtn}
           onPress={(e) => {
             e.stopPropagation();
@@ -1996,14 +1998,19 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       images: [e.image],
     });
 
+    // Real, purchasable seller products only. The hardcoded demo items below are for dev builds with
+    // EXPO_PUBLIC_MALL_MOCKS=1 (DEV_MOCK_CATALOG is empty otherwise): they can't be bought, so in a
+    // release build they must never show up in search.
     catalogList.forEach(addItem);
-    MALL_PRODUCTS.forEach(addItem);
-    TRENDY_PICKS.forEach(addItem);
-    BEAUTY_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
-    FASHION_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
-    BAG_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
-    SHOES_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
-    PERFUME_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    if (DEV_MOCK_CATALOG.length > 0) {
+      MALL_PRODUCTS.forEach(addItem);
+      TRENDY_PICKS.forEach(addItem);
+      BEAUTY_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+      FASHION_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+      BAG_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+      SHOES_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+      PERFUME_ESSENTIALS.forEach((e) => addItem(essentialToProduct(e)));
+    }
 
     return combined;
   }, [catalogList, needsSearchCatalog]);
@@ -2884,7 +2891,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
               <View style={[styles.headerIconsRow, isTablet && { gap: 14 }]}>
                 {/* Wishlist Button (Outline Heart + Red Badge) */}
-                <TouchableOpacity
+                <TouchableOpacity hitSlop={hitSlopFor(38)}
                   style={[
                     styles.headerIconBtn,
                     isTablet && {
@@ -2921,7 +2928,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </TouchableOpacity>
 
                 {/* Shopping Bag Button (Outline Bag + Purple Badge) */}
-                <TouchableOpacity
+                <TouchableOpacity hitSlop={hitSlopFor(38)}
                   style={[
                     styles.headerIconBtn,
                     isTablet && {
@@ -2965,7 +2972,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 ]}
               >
                 <View style={styles.searchBarLeftClickArea}>
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Search"
                     activeOpacity={0.7}
                     onPress={() => {
                       if (isActive) openSearchOverlay();
@@ -2996,7 +3003,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   />
                 </View>
 
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Filter" hitSlop={hitSlopFor(32)}
                   ref={filterBtnRef}
                   style={[
                     styles.filterBtn,
@@ -3060,7 +3067,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   isTablet && { height: Math.round(52 * mScale), borderRadius: 16 },
                 ]}
               >
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Go back"
                   onPress={closeSearchOverlayBack}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   activeOpacity={0.65}
@@ -3100,7 +3107,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 />
 
                 {searchDraft.length > 0 ? (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Clear search"
                     onPress={() => {
                       setSearchDraft('');
                       overlaySearchInputRef.current?.focus();

@@ -37,6 +37,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -67,7 +68,7 @@ const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => v
   });
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="switch" accessibilityState={{ checked: !!value }} accessibilityLabel="Notification setting"
       activeOpacity={0.85}
       onPress={() => onValueChange(!value)}
       style={styles.switchTouchWrap}
@@ -675,7 +676,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
         onRequestClose={() => setShowPreferences(false)}
       >
         <View style={styles.prefOverlay}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close"
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
             onPress={() => setShowPreferences(false)}
@@ -696,7 +697,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                 <Text style={styles.prefTitle}>Alert Preferences</Text>
                 <Text style={styles.prefSubtitle}>Choose which updates appear here</Text>
               </View>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
                 style={styles.prefCloseBtn}
                 onPress={() => setShowPreferences(false)}
                 activeOpacity={0.75}

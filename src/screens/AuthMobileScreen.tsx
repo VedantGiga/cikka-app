@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { captureInstallReferrerInviteCode } from '@/utils/deepLinks';
+import { hitSlopFor } from '@/constants/touch';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -481,7 +482,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
                 {/* Clear Button */}
                 {mobileNumber.length > 0 && (
-                  <TouchableOpacity onPress={clearInput} style={styles.clearBtn} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityLabel="Clear search" onPress={clearInput} style={styles.clearBtn} activeOpacity={0.7}>
                     <CikkaIcon name="XCircle" size={18} color="#9ca3af" />
                   </TouchableOpacity>
                 )}
@@ -674,7 +675,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                     : 'How Cikka Collects & Protects Your Data'}
                 </Text>
               </View>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(34)}
                 onPress={closeLegalModal}
                 style={styles.modalCloseBtn}
                 activeOpacity={0.75}

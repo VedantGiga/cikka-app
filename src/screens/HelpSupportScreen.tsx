@@ -34,6 +34,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 const renderTicketIcon = (iconName: string, size: number = 20, color: string = '#0F172A') => {
   switch (iconName) {
     case 'Landmark':
@@ -85,104 +86,8 @@ export interface ClosedTicket {
   status: 'submitted' | 'in_progress' | 'resolved';
 }
 
-export const INITIAL_CLOSED_TICKETS: ClosedTicket[] = [
-  {
-    id: '1',
-    ticketId: '#114666577',
-    title: 'When will I get the refund?',
-    subtitle: 'Testing ticket',
-    date: '5d',
-    icon: 'Landmark',
-    ticketType: 'Ticket for Customer',
-    description: 'Testing ticket',
-    category: 'Transaction',
-    transactionId: '01KWVGNR6RXKN19YKVR3Q5TZBH',
-    orderId: 'ORD_994821034',
-    email: 'mock@hubble.money',
-    status: 'submitted',
-  },
-  {
-    id: '2',
-    ticketId: '#114666578',
-    title: 'Unable to make payments',
-    subtitle: 'Testing ticket',
-    date: '9 Sept',
-    icon: 'User',
-    ticketType: 'Ticket for Customer',
-    description: 'Payment failed during checkout with error code ERR_GATEWAY_TIMEOUT.',
-    category: 'Payment Issues',
-    transactionId: '01KWVGNR88732109AKLVNZ981Q',
-    email: 'mock@hubble.money',
-    status: 'resolved',
-  },
-  {
-    id: '3',
-    ticketId: '#114666579',
-    title: 'Voucher balance verification',
-    subtitle: 'Resolved ticket',
-    date: '9 Sept',
-    icon: 'Tag',
-    ticketType: 'Ticket for Customer',
-    description: 'Verified brand gift card activation status. Cikka Reward Store coupons never expire.',
-    category: 'Voucher Validity',
-    transactionId: '01KWVGNR99341108BNLVMK122A',
-    email: 'support@cikka.club',
-    status: 'resolved',
-  },
-  {
-    id: '4',
-    ticketId: '#114666580',
-    title: 'Change Profile name or Email',
-    subtitle: 'Resolved ticket',
-    date: '9 Sept',
-    icon: 'User',
-    ticketType: 'Ticket for Customer',
-    description: 'Requesting to update registered email address and name on Cikka account.',
-    category: 'Account',
-    email: 'support@cikka.club',
-    status: 'resolved',
-  },
-  {
-    id: '5',
-    ticketId: '#114666581',
-    title: 'Voucher balance activation check',
-    subtitle: 'Resolved ticket',
-    date: '6 Jul',
-    icon: 'Tag',
-    ticketType: 'Ticket for Customer',
-    description: 'Assisted member with redeeming voucher code inside partner merchant checkout.',
-    category: 'Voucher Validity',
-    transactionId: '01KWVGNR55112007XPLVTR441P',
-    email: 'support@cikka.club',
-    status: 'resolved',
-  },
-  {
-    id: '6',
-    ticketId: '#114666582',
-    title: 'test ticket',
-    subtitle: 'test ticket',
-    date: '6 Jul',
-    icon: 'MessageSquare',
-    ticketType: 'Ticket for Customer',
-    description: 'test ticket',
-    category: 'General',
-    email: 'mock@hubble.money',
-    status: 'resolved',
-  },
-  {
-    id: '7',
-    ticketId: '#114666583',
-    title: 'test ticket 2',
-    subtitle: 'ignore , from priyanshu',
-    date: '6 Jul',
-    icon: 'MessageSquare',
-    ticketType: 'Ticket for Customer',
-    description: 'ignore , from priyanshu',
-    category: 'General',
-    email: 'mock@hubble.money',
-    status: 'resolved',
-  },
-];
+/** Real tickets are loaded from /support/tickets/my. There is no placeholder data. */
+export const INITIAL_CLOSED_TICKETS: ClosedTicket[] = [];
 
 export const GIFT_CARD_FAQS: FaqItem[] = [
   {
@@ -310,7 +215,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           ticketType: 'Ticket for Customer',
           description: t.description,
           category: t.category,
-          email: user?.email || 'member@cikka.club',
+          email: user?.email || '',
           transactionId: t.orderId || t.bbpsTxnId || t.ticketNumber,
           status: t.status === 'RESOLVED' || t.status === 'CLOSED' ? 'resolved' : 'submitted',
         }));
@@ -530,7 +435,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       <View style={styles.deskContainer}>
         {/* Header matching Image 2 */}
         <View style={[styles.deskHeader, { paddingTop: headerTopPad }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(40)}
             style={styles.deskCircleBtn}
             onPress={handleGlobalClose}
             activeOpacity={0.7}
@@ -596,7 +501,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             <Text style={[styles.deskFieldLabel, { marginBottom: 0 }]}>3. In-depth ticket details</Text>
             <Text style={styles.characterCountText}>{wordCount} / 500 words</Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessible={false}
             style={[styles.multilineInputBox, isDetailsFocused && styles.inputBoxFocused]}
             activeOpacity={1}
             onPress={() => detailsInputRef.current?.focus()}
@@ -638,7 +543,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
                 {attachedImages.map((uri, idx) => (
                   <View key={idx} style={styles.previewThumbWrapper}>
                     <Image source={{ uri }} style={styles.previewThumb} />
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityLabel="Remove"
                       style={styles.removeThumbBtn}
                       onPress={() => removeAttachedImage(idx)}
                       activeOpacity={0.7}
@@ -684,7 +589,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
               <BottomSlideSheet visible={showTopicPicker} style={styles.modalContent}>
                 <View style={styles.modalHeader}>
                   <Text style={styles.modalTitle}>Select Issue Topic</Text>
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Close"
                     onPress={() => setShowTopicPicker(false)}
                     style={styles.modalCloseBtn}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -819,7 +724,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       <View style={styles.closedContainer}>
         {/* Header */}
         <View style={[styles.deskHeader, { paddingTop: headerTopPad }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to help center" hitSlop={hitSlopFor(40)}
             style={styles.deskCircleBtn}
             onPress={() => setCurrentView('faq')}
             activeOpacity={0.8}
@@ -829,7 +734,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
 
           <Text style={styles.deskHeaderTitle}>Closed conversations</Text>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(40)}
             style={styles.deskCircleBtn}
             onPress={handleGlobalClose}
             activeOpacity={0.8}
@@ -842,6 +747,13 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           contentContainerStyle={styles.closedScrollContent}
           showsVerticalScrollIndicator={false}
         >
+          {tickets.length === 0 && (
+            <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 }}>
+              <Text style={{ color: '#94A3B8', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+                You have no support conversations yet. Raise a ticket from the Contact Desk and it will show up here.
+              </Text>
+            </View>
+          )}
           {tickets.map((t) => (
             <TouchableOpacity
               key={t.id}
@@ -889,7 +801,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       <View style={styles.ticketDetailContainer}>
         {/* Header */}
         <View style={[styles.deskHeader, { backgroundColor: '#FFFFFF', paddingTop: headerTopPad }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(40)}
             style={styles.deskCircleBtn}
             onPress={() => setCurrentView('closed-conversations')}
             activeOpacity={0.8}
@@ -901,7 +813,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             {selectedTicket.title}
           </Text>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(40)}
             style={styles.deskCircleBtn}
             onPress={handleGlobalClose}
             activeOpacity={0.8}
@@ -992,13 +904,13 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.circleBtn} onPress={onBack || handleGlobalClose} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(42)} style={styles.circleBtn} onPress={onBack || handleGlobalClose} activeOpacity={0.8}>
           <ChevronLeft color="#FFFFFF" size={20} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle}>Help & support</Text>
 
-        <TouchableOpacity style={styles.circleBtn} onPress={handleGlobalClose} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(42)} style={styles.circleBtn} onPress={handleGlobalClose} activeOpacity={0.8}>
           <X color="#FFFFFF" size={18} />
         </TouchableOpacity>
       </View>

@@ -1,6 +1,7 @@
+import { getAppVersionLabel } from '@/utils/appVersion';
 import { BlurView } from 'expo-blur';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
-import { apiRequest, getActiveBaseUrl, isApiError } from '@/api/client';
+import { apiRequest, getActiveBaseUrl, getAuthToken, isApiError } from '@/api/client';
 import { getProfileCompletion, ProfileCompletionStatus } from '@/api/profileCompletion';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -12,6 +13,7 @@ import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 
 import { downloadMonthlyStatementPdf } from '@/utils/monthlyStatementPdf';
 import { useCards } from '@/context/CardContext';
@@ -70,6 +72,7 @@ import PaymentHistoryScreen from './PaymentHistoryScreen';
 import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
 import SupportConciergeScreen from './SupportConciergeScreen';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -762,7 +765,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       const res = await fetch(`${getActiveBaseUrl()}/uploads/media?folder=returns`, {
         method: 'POST',
         body: formData,
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}) },
       });
       if (!res.ok) throw new Error(`Upload failed (${res.status})`);
       const json = await res.json();
@@ -1170,6 +1173,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   // Toast / feedback banner
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const later = useSafeTimeout();
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -1238,7 +1242,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     if (downloadingMallOrderId) return;
     setDownloadingMallOrderId(order.id);
     setActiveDownloadMallOrder(order);
-    setTimeout(async () => {
+    later(async () => {
       try {
         if (Platform.OS !== 'web' && mallReceiptShotRef.current) {
           const uri = await captureRef(mallReceiptShotRef, {
@@ -1273,7 +1277,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   const runVisualReceiptFallback = (item: BillpayHistoryItem) => {
     setActiveDownloadReceipt(item);
-    setTimeout(async () => {
+    later(async () => {
       try {
         if (Platform.OS !== 'web' && receiptShotRef.current) {
           const uri = await captureRef(receiptShotRef, {
@@ -2035,7 +2039,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
         <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
           <Text style={styles.brandLogo}>Cikka</Text>
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(38)}
             onPress={handleDismiss}
             style={styles.closeCircleBtn}
             activeOpacity={0.7}
@@ -2485,7 +2489,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </TouchableOpacity>
 
         {/* Footer Version */}
-        <Text style={styles.versionText}>Version 1.0.0</Text>
+        <Text style={styles.versionText} selectable>{getAppVersionLabel()}</Text>
       </ScrollView>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -2501,7 +2505,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.sheetTitle}>Profile Photo</Text>
             <Text style={styles.sheetSubtitle}>Manage your display picture</Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={() => setPhotoSheetVisible(false)}
             style={styles.modalCloseBtn}
             activeOpacity={0.7}
@@ -2607,7 +2611,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             onPress={() => {
               setActiveDrawer('none');
               handleDismiss();
-              setTimeout(() => onNavigate?.('add-card'), 150);
+              later(() => onNavigate?.('add-card'), 150);
             }}
           >
             <Text style={styles.addCardCapsuleBtnText}>add new</Text>
@@ -2757,7 +2761,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
                   {/* Minimal & Visible Remove Saved Card Button (Only if more than 1 card exists) */}
                   {displayCards.length > 1 && (
-                    <TouchableOpacity
+                    <TouchableOpacity hitSlop={hitSlopFor(34)}
                       style={[
                         styles.cardRemoveBtn,
                         contrast.isLight && {
@@ -2805,7 +2809,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* Header: Title on left, circular close button on right */}
         <View style={styles.bankDrawerHeader}>
           <Text style={styles.bankSheetTitle}>Bank Accounts</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={() => setActiveDrawer('none')}
             style={styles.modalCloseBtn}
             activeOpacity={0.7}
@@ -2880,7 +2884,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.drawerHeader}>
           <Text style={styles.sheetTitle}>Email PDF Statement</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={() => setActiveDrawer('none')}
             style={styles.modalCloseBtn}
             activeOpacity={0.7}
@@ -2914,7 +2918,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               <Text style={styles.autoEmailTitle}>Always send on this email</Text>
               <Text style={styles.autoEmailSub}>Automatically dispatch all future PDF receipts to this email ID</Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="switch" accessibilityState={{ checked: alwaysSendEmail }} accessibilityLabel="Always send email"
               style={[styles.toggleSwitch, alwaysSendEmail && styles.toggleSwitchOn]}
               onPress={() => setAlwaysSendEmail(!alwaysSendEmail)}
             >
@@ -2944,7 +2948,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.dispatchedContent}>
           <View style={{ alignItems: 'flex-end', width: '100%', marginBottom: 4 }}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
               onPress={() => setActiveDrawer('none')}
               style={styles.modalCloseBtn}
               activeOpacity={0.7}
@@ -3000,7 +3004,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* Header */}
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>My Orders</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(34)}
             onPress={() => {
               setHighlightedOrderId(null);
               setActiveDrawer('none');
@@ -3076,7 +3080,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                             Your Cikka Mall purchases and vouchers will appear here.
                           </Text>
                           {onNavigate && (
-                            <TouchableOpacity
+                            <TouchableOpacity hitSlop={hitSlopFor(38)}
                               style={styles.orderLavenderBtn}
                               activeOpacity={0.85}
                               onPress={() => {
@@ -3128,7 +3132,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                             <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
 
                             <View style={styles.exactOrderActionsRowEnd}>
-                              <TouchableOpacity
+                              <TouchableOpacity hitSlop={hitSlopFor(38)}
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
@@ -3143,7 +3147,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 <Text style={styles.orderLightBtnText}>View Receipt</Text>
                               </TouchableOpacity>
 
-                              <TouchableOpacity
+                              <TouchableOpacity hitSlop={hitSlopFor(38)}
                                 style={styles.orderLavenderBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
@@ -3268,7 +3272,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                           {/* Action Buttons Row */}
                           {isInTransit && (
                             <View style={styles.exactOrderActionsRowEnd}>
-                              <TouchableOpacity
+                              <TouchableOpacity hitSlop={hitSlopFor(38)}
                                 style={styles.orderLavenderBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
@@ -3286,7 +3290,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               </TouchableOpacity>
 
                               {canCancelOrder(order) && (
-                                <TouchableOpacity
+                                <TouchableOpacity hitSlop={hitSlopFor(38)}
                                   style={[styles.orderCancelLightBtn, order.rewardWithdrawn && { opacity: 0.5 }]}
                                   accessibilityState={{ disabled: Boolean(order.rewardWithdrawn) }}
                                   activeOpacity={0.8}
@@ -3326,7 +3330,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                     <Text style={styles.orderWindowEndedBtnText}>{order.returnPolicy && /non|exchange only/i.test(order.returnPolicy) ? order.returnPolicy : 'Return Window Ended'}</Text>
                                   </View>
 
-                                  <TouchableOpacity
+                                  <TouchableOpacity hitSlop={hitSlopFor(38)}
                                     style={styles.orderLightBtn}
                                     activeOpacity={0.8}
                                     onPress={() => {
@@ -3352,7 +3356,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               ) : (
                                 /* Within 7 Days Layout (Matching Reference Photo 2) */
                                 <View style={styles.exactOrderActionsRow}>
-                                  <TouchableOpacity
+                                  <TouchableOpacity hitSlop={hitSlopFor(38)}
                                     style={styles.orderLavenderBtn}
                                     activeOpacity={0.8}
                                     onPress={() => {
@@ -3373,7 +3377,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                     <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
                                   </TouchableOpacity>
 
-                                  <TouchableOpacity
+                                  <TouchableOpacity hitSlop={hitSlopFor(38)}
                                     style={[styles.orderLightBtn, (order.rewardWithdrawn || order.canReturn === false) && { opacity: 0.5 }]}
                                     accessibilityState={{ disabled: Boolean(order.rewardWithdrawn) || order.canReturn === false }}
                                     activeOpacity={0.8}
@@ -3398,7 +3402,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                     <Text style={styles.orderLightBtnText}>Return Item</Text>
                                   </TouchableOpacity>
 
-                                  <TouchableOpacity
+                                  <TouchableOpacity hitSlop={hitSlopFor(38)}
                                     style={styles.orderLightBtn}
                                     activeOpacity={0.8}
                                     onPress={() => {
@@ -3423,7 +3427,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 </View>
                               )}
                               {!order.isReplacement && (order.canReportDamage ?? order.canReturn) !== false && (
-                                <TouchableOpacity
+                                <TouchableOpacity hitSlop={hitSlopFor(38)}
                                   style={[styles.orderLightBtn, { marginTop: 8, borderColor: '#fecdd3' }]}
                                   activeOpacity={0.8}
                                   onPress={() => openDamageClaim(order)}
@@ -3473,7 +3477,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Live Order Tracking</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to orders" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer('orders')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -3622,7 +3626,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Cancel Order #{selectedOrder?.id}</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to orders" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer('orders')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -3732,7 +3736,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Request Item Exchange</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to orders" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer('orders')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -3856,7 +3860,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Request Item Return</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to orders" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer('orders')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -4033,10 +4037,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
                 {damagePhotos.length < 2 ? (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('camera')}>
+                    <TouchableOpacity hitSlop={hitSlopFor(38)} style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('camera')}>
                       <Text style={styles.orderLightBtnText}>Take Photo</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('gallery')}>
+                    <TouchableOpacity hitSlop={hitSlopFor(38)} style={[styles.orderLightBtn, { flex: 1 }]} onPress={() => addDamagePhoto('gallery')}>
                       <Text style={styles.orderLightBtnText}>Choose from Gallery</Text>
                     </TouchableOpacity>
                   </View>
@@ -4133,7 +4137,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Change Pickup Address</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer(returnReason ? 'returnOrder' : 'exchangeOrder')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -4230,7 +4234,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.ordersDrawerHeader}>
           <Text style={styles.ordersSheetTitle}>Reward Lock Policy</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Back to orders" hitSlop={hitSlopFor(34)}
             onPress={() => setActiveDrawer('orders')}
             style={styles.ordersCloseCircleBtn}
             activeOpacity={0.7}
@@ -4450,7 +4454,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.drawerHeader}>
           <Text style={styles.sheetTitle}>{detailModal.title}</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={() => setActiveDrawer('none')}
             style={styles.modalCloseBtn}
             activeOpacity={0.7}
@@ -4496,7 +4500,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 : 'Points will be credited directly to your Rewards Wallet'}
             </Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
             onPress={() => setActiveDrawer('none')}
             style={styles.modalCloseBtn}
             activeOpacity={0.7}

@@ -301,7 +301,7 @@ const requiredCIPoints = (p as any).ptsNum
                     style={{ width: cardWidth, height: dynamicImageHeight }}
                   >
                     {productImages.map((uri, idx) => (
-                      <Pressable
+                      <Pressable accessibilityLabel="Open product"
                         key={`${uri}-${idx}`}
                         onPress={handleOpenProduct}
                         style={{ width: cardWidth, height: dynamicImageHeight }}

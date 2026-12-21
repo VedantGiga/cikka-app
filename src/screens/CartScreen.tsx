@@ -41,6 +41,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAddress } from '@/context/AddressContext';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface CartScreenProps {
@@ -252,7 +253,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
 
       {/* Top Header */}
       <View style={styles.headerBar}>
-        <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
+        <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(36)} style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <Polyline points="15 18 9 12 15 6" />
           </Svg>
@@ -330,7 +331,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                   <View style={styles.itemDetails}>
                     <View style={styles.itemTopRow}>
                       <Text style={styles.itemBrand}>{item.product.brand}</Text>
-                      <TouchableOpacity activeOpacity={0.7} onPress={() => handleRemoveItem(idx)}>
+                      <TouchableOpacity accessibilityLabel="Remove" activeOpacity={0.7} onPress={() => handleRemoveItem(idx)}>
                         <Svg width={16} height={16} fill="none" stroke="#94a3b8" strokeWidth={2} viewBox="0 0 24 24">
                           <Polyline points="3 6 5 6 21 6" />
                           <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />

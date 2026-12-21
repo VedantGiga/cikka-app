@@ -1,3 +1,4 @@
+import AppVersionLabel from '@/components/common/AppVersionLabel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,6 +6,7 @@ import {
   Easing,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -36,6 +38,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { useCards } from '@/context/CardContext';
 import { useWallet } from '@/context/WalletContext';
 import { useCart } from '@/context/CartContext';
@@ -53,6 +56,12 @@ import {
 } from '@/services/helpCenter';
 
 import { runTryAsync } from '@/utils/tryFlow';
+/** Opens an https help-center link (e.g. the account-deletion page) in the browser. */
+const openHelpLink = (url?: string) => {
+  if (!url || !/^https:\/\//i.test(url)) return;
+  Linking.openURL(url).catch(() => {});
+};
+
 export interface HelpCenterScreenProps {
   onBack?: () => void;
   onNavigate?: (screen: string, data?: any) => void;
@@ -182,7 +191,7 @@ const HelpCenterSearchBar = React.memo<{
           returnKeyType="search"
         />
         {localQuery.length > 0 && (
-          <TouchableOpacity onPress={handleClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <TouchableOpacity accessibilityLabel="Clear search" onPress={handleClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <X size={16} color="#94A3B8" />
           </TouchableOpacity>
         )}
@@ -422,6 +431,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   const conversationContextRef = useRef<ConversationContext>(
     CikkaHelpCenterChatbotService.resetConversation()
   );
+  const later = useSafeTimeout();
 
   const handleSendPrompt = (promptText?: string) => {
     const textToSend = (promptText || inputPrompt).trim();
@@ -441,12 +451,12 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     setMessages((prev) => [...prev, userMsg]);
     setIsTyping(true);
 
-    setTimeout(() => {
+    later(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, 100);
 
     // AI bot responds using Cikka Help Center intelligence engine
-    setTimeout(() => {
+    later(() => {
       const liveSnapshot: UserLiveSnapshot = {
         user: {
           id: user?.id,
@@ -510,7 +520,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
       setIsTyping(false);
       setMessages((prev) => [...prev, botMsg]);
 
-      setTimeout(() => {
+      later(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 120);
     }, 450);
@@ -524,7 +534,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
 
   const handleCopy = (msgId: string) => {
     setCopiedId(msgId);
-    setTimeout(() => setCopiedId(null), 1800);
+    later(() => setCopiedId(null), 1800);
   };
 
   const handleResetConversation = () => {
@@ -627,7 +637,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
         >
           {/* Top Header Bar */}
           <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4, justifyContent: 'space-between' }]}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Go back"
               style={styles.headerIconBtn}
               onPress={handleHeaderBack}
               activeOpacity={0.7}
@@ -638,7 +648,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
               </Svg>
             </TouchableOpacity>
             {messages.length === 0 && (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Clear search"
                 style={styles.searchHeaderBtn}
                 onPress={() => {
                   setSearchVisible((prev) => {
@@ -706,6 +716,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                               <View style={styles.faqAnswerBody}>
                                 <Text style={styles.faqAnswerText} selectable>{renderFormattedCopy(answerText)}</Text>
                                 <View style={styles.faqActionRow}>
+                                  {item.actionHook?.url && (
+                                    <TouchableOpacity
+                                      style={styles.faqDeleteLinkBtn}
+                                      activeOpacity={0.8}
+                                      onPress={() => openHelpLink(item.actionHook?.url)}
+                                    >
+                                      <Text style={styles.faqDeleteLinkText}>{item.actionHook.label}</Text>
+                                    </TouchableOpacity>
+                                  )}
                                   <TouchableOpacity
                                     style={styles.faqTicketLinkBtn}
                                     activeOpacity={0.8}
@@ -739,6 +758,8 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                     </View>
                     <ChevronRight size={18} color="#94A3B8" />
                   </TouchableOpacity>
+
+                  <AppVersionLabel />
                 </View>
               ) : activeCategory ? (
                 /* ── CATEGORY QUESTIONS & ANSWERS VIEW ── */
@@ -772,6 +793,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                             <View style={styles.faqAnswerBody}>
                               <Text style={styles.faqAnswerText} selectable>{renderFormattedCopy(answerText)}</Text>
                               <View style={styles.faqActionRow}>
+                                {item.actionHook?.url && (
+                                  <TouchableOpacity
+                                    style={styles.faqDeleteLinkBtn}
+                                    activeOpacity={0.8}
+                                    onPress={() => openHelpLink(item.actionHook?.url)}
+                                  >
+                                    <Text style={styles.faqDeleteLinkText}>{item.actionHook.label}</Text>
+                                  </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                   style={styles.faqTicketLinkBtn}
                                   activeOpacity={0.8}
@@ -797,6 +827,8 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                     </View>
                     <ChevronRight size={18} color="#94A3B8" />
                   </TouchableOpacity>
+
+                  <AppVersionLabel />
                 </View>
               ) : (
                 /* ── SUPPORT HOME VIEW (Screenshot Layout + Dark Purple Glow BG) ── */
@@ -958,13 +990,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                       </Text>
 
                       {/* Optional Escalate Link / Action Hook */}
-                      {!isUser && Boolean(msg.actionHook?.screen) && (
+                      {!isUser && Boolean(msg.actionHook?.screen || msg.actionHook?.url) && (
                         <View style={styles.botActionRow}>
                           <TouchableOpacity
                             style={styles.botEscalateBtn}
                             activeOpacity={0.75}
                             onPress={() => {
-                              if (msg.actionHook?.screen) {
+                              if (msg.actionHook?.url) {
+                                openHelpLink(msg.actionHook.url);
+                              } else if (msg.actionHook?.screen) {
                                 onNavigate?.(msg.actionHook.screen, msg.actionHook?.params);
                               }
                             }}
@@ -1282,6 +1316,17 @@ const styles = StyleSheet.create({
   },
   faqTicketLinkBtn: {
     paddingVertical: 4,
+  },
+  faqDeleteLinkBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEE2E2',
+  },
+  faqDeleteLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#B91C1C',
   },
   faqTicketLinkText: {
     fontSize: 12,

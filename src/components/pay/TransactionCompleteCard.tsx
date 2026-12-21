@@ -14,8 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
 import { copyToClipboard } from '@/utils/clipboard';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 export interface TransactionCompleteCardProps {
   amount?: string;
   paymentMethod?: string;
@@ -340,6 +342,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
   const [copiedId, setCopiedId] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [shareToastMsg, setShareToastMsg] = useState<string | null>(null);
+  const later = useSafeTimeout();
   const [isHelpDrawerOpen, setIsHelpDrawerOpen] = useState(false);
   const darkCardRef = useRef<View>(null);
   const receiptShotRef = useRef<View>(null);
@@ -421,7 +424,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
   const handleCopyPaymentId = async () => {
     await copyToClipboard(paymentId);
     setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 1400);
+    later(() => setCopiedId(false), 1400);
   };
 
   // Share Receipt (Generates High-DPI Upper Dark Card Image, Native Share, or Image Download)
@@ -457,7 +460,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
               sharedSuccessfully = true;
             } catch (err: any) {
               if (err?.name === 'AbortError') {
-                setTimeout(() => setCopiedShare(false), 1400);
+                later(() => setCopiedShare(false), 1400);
                 return;
               }
             }
@@ -470,7 +473,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
               sharedSuccessfully = true;
             } catch (err: any) {
               if (err?.name === 'AbortError') {
-                setTimeout(() => setCopiedShare(false), 1400);
+                later(() => setCopiedShare(false), 1400);
                 return;
               }
             }
@@ -489,11 +492,11 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
           setTimeout(() => URL.revokeObjectURL(url), 2000);
           await copyToClipboard(receiptSummary);
           setShareToastMsg('✓ Receipt image downloaded & details copied');
-          setTimeout(() => setShareToastMsg(null), 3000);
+          later(() => setShareToastMsg(null), 3000);
         } else if (!sharedSuccessfully) {
           await copyToClipboard(receiptSummary);
           setShareToastMsg('✓ Receipt details copied to clipboard');
-          setTimeout(() => setShareToastMsg(null), 3000);
+          later(() => setShareToastMsg(null), 3000);
         }
       } else {
         // 2. Native iOS & Android: capture dedicated clean receipt card (curved corners, no 'Having an issue?')
@@ -530,7 +533,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
     }, async () => {
       await copyToClipboard(receiptSummary);
     }, async () => {
-      setTimeout(() => setCopiedShare(false), 2000);
+      later(() => setCopiedShare(false), 2000);
     });
   };
 
@@ -806,7 +809,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
             <Pressable style={styles.drawerContent} onPress={(e) => e.stopPropagation()}>
               <View style={styles.drawerHeader}>
                 <Text style={styles.drawerTitle}>Need Help?</Text>
-                <TouchableOpacity
+                <TouchableOpacity hitSlop={hitSlopFor(28)}
                   style={styles.drawerCloseBtn}
                   activeOpacity={0.7}
                   onPress={() => setIsHelpDrawerOpen(false)}

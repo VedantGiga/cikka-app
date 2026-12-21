@@ -42,6 +42,7 @@ import Svg, {
 import { useWallet } from '../context/WalletContext';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -530,7 +531,7 @@ export default function PaymentOptionsScreen({
       {/* ── 1. CLEAN TOP BAR WITH CLOSE BUTTON (Pure White) ── */}
       <View style={[styles.headerBar, { paddingTop: topPadding }]}>
         <Text style={styles.headerTitle}>Checkout &amp; Pay Dues</Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(38)}
           style={styles.closeBtn}
           activeOpacity={0.7}
           onPress={handleCloseButton}
@@ -731,6 +732,7 @@ export default function PaymentOptionsScreen({
         transparent={true}
         animationType="fade"
         statusBarTranslucent={true}
+        onRequestClose={() => { /* processing overlay: back is intentionally blocked */ }}
       >
         <StatusBar barStyle={overlayStage === 'rewards' ? 'dark-content' : 'light-content'} />
         <View

@@ -88,13 +88,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify({ phone }),
       });
-      return {
-        ...res,
-        devOtp: res?.devOtp || '111111',
-      };
+      // The server returns devOtp only outside production. Release builds never pre-fill a code.
+      return __DEV__ ? { ...res, devOtp: res?.devOtp || '111111' } : res;
     } catch (err: any) {
-      console.warn('[AuthContext] Dev bypass mode active (Zero MSG91 calls):', err?.message);
-      return { devOtp: '111111', message: 'Dev Mode: Default OTP 111111' };
+      if (__DEV__) {
+        console.warn('[AuthContext] Dev bypass mode active (Zero MSG91 calls):', err?.message);
+        return { devOtp: '111111', message: 'Dev Mode: Default OTP 111111' };
+      }
+      throw err;
     }
   }, []);
 

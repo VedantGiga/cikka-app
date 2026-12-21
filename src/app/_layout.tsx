@@ -10,7 +10,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { Poppins_500Medium } from '@expo-google-fonts/poppins';
 import * as Linking from 'expo-linking';
-import { Stack, usePathname, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRootNavigationState, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
@@ -32,6 +32,8 @@ import { SecurityProvider, useSecurity } from '../context/SecurityContext';
 import { WalletProvider } from '../context/WalletContext';
 import { WishlistProvider } from '../context/WishlistContext';
 import AppLockScreen from '../screens/AppLockScreen';
+import AppErrorFallback from '../components/common/AppErrorFallback';
+import OfflineBanner from '../components/common/OfflineBanner';
 import { trackUserActivity } from '../utils/activityTracker';
 import { startRewardsConfigSync } from '../services/rewardsConfig';
 
@@ -192,6 +194,8 @@ function RootSecurityWrapper() {
   return (
     <View style={layoutStyles.rootContainer}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      {/* "No internet" bar (takes layout space, so it never covers a screen header) */}
+      <OfflineBanner />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -217,6 +221,17 @@ function RootSecurityWrapper() {
       )}
     </View>
   );
+}
+
+/**
+ * Expo Router renders this instead of a blank screen when any screen throws while rendering.
+ * `retry` re-mounts the failed route.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    console.error('[ErrorBoundary]', error?.message);
+  }, [error]);
+  return <AppErrorFallback error={error} onRetry={() => { retry().catch(() => { }); }} />;
 }
 
 export default function RootLayout() {

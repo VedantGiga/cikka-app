@@ -22,6 +22,8 @@ export interface ActionHook {
   type: 'navigate' | 'ticket' | 'external';
   screen?: string;
   params?: Record<string, any>;
+  /** Opened in the browser (type 'external'). */
+  url?: string;
   label: string;
 }
 

@@ -26,6 +26,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 export interface CardStatementsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -327,7 +328,7 @@ export default function CardStatementsScreen({
         ]}
       >
         <View style={styles.headerInner}>
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(38)}
             style={styles.iconBtn}
             activeOpacity={0.8}
             onPress={() => (onBack ? onBack() : onNavigate?.('pay'))}

@@ -16,6 +16,7 @@ import { HubbleAppService, HubbleSSOResponseData } from '../services/hubbleServi
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { runTry } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 interface HubbleStoreModalProps {
   visible: boolean;
   onClose: () => void;
@@ -125,11 +126,11 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
           </View>
 
           <View style={styles.headerActions}>
-            <TouchableOpacity style={styles.actionBtn} onPress={handleReload} activeOpacity={0.7}>
+            <TouchableOpacity accessibilityLabel="Refresh" hitSlop={hitSlopFor(36)} style={styles.actionBtn} onPress={handleReload} activeOpacity={0.7}>
               <RefreshCw size={18} color="#94A3B8" />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn} onPress={onClose} activeOpacity={0.7}>
+            <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(36)} style={styles.actionBtn} onPress={onClose} activeOpacity={0.7}>
               <X size={20} color="#F8FAFC" />
             </TouchableOpacity>
           </View>

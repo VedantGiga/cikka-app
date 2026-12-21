@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width, height } = Dimensions.get('window');
 
 export interface UpiProcessingScreenProps {
@@ -19,7 +20,7 @@ export default function UpiProcessingScreen({ onNavigate, onBack, data }: UpiPro
       {/* Header */}
       <View style={styles.header}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(40)} onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
             <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
           </TouchableOpacity>
         ) : (

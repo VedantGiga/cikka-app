@@ -20,10 +20,11 @@ import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiRequest, getActiveBaseUrl } from '@/api/client';
+import { apiRequest, getActiveBaseUrl, getAuthToken } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddReviewModalProps {
@@ -233,6 +234,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
       body: formData,
       headers: {
         Accept: 'application/json',
+        ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
       },
     });
 
@@ -359,7 +361,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
                   {productBrand ? `${productBrand} • ` : ''}{productTitle}
                 </Text>
               </View>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(34)}
                 onPress={handleClose}
                 disabled={submitting}
                 style={styles.closeBtn}
@@ -392,7 +394,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
                   {[1, 2, 3, 4, 5].map((starVal) => {
                     const isFilled = starVal <= rating;
                     return (
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityLabel={`Rate ${starVal} star${starVal > 1 ? 's' : ''}`}
                         key={starVal}
                         onPress={() => setRating(starVal)}
                         activeOpacity={0.7}
@@ -478,7 +480,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
                           </Svg>
                         </View>
                       )}
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityLabel="Remove" hitSlop={hitSlopFor(22)}
                         style={styles.removeMediaBtn}
                         onPress={() => handleRemoveMedia(idx)}
                         disabled={submitting}

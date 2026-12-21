@@ -8,6 +8,7 @@ import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,6 +60,7 @@ export default function OnboardingCardScreen({
   phone,
 }: OnboardingCardScreenProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
   const bottomPadding = Math.max(insets.bottom, 24);
   const { cards, addCard } = useCards();
@@ -186,7 +188,7 @@ export default function OnboardingCardScreen({
 
   const handleFieldFocus = (field: 'last4' | 'cardholder') => {
     setFocusedField(field);
-    setTimeout(() => {
+    later(() => {
       if (field === 'cardholder') {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       } else if (field === 'last4') {
@@ -869,7 +871,7 @@ export default function OnboardingCardScreen({
         onSelectBank={(bank) => {
           setPickedBank(bank);
           setBankPickerVisible(false);
-          setTimeout(() => last4Ref.current?.focus(), 250);
+          later(() => last4Ref.current?.focus(), 250);
         }}
         onClose={() => setBankPickerVisible(false)}
       />

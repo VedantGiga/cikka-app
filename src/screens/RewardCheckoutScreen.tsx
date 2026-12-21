@@ -31,6 +31,7 @@ import Reanimated, {
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { useWallet } from '@/context/WalletContext';
 import { useAddress } from '@/context/AddressContext';
 import { useCards } from '@/context/CardContext';
@@ -59,6 +60,7 @@ import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddressItem {
@@ -92,6 +94,7 @@ export interface RewardCheckoutScreenProps {
 
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const router = useRouter();
   const [redeeming, setRedeeming] = useState(false);
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
@@ -883,7 +886,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }).start(() => {
       otpInputs.current[0]?.focus();
     });
-    setTimeout(() => {
+    later(() => {
       otpInputs.current[0]?.focus();
     }, 200);
   };
@@ -2031,7 +2034,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 {panName ? `Delivery for ${panName}` : 'Choose or add address for physical delivery'}
               </Text>
             </View>
-            <TouchableOpacity onPress={closeAddressSheet} style={styles.sheetCloseBtn} activeOpacity={0.7}>
+            <TouchableOpacity hitSlop={hitSlopFor(32)} onPress={closeAddressSheet} style={styles.sheetCloseBtn} activeOpacity={0.7}>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <Line x1="18" y1="6" x2="6" y2="18" />
                 <Line x1="6" y1="6" x2="18" y2="18" />
@@ -2266,7 +2269,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 RBI Compliant Tokenized Cards (Route Platform Fee)
               </Text>
             </View>
-            <TouchableOpacity onPress={closeCardSheet} style={styles.closeBtn}>
+            <TouchableOpacity hitSlop={hitSlopFor(36)} onPress={closeCardSheet} style={styles.closeBtn}>
               <CikkaIcon name="X" color="#fff" size={20} />
             </TouchableOpacity>
           </View>
@@ -2366,7 +2369,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                     <View style={styles.rbiDot} />
                     <Text style={styles.rbiText}>RBI Verified</Text>
                   </View>
-                  <TouchableOpacity onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
+                  <TouchableOpacity hitSlop={hitSlopFor(28)} onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
                     <Text style={styles.otpCloseBtnText}>✕</Text>
                   </TouchableOpacity>
                 </View>
@@ -2406,7 +2409,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                         setOtp(nextArr);
                         if (nextArr.every((d) => d && d.trim() !== '')) {
                           Keyboard.dismiss();
-                          setTimeout(() => {
+                          later(() => {
                             handleVerifyBankOtp(nextArr.join(''));
                           }, 120);
                         } else {
@@ -2424,7 +2427,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                       }
                       if (cleaned && newOtp.every((d) => d && d.trim() !== '')) {
                         Keyboard.dismiss();
-                        setTimeout(() => {
+                        later(() => {
                           handleVerifyBankOtp(newOtp.join(''));
                         }, 120);
                       }

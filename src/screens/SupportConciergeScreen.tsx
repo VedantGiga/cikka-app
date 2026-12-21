@@ -31,6 +31,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/api/client';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
 export type SupportTopic =
   | 'Payment & Bill Settlement'
   | 'Gift Card & Voucher'
@@ -529,7 +530,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
   // ── SHARED FULL-SCALE HEADER ──
   const renderHeader = (title: string, subtitle: string) => (
     <View style={[styles.topHeader, { paddingTop: topPad }]}>
-      <TouchableOpacity
+      <TouchableOpacity hitSlop={hitSlopFor(40)}
         style={styles.backCircleBtn}
         onPress={handleHeaderBack}
         activeOpacity={0.75}
@@ -545,7 +546,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
           {subtitle}
         </Text>
       </View>
-      <TouchableOpacity
+      <TouchableOpacity hitSlop={hitSlopFor(40)}
         style={styles.backCircleBtn}
         onPress={() => onBack?.()}
         activeOpacity={0.75}
@@ -648,7 +649,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
             <Text style={[styles.sectionLabel, { marginBottom: 0 }]}>5. ISSUE DETAILS</Text>
             <Text style={styles.counterText}>{wordCount} / 500 words</Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessible={false}
             style={styles.multilineWrap}
             activeOpacity={1}
             onPress={() => detailsInputRef.current?.focus()}
@@ -685,7 +686,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
               {attachedImages.map((uri, idx) => (
                 <View key={`${uri}-${idx}`} style={styles.thumbItem}>
                   <Image source={{ uri }} style={styles.thumbImg} />
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Remove"
                     style={styles.thumbRemove}
                     onPress={() =>
                       setAttachedImages((prev) => prev.filter((_, i) => i !== idx))
@@ -956,7 +957,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
             </Text>
 
             {!isResolved && (
-              <TouchableOpacity
+              <TouchableOpacity hitSlop={hitSlopFor(40)}
                 style={styles.markResolvedBtn}
                 activeOpacity={0.85}
                 onPress={() => handleMarkTicketResolved(selectedTicket.id)}

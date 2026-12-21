@@ -43,6 +43,12 @@ function HomeRoute({
         if (onSelectTab) onSelectTab('profile');
         else navigateToMainTab(router, 'profile', { openDrawer: 'statements', from: 'home' });
         break;
+      case 'add-card-screen':
+        router.push('/(main)/add-card');
+        break;
+      case 'history':
+        router.push('/(main)/payment-history');
+        break;
       case 'add-card':
         if (onToggleAddCard) {
           onToggleAddCard(true);

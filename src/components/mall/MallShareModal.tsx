@@ -30,6 +30,8 @@ import Svg, {
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 const CI_COIN_IMAGE = require('../../../assets/images/ci-coin.png');
@@ -56,6 +58,7 @@ export function MallShareModal({
   const [activeTab, setActiveTab] = useState<'link' | 'qr'>('link');
   const [copied, setCopied] = useState(false);
   const [sharingPass, setSharingPass] = useState(false);
+  const later = useSafeTimeout();
   const shareCardCanvasRef = useRef<any>(null);
 
   const slideAnim = useState(() => new Animated.Value(280))[0];
@@ -175,7 +178,7 @@ export function MallShareModal({
       await copyToClipboard(fullUrl);
     } catch (_) { }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    later(() => setCopied(false), 2000);
   };
 
   const captureAestheticSharePass = async (): Promise<string | null> => {
@@ -317,7 +320,7 @@ export function MallShareModal({
           <Text style={styles.headerTitle}>Share Privilege Product</Text>
         </View>
 
-        <TouchableOpacity style={styles.closeBtn} activeOpacity={0.8} onPress={handleClose}>
+        <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(28)} style={styles.closeBtn} activeOpacity={0.8} onPress={handleClose}>
           <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth={2.2}>
             <Line x1="18" y1="6" x2="6" y2="18" />
             <Line x1="6" y1="6" x2="18" y2="18" />

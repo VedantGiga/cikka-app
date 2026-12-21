@@ -53,6 +53,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getProfileCompletion } from '@/api/profileCompletion';
 import { getReturnPolicyInfo } from '@/constants/returnPolicy';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
@@ -1136,7 +1137,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                       {defaultSizes.map((sz) => {
                         const isSel = selectedSize === sz;
                         return (
-                          <TouchableOpacity
+                          <TouchableOpacity hitSlop={hitSlopFor(40)}
                             key={sz}
                             style={[styles.sizeBtn, isSel && styles.sizeBtnSelected]}
                             activeOpacity={0.8}
@@ -1346,7 +1347,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                           {rev.mediaUrls && rev.mediaUrls.length > 0 && (
                             <View style={styles.reviewPhotosRow}>
                               {rev.mediaUrls.map((photoUrl: string, pIdx: number) => (
-                                <TouchableOpacity
+                                <TouchableOpacity accessibilityLabel="View review photo"
                                   key={pIdx}
                                   style={styles.reviewPhotoWrap}
                                   activeOpacity={0.85}
@@ -1606,7 +1607,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           onPress={() => setSelectedReviewPhoto(null)}
         >
           <BottomSlideSheet visible={Boolean(selectedReviewPhoto)} style={styles.photoLightboxCard}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(36)}
               style={styles.photoLightboxCloseBtn}
               onPress={() => setSelectedReviewPhoto(null)}
               activeOpacity={0.8}

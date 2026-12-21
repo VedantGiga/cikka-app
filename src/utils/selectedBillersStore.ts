@@ -30,8 +30,9 @@ let memoryCache: Record<string, SelectedBillerItem> | null = null;
 
 const BLOCKED_LOGO_RE = /bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i;
 
-// Setu UI actions that were mistakenly captured as a "biller" (e.g. "Report an issue").
-const NOT_A_BILLER_RE = /report|issue|complaint|dispute|grievance|support|feedback/i;
+// Setu UI actions that were mistakenly captured as a "biller" (e.g. "Report an issue", "Fetch bill →").
+const NOT_A_BILLER_RE =
+  /report|issue|complaint|dispute|grievance|support|feedback|fetch\s*bill|pay\s*now|view\s*all|see\s*all|all\s*billers|^\s*(back|search|clear|cancel|close|proceed|continue|submit|pay|filter|sort|help|next|confirm|retry)\s*$/i;
 
 function isValidBiller(b?: { name?: string } | null): boolean {
   return !!b && typeof b.name === 'string' && b.name.trim().length > 0 && !NOT_A_BILLER_RE.test(b.name);
@@ -63,11 +64,11 @@ export async function getSelectedBillers(): Promise<Record<string, SelectedBille
       }
       memoryCache = merged;
       if (removedBogus) {
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch(() => { });
       }
     } else {
       memoryCache = { ...DEFAULT_BILLERS };
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_BILLERS)).catch(() => {});
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_BILLERS)).catch(() => { });
     }
   } catch (_e) {
     memoryCache = { ...DEFAULT_BILLERS };
@@ -100,18 +101,18 @@ export async function saveSelectedBiller(
   memoryCache = updated;
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  } catch (_e) {}
+  } catch (_e) { }
 
   listeners.forEach((fn) => {
     try {
       fn(updated);
-    } catch (_err) {}
+    } catch (_err) { }
   });
 }
 
 export function subscribeSelectedBillers(fn: Listener): () => void {
   listeners.add(fn);
-  getSelectedBillers().then(fn).catch(() => {});
+  getSelectedBillers().then(fn).catch(() => { });
   return () => {
     listeners.delete(fn);
   };

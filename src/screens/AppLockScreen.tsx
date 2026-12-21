@@ -18,6 +18,7 @@ import { useSecurity } from '@/context/SecurityContext';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { runTryAsync } from '@/utils/tryFlow';
 
+import { hitSlopFor } from '@/constants/touch';
 const KEYCAPS_ILLUSTRATION = require('../../assets/images/protect-cikka-keycaps.jpg');
 
 export interface AppLockScreenProps {
@@ -159,7 +160,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
               <Settings size={16} color="#FFFFFF" strokeWidth={2.2} />
               <Text style={styles.primaryBtnText}>Open OS Settings</Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            <TouchableOpacity hitSlop={hitSlopFor(40)}
               style={styles.secondaryBtn}
               activeOpacity={0.75}
               onPress={handleDeviceUnlock}

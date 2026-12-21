@@ -1,0 +1,65 @@
+# EAS Build upload filter. Replaces .gitignore for uploads, so it repeats all of it.
+# pnpm-lock.yaml is excluded so EAS picks npm (package-lock.json) unambiguously.
+
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# environment variables
+.env
+.env*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+cikka-backend/
+cikka-fe/
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS & OS
+.DS_Store
+*.pem
+
+# typescript
+*.tsbuildinfo
+
+example
+
+# generated native folders
+/ios
+/android
+
+# Skills
+.agents/skills/vercel-react-native-skills/
+
+# Postman
+.postman/
+postman/
+*.postman_collection.json
+
+# --- EAS only ---
+pnpm-lock.yaml

@@ -22,7 +22,6 @@ import {
 import { Image } from 'expo-image';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
-  MALL_PRODUCTS,
   MallProduct,
   getCIPointsForPrice,
   getProductDiscount,
@@ -31,7 +30,7 @@ import {
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
-import { getInMemoryCatalog } from '@/services/mallService';
+import { DEV_MOCK_CATALOG, getInMemoryCatalog } from '@/services/mallService';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
@@ -42,6 +41,7 @@ import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/Pr
 import MallShareModal from '@/components/mall/MallShareModal';
 import { buildProductShareMessage } from '@/utils/shareLinks';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 export interface MallCategoryScreenProps {
@@ -444,7 +444,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const filteredProducts = useMemo(() => {
     const rawCatalog = catalogProducts && catalogProducts.length > 0
       ? catalogProducts
-      : (getInMemoryCatalog().length > 0 ? getInMemoryCatalog() : MALL_PRODUCTS);
+      : (getInMemoryCatalog().length > 0 ? getInMemoryCatalog() : DEV_MOCK_CATALOG);
     const baseList = (rawCatalog || []).filter((p) => isDbProductId(p?.id));
     let list: MallProduct[] = [];
     if (isWishlistMode) {
@@ -692,7 +692,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       {/* Header Bar */}
       <View style={[styles.headerBar, { backgroundColor: pageBgColor, borderBottomColor: 'rgba(0,0,0,0.06)' }]}>
         <View style={[styles.headerLeftWrap, { width: isWishlistMode ? 36 : 80 }]}>
-          <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(36)} style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
             <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
               <Polyline points="15 18 9 12 15 6" />
             </Svg>
@@ -703,7 +703,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
         <View style={[styles.headerIconsRow, { minWidth: isWishlistMode ? 36 : 80 }]}>
           {!isWishlistMode && (
-            <TouchableOpacity
+            <TouchableOpacity hitSlop={hitSlopFor(36)}
               style={styles.headerWishlistBtn}
               activeOpacity={0.8}
               onPress={() => setSelectedCategory('Wishlist')}
@@ -728,7 +728,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(36)}
             style={styles.headerCartBtn}
             activeOpacity={0.8}
             onPress={handleCartPress}

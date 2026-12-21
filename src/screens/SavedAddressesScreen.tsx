@@ -11,6 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 export interface SavedAddressItem {
   id: string;
   tag: 'HOME' | 'OFFICE' | 'OTHER';
@@ -153,7 +154,7 @@ export default function SavedAddressesScreen({
                     </View>
 
                     <View style={styles.actionCluster}>
-                      <TouchableOpacity
+                      <TouchableOpacity hitSlop={hitSlopFor(28)}
                         style={styles.editBtn}
                         activeOpacity={0.75}
                         onPress={() => onEditAddress(a)}

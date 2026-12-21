@@ -1,0 +1,206 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Polyline } from 'react-native-svg';
+
+export interface HomeNotifSlide {
+  id: string;
+  title: string;
+  meta: string;
+  screen?: string;
+}
+
+export interface HomeNotifCarouselProps {
+  slides: HomeNotifSlide[];
+  isActive: boolean;
+  onPressSlide: (slide: HomeNotifSlide) => void;
+}
+
+const SLIDE_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+
+export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
+  slides,
+  isActive,
+  onPressSlide,
+}: HomeNotifCarouselProps) {
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const translateX = useSharedValue(0);
+  const dragStartX = useSharedValue(0);
+  const total = slides.length;
+
+  useEffect(() => {
+    if (index >= total && total > 0) {
+      setIndex(0);
+      translateX.value = 0;
+    }
+  }, [index, total, translateX]);
+
+  useEffect(() => {
+    if (viewportWidth <= 0) return;
+    translateX.value = withTiming(-index * viewportWidth, {
+      duration: 350,
+      easing: SLIDE_EASING,
+    });
+  }, [index, viewportWidth, translateX]);
+
+  useEffect(() => {
+    if (!isActive || isDragging || total <= 1 || viewportWidth <= 0) return;
+    const timer = setInterval(() => {
+      setIndex((prev) => (prev + 1) % total);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isActive, isDragging, total, viewportWidth]);
+
+  const commitSlide = (nextIdx: number) => {
+    setIndex(nextIdx);
+    setIsDragging(false);
+  };
+
+  const panGesture = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .onStart(() => {
+      dragStartX.value = -index * viewportWidth;
+      runOnJS(setIsDragging)(true);
+    })
+    .onUpdate((e) => {
+      if (viewportWidth <= 0 || total <= 1) return;
+      translateX.value = dragStartX.value + e.translationX;
+    })
+    .onEnd((e) => {
+      if (viewportWidth <= 0 || total <= 1) {
+        runOnJS(setIsDragging)(false);
+        return;
+      }
+      const threshold = 36;
+      let next = index;
+      if (e.translationX < -threshold || e.velocityX < -350) {
+        next = (index + 1) % total;
+      } else if (e.translationX > threshold || e.velocityX > 350) {
+        next = (index - 1 + total) % total;
+      }
+      translateX.value = withTiming(-next * viewportWidth, {
+        duration: 320,
+        easing: SLIDE_EASING,
+      });
+      runOnJS(commitSlide)(next);
+    });
+
+  const trackStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
+  return (
+    <View style={styles.bannerOuter}>
+      <LinearGradient
+        colors={['#f8f8ff', '#f1f1fc']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={styles.bannerGrad}
+      >
+        <GestureDetector gesture={panGesture}>
+          <View
+            style={styles.viewport}
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width);
+              if (w > 0 && w !== viewportWidth) setViewportWidth(w);
+            }}
+          >
+            <Animated.View style={[styles.track, trackStyle]}>
+              {slides.map((slide) => (
+                <Pressable
+                  key={slide.id}
+                  onPress={() => onPressSlide(slide)}
+                  style={[styles.slide, viewportWidth > 0 ? { width: viewportWidth } : styles.slideFallback]}
+                >
+                  <View style={styles.slideTextWrap}>
+                    <Text style={styles.eventTitle} numberOfLines={1}>
+                      {slide.title}
+                    </Text>
+                    <Text style={styles.eventMeta} numberOfLines={1}>
+                      {slide.meta}
+                    </Text>
+                  </View>
+                  <View style={styles.chevron}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                      <Polyline
+                        points="9 18 15 12 9 6"
+                        stroke="#6c6d7a"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
+                </Pressable>
+              ))}
+            </Animated.View>
+          </View>
+        </GestureDetector>
+      </LinearGradient>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  bannerOuter: {
+    marginHorizontal: 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#201a6e',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  bannerGrad: {
+    paddingTop: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 28,
+  },
+  viewport: {
+    width: '100%',
+    overflow: 'hidden',
+  },
+  track: {
+    flexDirection: 'row',
+  },
+  slide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  slideFallback: {
+    width: '100%',
+  },
+  slideTextWrap: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  eventTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+    color: '#1b1b24',
+    marginBottom: 3,
+  },
+  eventMeta: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 11.5,
+    fontWeight: '400',
+    color: '#6a6b79',
+  },
+  chevron: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+

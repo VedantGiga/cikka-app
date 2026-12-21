@@ -29,6 +29,7 @@ import { CardArtMap, getPalette, loadCardArtMap } from '@/constants/cardAtelier'
 import { cardArtForSavedCard } from '@/utils/cardBin';
 import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface SavedCardsScreenProps {
@@ -190,7 +191,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
         ]}
       >
         <View style={styles.headerLeft}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)}
             style={styles.backBtn}
             onPress={() => {
               if (selectedCard) {

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
+import { hitSlopFor } from '@/constants/touch';
 interface CikkaPayFlightControlsProps {
   onPayBill: () => void;
   onSchedule?: () => void;
@@ -178,7 +179,7 @@ export function CikkaPayFlightControls({
           ]}
         >
           {onFetchDue && !isExhausted ? (
-            <TouchableOpacity
+            <TouchableOpacity hitSlop={hitSlopFor(30)}
               style={[
                 styles.fetchDuePillBtn,
                 isCooldown && styles.fetchDuePillBtnCooldown,

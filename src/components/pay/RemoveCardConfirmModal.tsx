@@ -13,6 +13,7 @@ import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { HoldToDeleteButton } from '@/components/pay/HoldToDeleteButton';
 
+import { hitSlopFor } from '@/constants/touch';
 export interface RemoveCardConfirmModalProps {
   /** The card being removed; the modal is visible while this is set. */
   card: { id: string; name?: string; last4?: string } | null;
@@ -40,7 +41,7 @@ export function RemoveCardConfirmModal({ card, onClose, onConfirm }: RemoveCardC
           visible={Boolean(card)}
           style={[styles.warningCardSheet, isTablet && { maxWidth: 440, borderRadius: 32, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 24 }]}
         >
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(32)}
             style={[styles.warningCloseBtn, isTablet && { top: 20, right: 20, width: 36, height: 36, borderRadius: 18 }]}
             activeOpacity={0.7}
             onPress={onClose}
@@ -97,7 +98,7 @@ export function RemoveCardConfirmModal({ card, onClose, onConfirm }: RemoveCardC
               }}
             />
 
-            <TouchableOpacity
+            <TouchableOpacity hitSlop={hitSlopFor(40)}
               style={[styles.warningCancelBtn, isTablet && { height: 48 }]}
               activeOpacity={0.65}
               onPress={onClose}

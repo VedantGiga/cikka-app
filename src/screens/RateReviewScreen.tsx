@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface RateReviewScreenProps {
@@ -41,6 +42,7 @@ const QUICK_TAGS = ['Luxury Finish', 'Fast Delivery', 'Authentic Box', '100% Gen
 
 export default function RateReviewScreen({ onNavigate, onBack, data }: RateReviewScreenProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
 
   // ── Resolve Product Details (from passed order or fallback to AirPods Max) ──
   const product = useMemo(() => {
@@ -83,7 +85,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
       setKeyboardVisible(true);
       const kh = e.endCoordinates ? e.endCoordinates.height : 260;
       setKeyboardHeight(kh);
-      setTimeout(() => {
+      later(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 120);
     });
@@ -101,10 +103,10 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
+    later(() => {
       setToastMessage(null);
     }, 2800);
-  }, []);
+  }, [later]);
 
   // ── Toggle Quick Tag (with 150-char limit enforcement) ──
   const toggleQuickTag = useCallback((tag: string) => {
@@ -196,7 +198,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
         }).catch((e: any) => console.log('[Review Submit notice]:', e?.message));
       }
       showToast(`★ Thank you! Rating & review submitted (${starRating}/5 stars)`);
-      setTimeout(() => {
+      later(() => {
         if (onBack) {
           onBack();
         }
@@ -205,7 +207,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
       showToast('Failed to submit review');
       setSubmitting(false);
     }, null);
-  }, [submitting, starRating, reviewText, photos, product, showToast, onBack]);
+  }, [submitting, starRating, reviewText, photos, product, showToast, onBack, later]);
 
   const ratingLabel = useMemo(() => {
     switch (starRating) {
@@ -228,7 +230,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
 
       {/* ── HEADER BAR (Matching Reference Screenshot) ── */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           onPress={onBack}
           style={styles.backCircleBtn}
           activeOpacity={0.7}
@@ -241,7 +243,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
 
         <Text style={styles.headerTitle}>Rate &amp; Review Product</Text>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           onPress={onBack}
           style={styles.closeCircleBtn}
           activeOpacity={0.7}
@@ -352,7 +354,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
             {photos.map((uri, index) => (
               <View key={`${uri}-${index}`} style={styles.photoThumbWrapper}>
                 <Image source={{ uri }} style={styles.photoThumbImg} />
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Remove"
                   style={styles.photoDeleteBtn}
                   onPress={() => handleRemovePhoto(index)}
                   activeOpacity={0.8}
@@ -413,7 +415,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
             value={reviewText}
             onFocus={() => {
               setIsInputFocused(true);
-              setTimeout(() => {
+              later(() => {
                 scrollViewRef.current?.scrollToEnd({ animated: true });
               }, 120);
             }}

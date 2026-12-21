@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Dimensions,
   Image,
   Keyboard,
@@ -58,6 +59,7 @@ import { iinPrefixFor, isTestCardAllowed, testCardArtFor, type TestCardArt } fro
 import { lookupCardIin, toAppNetwork, type CardIinInfo, type IinLookupResult } from '@/api/cardIin';
 import { bankIdFromName } from '@/constants/cardArtLibrary';
 
+import { hitSlopFor } from '@/constants/touch';
 const HIDE_RAZORPAY_BRANDING_JS = `(function(){
   try {
     var root = document.head || document.documentElement;
@@ -528,6 +530,34 @@ export const RazorpayCustomBridge = React.forwardRef<
       }).start();
     }
   }, [challengeVisible, cardFormMode, slideAnim]);
+
+  const dismissCardForm = () => {
+    if (cardSubmitting || verifying) return;
+    cardFormOptsRef.current = null;
+    pendingSavedCardRef.current = null;
+    setCardNumber('');
+    setCardExpiry('');
+    setCardCvv('');
+    setCardName('');
+    setSaveCard(false);
+    setChallengeVisible(false);
+    setVerifying(false);
+    setCardFormMode(false);
+    bridgeReadyRef.current = false;
+    setBridgeKey((k) => k + 1);
+    onCancel?.();
+  };
+  const dismissCardFormRef = useRef(dismissCardForm);
+  dismissCardFormRef.current = dismissCardForm;
+
+  useEffect(() => {
+    if (!challengeVisible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      dismissCardFormRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [challengeVisible]);
 
   const bridgeHtml = useMemo(
     () => (keyId ? buildRazorpayCustomBridgeHtml(keyId, undefined, customerId) : ''),
@@ -1276,7 +1306,7 @@ export const RazorpayCustomBridge = React.forwardRef<
           <View style={styles.sheetTopBar}>
             <View style={styles.dragHandle} />
             {!verifying && (
-              <TouchableOpacity
+              <TouchableOpacity hitSlop={hitSlopFor(34)}
                 onPress={() => {
                   pendingCreateDataRef.current = null;
                   bridgeReadyRef.current = false;

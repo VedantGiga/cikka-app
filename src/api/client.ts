@@ -25,6 +25,9 @@ export class ApiError extends Error {
 export const isApiError = (err: unknown): err is ApiError =>
   err instanceof ApiError || (!!err && typeof err === 'object' && (err as any).name === 'ApiError');
 
+/** Current user token, for raw fetch() calls (multipart uploads) that bypass apiRequest. */
+export const getAuthToken = (): string | null => userToken;
+
 export const setAuthToken = (token: string | null) => {
   userToken = token;
 };
@@ -176,7 +179,7 @@ export const getCandidateBaseUrls = (): string[] => {
   // Release builds never talk to a loopback / LAN address (a stale env value or cached URL could name one):
   // keep only public hosts and fall back to the production API.
   const publicOnly = unique.filter(
-    (u) => !/^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u)
+    (u) => /^https:/i.test(u) && !/^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u)
   );
   return publicOnly.length > 0 ? publicOnly : [PRODUCTION_API_URL];
 };

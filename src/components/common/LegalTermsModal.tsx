@@ -290,7 +290,7 @@ export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({
                   : 'How Cikka Collects & Protects Your Data'}
               </Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Close"
               onPress={handleClose}
               style={styles.modalCloseBtn}
               activeOpacity={0.75}

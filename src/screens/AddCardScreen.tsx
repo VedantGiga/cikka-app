@@ -10,6 +10,7 @@ import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { testCardForBankLast4 } from '@/utils/cardBin';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { parseIndianBankDate } from '@/utils/dateParser';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -47,6 +48,7 @@ export interface AddCardScreenProps {
 
 export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const { appWidth, appHeight } = useResponsiveLayout();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20);
 
@@ -207,7 +209,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
   const handleInputFocus = (offsetY: number) => {
     animateSheetExpansion(true);
-    setTimeout(() => {
+    later(() => {
       sheetScrollRef.current?.scrollTo({ y: offsetY, animated: true });
     }, 60);
   };
@@ -742,7 +744,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
                 <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
               </View>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Go back"
                 onPress={onBack}
                 style={styles.addCardCloseBtn}
                 activeOpacity={0.75}
@@ -883,7 +885,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         onSelectBank={(bank) => {
           setPickedBank(bank);
           setBankPickerVisible(false);
-          setTimeout(() => last4Ref.current?.focus(), 250);
+          later(() => last4Ref.current?.focus(), 250);
         }}
         onClose={() => setBankPickerVisible(false)}
       />

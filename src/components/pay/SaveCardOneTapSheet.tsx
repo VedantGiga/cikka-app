@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Dimensions, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Dimensions, Modal, Platform, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { UnlockCardArt3D, preloadUnlockCardArt } from './UnlockCardArt3D';
 
@@ -62,6 +62,15 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
   const close = () => {
     if (!busy) onClose();
   };
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busy) onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, busy, onClose]);
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="none" onRequestClose={close}>

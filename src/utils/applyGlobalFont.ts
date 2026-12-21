@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text as RNText, TextInput as RNTextInput, StyleSheet, Platform } from 'react-native';
+import { Text as RNText, TextInput as RNTextInput, StyleSheet, Platform, TouchableOpacity as RNTouchableOpacity, Pressable as RNPressable, TouchableHighlight as RNTouchableHighlight } from 'react-native';
 import * as jsxDevRuntime from 'react/jsx-dev-runtime';
 import * as jsxRuntime from 'react/jsx-runtime';
 
@@ -249,13 +249,29 @@ const isTextComponent = (type: any): boolean => {
   );
 };
 
+// Accessibility defaults (no visual change at default font size / layout):
+//  - system font scaling is honoured but capped at 1.3x so large-text users get readable text without
+//    layouts breaking (a screen can still override with its own maxFontSizeMultiplier).
+//  - pressables with an onPress get a +8px hit slop (small icon buttons reach ~44pt) and role "button".
+const MAX_FONT_SCALE = 1.3;
+const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+const isPressableComponent = (type: any): boolean =>
+  type === RNTouchableOpacity || type === RNPressable || type === RNTouchableHighlight;
+
 const patchJsx = (origFn: any) => {
   if (typeof origFn !== 'function') return origFn;
   return function (this: any, type: any, props: any, key: any, isStaticChildren: any, source: any, self: any) {
+    if (props && Platform.OS !== 'web' && isPressableComponent(type) && typeof props.onPress === 'function') {
+      const patchedProps = { ...props };
+      if (patchedProps.hitSlop === undefined) patchedProps.hitSlop = DEFAULT_HIT_SLOP;
+      if (patchedProps.accessibilityRole === undefined && patchedProps.role === undefined) patchedProps.accessibilityRole = 'button';
+      return origFn.call(this, type, patchedProps, key, isStaticChildren, source, self);
+    }
     if (props && isTextComponent(type)) {
       const patchedProps = {
         ...props,
         style: patchStyle(props.style),
+        ...(props.maxFontSizeMultiplier === undefined ? { maxFontSizeMultiplier: MAX_FONT_SCALE } : null),
       };
       return origFn.call(this, type, patchedProps, key, isStaticChildren, source, self);
     }
@@ -287,6 +303,7 @@ try {
         const patchedProps = {
           ...props,
           style: patchStyle(props.style),
+          ...(props.maxFontSizeMultiplier === undefined ? { maxFontSizeMultiplier: MAX_FONT_SCALE } : null),
         };
         return origCreateElement.call(this, type, patchedProps, ...children);
       }

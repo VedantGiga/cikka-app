@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width, height } = Dimensions.get('window');
 
 export interface OtpVerificationScreenProps {
@@ -25,7 +26,7 @@ export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpV
       {/* Header */}
       <View style={styles.header}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(40)} onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
             <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
           </TouchableOpacity>
         ) : (

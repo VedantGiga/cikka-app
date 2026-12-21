@@ -26,6 +26,7 @@ import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
 import { runTryAsync } from '@/utils/tryFlow';
 
+import { hitSlopFor } from '@/constants/touch';
 const KEYCAPS_ILLUSTRATION = require('../../assets/images/protect-cikka-keycaps.jpg');
 
 export interface SecurityChoiceScreenProps {
@@ -149,7 +150,7 @@ export default function SecurityChoiceScreen({
 
       {mode === 'settings' ? (
         <View style={styles.topBar}>
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(38)}
             style={styles.iconBtn}
             activeOpacity={0.75}
             onPress={onBack}
@@ -222,7 +223,7 @@ export default function SecurityChoiceScreen({
                   {deviceError || 'No phone lock found. Enable a screen lock in OS Settings first.'}
                 </Text>
                 <View style={styles.noticeActions}>
-                  <TouchableOpacity
+                  <TouchableOpacity hitSlop={hitSlopFor(36)}
                     style={styles.noticePrimaryBtn}
                     activeOpacity={0.85}
                     onPress={handleOpenOsSettings}
@@ -230,7 +231,7 @@ export default function SecurityChoiceScreen({
                     <Settings size={14} color="#FFFFFF" strokeWidth={2.2} />
                     <Text style={styles.noticePrimaryBtnText}>Open OS Settings</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
+                  <TouchableOpacity hitSlop={hitSlopFor(36)}
                     style={styles.noticeSecondaryBtn}
                     activeOpacity={0.8}
                     onPress={handleRecheckDeviceLock}
@@ -269,7 +270,7 @@ export default function SecurityChoiceScreen({
             </TouchableOpacity>
 
             {!isLockActive && (
-              <TouchableOpacity
+              <TouchableOpacity hitSlop={hitSlopFor(40)}
                 style={styles.skipBtn}
                 activeOpacity={0.75}
                 onPress={onSuccess}

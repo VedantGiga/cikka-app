@@ -23,10 +23,12 @@ import { apiRequest } from '@/api/client';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 
 import { runTryAsync } from '@/utils/tryFlow';
 
+import { hitSlopFor } from '@/constants/touch';
 export interface StatementsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -69,6 +71,7 @@ function formatDateCompact(raw?: string | null): { label: string; ts: number } {
 export default function StatementsScreen({ onNavigate, onBack }: StatementsScreenProps) {
   useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const { user, token } = useAuth();
   const [filter, setFilter] = useState<FilterMode>('all');
   const [entries, setEntries] = useState<StatementEntry[]>([]);
@@ -224,12 +227,12 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
     const clean = emailTarget.trim();
     if (!clean || !clean.includes('@')) {
       setEmailSentToast('Enter a valid email address');
-      setTimeout(() => setEmailSentToast(null), 2200);
+      later(() => setEmailSentToast(null), 2200);
       return;
     }
     setEmailModalVisible(false);
     setEmailSentToast(`Statement queued for ${clean}`);
-    setTimeout(() => setEmailSentToast(null), 2800);
+    later(() => setEmailSentToast(null), 2800);
   };
 
   const memberDisplay = (user?.name || 'Cikka Member').trim();
@@ -246,7 +249,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
         ]}
       >
         <View style={styles.headerInner}>
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(38)}
             style={styles.iconBtn}
             activeOpacity={0.8}
             onPress={() => (onBack ? onBack() : onNavigate?.('profile'))}
@@ -259,7 +262,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
 
           <Text style={styles.headerTitle}>Statements</Text>
 
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={hitSlopFor(38)}
             style={styles.iconBtn}
             activeOpacity={0.8}
             onPress={() => setEmailModalVisible(true)}

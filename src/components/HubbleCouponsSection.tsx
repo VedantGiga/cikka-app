@@ -52,6 +52,8 @@ import { setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { smartSearchCoupons } from '../utils/smartCouponSearch';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
+import { hitSlopFor } from '@/constants/touch';
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -106,7 +108,7 @@ const FLOAT_BURGER_IMG = require('../../assets/images/rewards-float-burger.png')
 const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.png');
 const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
 const FLOAT_CONTROLLER_IMG = require('../../assets/images/rewards-float-gaming-controller.png');
-const TICKET_BARCODE_IMG = require('../../assets/images/ticket-barcode.png');
+const TICKET_BARCODE_IMG = require('../../assets/images/reward-ticket-barcode.png');
 
 const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
 const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
@@ -481,12 +483,34 @@ const getBrandTerms = (brand: BrandItem | null): string[] => {
   }
 
   // 3. Fallback terms based on brand details
+  const expiryTerm =
+    brand.voucherExpiryInMonths && brand.voucherExpiryInMonths > 0
+      ? `Valid for ${brand.voucherExpiryInMonths} ${brand.voucherExpiryInMonths === 1 ? 'month' : 'months'} from the date of issuance.`
+      : `No expiry date: Reward Store coupons never expire and stay valid until redeemed.`;
   return [
-    `No expiry date: Reward Store coupons never expire and stay valid until redeemed.`,
+    expiryTerm,
     `Can be redeemed multiple times until the balance is exhausted.`,
     `Non-refundable and cannot be exchanged for cash.`,
     `In case order amount exceeds voucher balance, the remaining amount can be paid via UPI, Net Banking or Card.`,
   ];
+};
+
+const formatBrandValidity = (months?: number): string => {
+  if (!months || months <= 0) return 'Never Expires';
+  return `${months} ${months === 1 ? 'Month' : 'Months'}`;
+};
+
+const formatVoucherValidTill = (raw: unknown): string => {
+  if (!raw) return 'Never Expires';
+  const s = String(raw).trim();
+  if (!s || /never|no\s*expiry|na$|n\/a/i.test(s)) return 'Never Expires';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 };
 
 export const INITIAL_FEATURED_BRANDS: BrandItem[] = [];
@@ -1494,7 +1518,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     tags: Array.isArray(b.tags) ? b.tags : [],
     cardType: b.cardType || 'CARD_AND_PIN_NO_SECURED',
     redemptionType: b.redemptionType === 'OFFLINE' ? 'Offline' : 'Online',
-    voucherExpiryInMonths: b.voucherExpiryInMonths || 12,
+    voucherExpiryInMonths: typeof b.voucherExpiryInMonths === 'number' ? b.voucherExpiryInMonths : 12,
     logoUrl: b.logoUrl || b.thumbnailUrl || b.iconImageUrl,
     iconImageUrl: b.iconImageUrl,
     thumbnailUrl: b.thumbnailUrl,
@@ -1670,6 +1694,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [showHelpSupport, setShowHelpSupport] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<'card' | 'pin' | null>(null);
+  const later = useSafeTimeout();
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
 
   // Animations
@@ -2028,8 +2053,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         },
         onPanResponderRelease: (_, g) => {
           const maxDrag = Math.max(swipeTrackWidthRef.current - 70, 120);
-          if (g.dx >= maxDrag * 0.55 && hasSufficientPointsRef.current) {
-            openConfirmModalRef.current();
+          if (g.dx >= maxDrag * 0.9 && hasSufficientPointsRef.current) {
+            // Completed swipe: glide the handle to the very end, then open the confirm sheet,
+            // and only afterwards return the handle to the start.
+            Animated.timing(swipeTranslateX, {
+              toValue: maxDrag,
+              duration: 120,
+              useNativeDriver: Platform.OS !== 'web',
+            }).start(() => {
+              openConfirmModalRef.current();
+              setTimeout(() => {
+                Animated.timing(swipeTranslateX, {
+                  toValue: 0,
+                  duration: 200,
+                  useNativeDriver: Platform.OS !== 'web',
+                }).start();
+              }, 350);
+            });
+            return;
           }
           Animated.spring(swipeTranslateX, {
             toValue: 0,
@@ -2160,8 +2201,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         },
       };
 
+      // One key per redeem attempt: if the request is retried (timeout, double tap) the server sees the
+      // same key and never takes the points twice.
+      const idempotencyKey = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
       const result = await apiRequest('/hubble/orders', {
         method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(orderPayload),
       });
 
@@ -2208,7 +2253,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         const successData = {
           cardNumber: v.cardNumber || '',
           cardPin: v.cardPin || (v.pin ? String(v.pin) : ''),
-          validTill: 'Never Expires',
+          validTill: formatVoucherValidTill(v.validTill),
           amount: denomination,
           timestamp: formattedDate,
           brand: selectedBrand,
@@ -2259,7 +2304,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         await navigator.clipboard.writeText(text);
       }
       setCopiedField(field);
-      setTimeout(() => setCopiedField(null), 2000);
+      later(() => setCopiedField(null), 2000);
     } catch (e) {
       console.warn('Copy failed:', e);
     }
@@ -2838,6 +2883,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             >
               Redeem Against CI Points
             </Text>
+            <Text
+              style={[
+                styles.tileRedeemText,
+                { marginTop: 2, color: '#64748B', fontWeight: '600' },
+                isTablet && { fontSize: Math.round(10 * rScale), lineHeight: Math.round(13 * rScale) },
+              ]}
+              numberOfLines={1}
+            >
+              {brand.voucherExpiryInMonths && brand.voucherExpiryInMonths > 0
+                ? `Valid ${formatBrandValidity(brand.voucherExpiryInMonths)}`
+                : 'Never Expires'}
+            </Text>
           </TouchableOpacity>
         ))}
         {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
@@ -2957,6 +3014,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 >
                   Redeem Against CI Points
                 </Text>
+                <Text
+                  style={[
+                    styles.tileRedeemText,
+                    { marginTop: 2, color: '#64748B', fontWeight: '600' },
+                    isTablet && { fontSize: Math.round(10 * rScale), lineHeight: Math.round(13 * rScale) },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {brand.voucherExpiryInMonths && brand.voucherExpiryInMonths > 0
+                    ? `Valid ${formatBrandValidity(brand.voucherExpiryInMonths)}`
+                    : 'Never Expires'}
+                </Text>
               </TouchableOpacity>
             ))}
             {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
@@ -3032,7 +3101,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <Text style={styles.infoSheetTitle}>
                 {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
               </Text>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(34)}
                 style={styles.infoCloseBtn}
                 onPress={closeInfoModal}
                 activeOpacity={0.75}
@@ -3429,7 +3498,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 }}
               >
                 <Reanimated.View style={heroPillLeadStyle}>
-                  <TouchableOpacity
+                  <TouchableOpacity hitSlop={hitSlopFor(38)}
                     activeOpacity={0.78}
                     onPress={() => {
                       expandHeroSearch();
@@ -3491,7 +3560,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   collapsable={false}
                   style={[{ marginLeft: 6 }, heroPillClearStyle]}
                 >
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="Clear search"
                     onPress={() => {
                       if (searchTerm.length > 0) {
                         setSearchTerm('');
@@ -3530,7 +3599,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
               ]}
             >
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Browse Dining coupons"
                 activeOpacity={0.88}
                 onPress={() => handleSelectCategoryShortcut('Dining')}
                 style={StyleSheet.absoluteFillObject}
@@ -3552,7 +3621,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
               ]}
             >
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Browse Travel coupons"
                 activeOpacity={0.88}
                 onPress={() => handleSelectCategoryShortcut('Travel')}
                 style={StyleSheet.absoluteFillObject}
@@ -3574,7 +3643,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
               ]}
             >
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Browse Fashion coupons"
                 activeOpacity={0.88}
                 onPress={() => handleSelectCategoryShortcut('Fashion')}
                 style={StyleSheet.absoluteFillObject}
@@ -3596,7 +3665,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
               ]}
             >
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Browse Gaming coupons"
                 activeOpacity={0.88}
                 onPress={() => handleSelectCategoryShortcut('Gaming')}
                 style={StyleSheet.absoluteFillObject}
@@ -3729,7 +3798,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   {Array.from({ length: maxVisibleDots }).map((_, dotIdx) => {
                     const isActiveDot = dotIdx === activeDotIdx;
                     return (
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityLabel="Go to slide"
                         key={`dot_${dotIdx}`}
                         activeOpacity={0.8}
                         onPress={() => handlePaginationDotPress(dotIdx)}
@@ -3803,6 +3872,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         visible={!!selectedBrand && !generatedVoucher}
         animationType="none"
         transparent={false}
+        onRequestClose={closeDetailModal}
       >
         {selectedBrand && (() => {
           const ticketHeroUri = resolveApiImageUrl(
@@ -3840,7 +3910,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
               {/* Header over Sky Blue */}
               <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 10, 44) }]}>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)}
                   style={styles.detailCircleBtn}
                   onPress={() => (ticketBackSide !== 'none' ? flipTicketBack() : closeDetailModal())}
                   activeOpacity={0.8}
@@ -4115,7 +4185,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         </View>
                         <View style={styles.ticketMetaCol}>
                           <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
-                          <Text style={styles.ticketMetaValue}>Never Expires</Text>
+                          <Text style={styles.ticketMetaValue}>{formatBrandValidity(selectedBrand.voucherExpiryInMonths)}</Text>
                         </View>
                         <View style={styles.ticketMetaCol}>
                           <Text style={styles.ticketMetaLabel}>USAGE</Text>
@@ -4354,6 +4424,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         visible={!!generatedVoucher}
         animationType="none"
         transparent={false}
+        onRequestClose={() => {
+          setTicketBackSide('none');
+          ticketFlipAnim.setValue(0);
+          setGeneratedVoucher(null);
+        }}
       >
         {generatedVoucher && (() => {
           const frontRotateY = ticketFlipAnim.interpolate({
@@ -4399,7 +4474,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   {generatedVoucher.brand.title}
                 </Text>
 
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(38)}
                   style={styles.detailCircleBtn}
                   onPress={closeSuccessModal}
                   activeOpacity={0.8}
@@ -4478,7 +4553,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                           <Text style={styles.credentialLabel}>Card no.</Text>
                           <View style={styles.credentialValueWrap}>
                             <Text style={styles.credentialValue}>{generatedVoucher.cardNumber}</Text>
-                            <TouchableOpacity
+                            <TouchableOpacity accessibilityLabel="Copy card number"
                               onPress={() => handleCopy(generatedVoucher.cardNumber, 'card')}
                               activeOpacity={0.7}
                               style={styles.copyBtn}
@@ -4499,7 +4574,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               <Text style={styles.credentialLabel}>PIN</Text>
                               <View style={styles.credentialValueWrap}>
                                 <Text style={styles.credentialValue}>{generatedVoucher.cardPin}</Text>
-                                <TouchableOpacity
+                                <TouchableOpacity accessibilityLabel="Copy PIN"
                                   onPress={() => handleCopy(generatedVoucher.cardPin!, 'pin')}
                                   activeOpacity={0.7}
                                   style={styles.copyBtn}
@@ -4534,7 +4609,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         </View>
                         <View style={styles.ticketMetaCol}>
                           <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
-                          <Text style={styles.ticketMetaValue}>Never Expires</Text>
+                          <Text style={styles.ticketMetaValue}>{generatedVoucher.validTill || 'Never Expires'}</Text>
                         </View>
                         <View style={styles.ticketMetaCol}>
                           <Text style={styles.ticketMetaLabel}>USAGE</Text>

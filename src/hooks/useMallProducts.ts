@@ -30,10 +30,10 @@ export interface UseMallProductsResult {
 
 /**
  * Custom SWR-style hook for Cikka Mall:
- * - Instant mount from in-memory cache / AsyncStorage / curated mock data (MALL_PRODUCTS)
+ * - Instant mount from in-memory cache / AsyncStorage (demo products only in dev builds with EXPO_PUBLIC_MALL_MOCKS=1)
  * - Background revalidation from GET /api/products?status=ACTIVE (approved seller products)
  * - Live seller inventory requires a signed-in user
- * - Seamless merger: real approved products appear first, followed by curated mock items
+ * - Real approved products only in release builds (see DEV_MOCK_CATALOG in mallService)
  * - Local offline resilience & pull-to-refresh
  */
 export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallProductsResult => {

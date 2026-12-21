@@ -2,6 +2,7 @@ import { CardFetchRow } from '@/components/pay/CardFetchRow';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { cardArtForSavedCard } from '@/utils/cardBin';
 import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
@@ -53,6 +54,7 @@ export default function SavedCardsDrawerModal({
   onAddCard,
 }: SavedCardsDrawerModalProps) {
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const { user } = useAuth();
   const { cards, fetchDueForCard } = useCards();
 
@@ -158,7 +160,7 @@ export default function SavedCardsDrawerModal({
               activeOpacity={0.85}
               onPress={() => {
                 onClose();
-                setTimeout(() => onAddCard(), 150);
+                later(() => onAddCard(), 150);
               }}
             >
               <Text style={styles.addCardCapsuleBtnText}>add new</Text>

@@ -21,6 +21,7 @@ import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { ChangeAddressSheet } from '@/components/orders/ChangeAddressSheet';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface OrdersScreenProps {
@@ -332,7 +333,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
     <View style={styles.container}>
       {/* ── TOP HEADER ── */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           onPress={onBack}
           style={styles.backBtn}
           activeOpacity={0.7}
@@ -343,7 +344,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
           </Svg>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Orders</Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Refresh" hitSlop={hitSlopFor(36)}
           onPress={() => fetchOrders(true)}
           style={styles.refreshBtn}
           activeOpacity={0.7}
@@ -551,7 +552,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               <Text style={styles.modalTitle}>Order Tracking</Text>
               <Text style={styles.modalSub}>Order #{selectedOrderForTracking?.id}</Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Close tracking" hitSlop={hitSlopFor(32)}
               onPress={() => setSelectedOrderForTracking(null)}
               style={styles.modalCloseBtn}
               activeOpacity={0.7}

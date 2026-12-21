@@ -322,7 +322,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
               outputRange: ['#272335', '#FFFFFF'],
             });
             return (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Go to page"
                 key={p.id}
                 onPress={() => goToPage(p.id, false)}
                 activeOpacity={0.7}

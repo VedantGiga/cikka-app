@@ -5,6 +5,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
+import { hitSlopFor } from '@/constants/touch';
 const { width } = Dimensions.get('window');
 
 export interface FavoritesScreenProps {
@@ -33,7 +34,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)} style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
           <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Favorites</Text>
@@ -52,7 +53,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
           <View style={styles.grid}>
             {favs.map((item) => (
               <View key={item.id} style={styles.favCard}>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityLabel="Open product"
                   style={styles.heroBox}
                   onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(item) })}
                   activeOpacity={0.85}
@@ -67,7 +68,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
                 </View>
 
                 <View style={styles.actionsRow}>
-                  <TouchableOpacity
+                  <TouchableOpacity hitSlop={hitSlopFor(34)}
                     style={styles.cartBtn}
                     onPress={() => onNavigate?.('cart')}
                     activeOpacity={0.85}
@@ -76,7 +77,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
                     <Text style={styles.cartBtnText}>Cart</Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity
+                  <TouchableOpacity hitSlop={hitSlopFor(34)}
                     style={styles.removeBtn}
                     onPress={() => removeFav(item.id)}
                     activeOpacity={0.85}

@@ -237,7 +237,7 @@ export default function MallCategoriesScreen({
           { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 14 : 12) + 8 },
         ]}
       >
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.backBtn}
           onPress={onBack}
           activeOpacity={0.75}
@@ -266,7 +266,7 @@ export default function MallCategoriesScreen({
             autoCorrect={false}
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Clear search"
               onPress={() => setSearchQuery('')}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >

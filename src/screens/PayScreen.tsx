@@ -10,6 +10,7 @@ import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } fro
 import { CardArtMap, loadCardArtMap, saveCardArtMap } from '@/constants/cardAtelier';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import '@/utils/applyGlobalFont';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { formatReceiptDateShort, formatReceiptDateTime } from '@/utils/dateFormat';
@@ -225,6 +226,7 @@ export default function PayScreen({
     }
   }, [action]);
   const insets = useSafeAreaInsets();
+  const later = useSafeTimeout();
   const { width: appWidth, height: appHeight } = useWindowDimensions();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
   const isCompactTabletHeight = isTablet && appHeight < 860;
@@ -384,7 +386,7 @@ export default function PayScreen({
   // Scroll to history when requested
   useEffect(() => {
     if (data?.scrollTo === 'history' || data?.tab === 'history') {
-      setTimeout(() => {
+      later(() => {
         mainScrollViewRef.current?.scrollToEnd({ animated: true });
       }, 350);
     }
@@ -490,15 +492,19 @@ export default function PayScreen({
   };
   const currentHasArt = !!currentGlobalCard?.artId || !!(currentCard && cardArtMap[currentCard.id]);
   const cardFormBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
+  const [cardFormOpen, setCardFormOpen] = useState(false);
   // The card form sits inside this screen, so hide the floating tab nav while it is open.
   const { setForceHideNav } = useNavScrollHandlers();
   useEffect(() => () => setForceHideNav(false), [setForceHideNav]);
-  // A tapped (expanded) card hides the bottom nav; it slides back when the card closes.
+  // A tapped (expanded) card or card-art modal/form hides the bottom nav; it slides back when closed.
   const isExpandedRef = useRef(isExpanded);
   isExpandedRef.current = isExpanded;
   useEffect(() => {
-    setForceHideNav((isExpanded || cardArtModalVisible) && isActive !== false);
-  }, [isExpanded, cardArtModalVisible, isActive, setForceHideNav]);
+    setForceHideNav(
+      (isExpanded || cardArtModalVisible || cardFormOpen || saveSheetVisible || variantSheetVisible) &&
+        isActive !== false
+    );
+  }, [isExpanded, cardArtModalVisible, cardFormOpen, saveSheetVisible, variantSheetVisible, isActive, setForceHideNav]);
   const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
   /** Razorpay key: fetched up front, and again on demand if that first fetch failed (offline / backend slow). */
   const fetchRzpKey = React.useCallback(async (): Promise<string> => {
@@ -1311,7 +1317,7 @@ export default function PayScreen({
               >
                 <View style={styles.segmentHeaderRow}>
                   <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>OTT &amp; SUBSCRIPTIONS</Text>
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityLabel="See all OTT subscriptions"
                     activeOpacity={0.7}
                     onPress={() => onNavigate?.('pay-see-all', { category: 'ott-subscriptions' })}
                     style={styles.categoryArrowBtn}
@@ -1498,8 +1504,8 @@ export default function PayScreen({
           verifyEndpoint="/cards/tokenize/complete"
           onSuccess={handleTokenizeSuccess}
           onFailure={handleTokenizeFailure}
-          onCancel={() => setForceHideNav(isExpandedRef.current)}
-          onVisibleChange={(visible) => setForceHideNav(visible || (isExpandedRef.current && isActive !== false))}
+          onCancel={() => setCardFormOpen(false)}
+          onVisibleChange={(visible) => setCardFormOpen(visible)}
         />
       ) : null}
       {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
@@ -1518,7 +1524,7 @@ export default function PayScreen({
         onAddCard={handleAddCardVariant}
         onCustomize={() => {
           setVariantSheetVisible(false);
-          setTimeout(() => openCardAtelier(), 80);
+          later(() => openCardAtelier(), 80);
         }}
         onClose={() => {
           setVariantSheetVisible(false);

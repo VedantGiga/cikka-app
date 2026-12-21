@@ -2,6 +2,7 @@ import { apiRequest } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import CouponDetailScreen from './CouponDetailScreen';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,6 +24,8 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
+import LoadErrorNotice from '@/components/common/LoadErrorNotice';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface UserVoucherItem {
@@ -130,10 +133,12 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
     data?.tab === 'used' ? 'used' : 'active'
   );
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState(false);
   const [vouchers, setVouchers] = useState<UserVoucherItem[]>([]);
   const [selectedBrand, setSelectedBrand] = useState<BrandGroup | null>(null);
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const later = useSafeTimeout();
   const [revealedPins, setRevealedPins] = useState<{ [id: string]: boolean }>({});
 
   const blurDropAnim = useRef(new Animated.Value(-SCREEN_HEIGHT)).current;
@@ -199,6 +204,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   const fetchVouchers = useCallback(async () => {
     return await runTryAsync(async () => {
       setLoading(true);
+      setLoadError(false);
       const queryParam = user?.phone ? `?phone=${encodeURIComponent(user.phone)}` : '';
       const res = await apiRequest<{
         success: boolean;
@@ -213,6 +219,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
       }
     }, async (err: any) => {
       console.warn('[MyCouponsScreen] Fetch notice:', err.message);
+      setLoadError(true);
       if (__DEV__) {
         setVouchers(DEV_MOCK_VOUCHERS);
       }
@@ -317,7 +324,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
         await (navigator as any).clipboard.writeText(text);
       }
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 2000);
+      later(() => setCopiedKey(null), 2000);
     } catch {
       // Fallback
     }
@@ -453,7 +460,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.backBtn}
           onPress={onBack ? onBack : () => onNavigate?.('profile')}
           activeOpacity={0.8}
@@ -504,6 +511,8 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#A855F7" />
         </View>
+      ) : brandGroups.length === 0 && loadError ? (
+        <LoadErrorNotice message="Couldn't load your coupons." onRetry={fetchVouchers} />
       ) : brandGroups.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconCircle}>
@@ -609,7 +618,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
                 </View>
               </View>
 
-              <TouchableOpacity
+              <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(32)}
                 style={styles.closeBtn}
                 onPress={closeBrandModal}
                 activeOpacity={0.7}

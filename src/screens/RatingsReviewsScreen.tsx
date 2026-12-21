@@ -25,6 +25,8 @@ import { apiRequest } from '@/api/client';
 import { AddReviewModal } from '@/components/mall/AddReviewModal';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { hitSlopFor } from '@/constants/touch';
+import LoadErrorNotice from '@/components/common/LoadErrorNotice';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface RatingsReviewsScreenProps {
@@ -106,6 +108,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
   }, [data]);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [reviewsList, setReviewsList] = useState<ReviewItem[]>([]);
   const [stats, setStats] = useState<ReviewStats>({
@@ -124,7 +127,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
   // ── Fetch Reviews from Live Backend ──
   const fetchReviews = useCallback(async (isRefresh = false) => {
-    const getFallbackMocks = (): ReviewItem[] => [
+    const getFallbackMocks = (): ReviewItem[] => !__DEV__ ? [] : [
       {
         id: 'mock_rev_1',
         name: 'Aarav Mehta',
@@ -182,9 +185,9 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     if (!product?.id || !isDbProductId(product.id)) {
       setReviewsList(getFallbackMocks());
       setStats({
-        average: product.rating || 4.9,
-        total: product.reviews || 2840,
-        breakdown: { '5': 2414, '4': 284, '3': 142, '2': 0, '1': 0 },
+        average: product.rating || (__DEV__ ? 4.9 : 0),
+        total: product.reviews || (__DEV__ ? 2840 : 0),
+        breakdown: __DEV__ ? { "5": 2414, "4": 284, "3": 142, "2": 0, "1": 0 } : { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 },
         photosCount: 0,
       });
       setLoading(false);
@@ -194,6 +197,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
+    setLoadError(false);
     return await runTryAsync(async () => {
       const res = await apiRequest<{
         success: boolean;
@@ -253,14 +257,15 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
       } else {
         setReviewsList(getFallbackMocks());
         setStats({
-          average: product.rating || 4.9,
-          total: product.reviews || 2840,
-          breakdown: { '5': 2414, '4': 284, '3': 142, '2': 0, '1': 0 },
+          average: product.rating || (__DEV__ ? 4.9 : 0),
+          total: product.reviews || (__DEV__ ? 2840 : 0),
+          breakdown: __DEV__ ? { "5": 2414, "4": 284, "3": 142, "2": 0, "1": 0 } : { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 },
           photosCount: 0,
         });
       }
     }, async (err) => {
       console.warn('[RatingsReviewsScreen] Error fetching reviews:', err);
+      setLoadError(true);
       setReviewsList(getFallbackMocks());
     }, async () => {
       setLoading(false);
@@ -327,7 +332,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
       {/* ── TOP HEADER (Back Button + Title + Write CTA) ── */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <TouchableOpacity hitSlop={hitSlopFor(40)}
           onPress={onBack}
           style={styles.headerCircleBtn}
           activeOpacity={0.8}
@@ -493,6 +498,8 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
             <ActivityIndicator size="small" color="#7c3aed" />
             <Text style={styles.loadingText}>Fetching verified customer reviews...</Text>
           </View>
+        ) : filteredReviews.length === 0 && loadError ? (
+          <LoadErrorNotice message="Couldn't load reviews." onRetry={() => fetchReviews()} />
         ) : filteredReviews.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconBadge}>
@@ -567,7 +574,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
                   {rev.photos && rev.photos.length > 0 && (
                     <View style={styles.reviewPhotosRow}>
                       {rev.photos.map((photoUri, pIdx) => (
-                        <TouchableOpacity
+                        <TouchableOpacity accessibilityLabel="View review photo"
                           key={pIdx}
                           activeOpacity={0.88}
                           onPress={() => setSelectedPhoto(photoUri)}
@@ -655,7 +662,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           onPress={() => setSelectedPhoto(null)}
         >
           <BottomSlideSheet visible={Boolean(selectedPhoto)} style={styles.photoLightboxCard}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityLabel="Close" hitSlop={hitSlopFor(36)}
               style={styles.photoLightboxCloseBtn}
               onPress={() => setSelectedPhoto(null)}
               activeOpacity={0.8}
