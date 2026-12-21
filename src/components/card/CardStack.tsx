@@ -1,6 +1,13 @@
+import { CardArtLayer, presetArtKey } from '@/components/card/LifestyleCardArt';
+import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
+import { CardArtMap, CardArtStyle, getPalette } from '@/constants/cardAtelier';
+import { AppCardItem } from '@/context/CardContext';
+import { cardArtForSavedCard } from '@/utils/cardBin';
+import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as Haptics from 'expo-haptics';
-import { Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   Extrapolation,
@@ -12,14 +19,6 @@ import Reanimated, {
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CardArtLayer, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
-import { CardArtMap, CardArtStyle, getPalette } from '@/constants/cardAtelier';
-import { AppCardItem } from '@/context/CardContext';
-import { cardArtForSavedCard } from '@/utils/cardBin';
-import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
 export interface CardStackItem {
   id: string;
@@ -48,23 +47,79 @@ const SAMPLE_CARDS: CardStackItem[] = [
 ];
 
 // Each pair is [card width, top edge] on a 356-unit canvas.
+// Front card stays at [296, 282] so tapping into SavedCardsScreen morphs 1:1 without any jump.
 const DEPTHS: [number, number][] = [
   [296, 282],
-  [222, 212],
-  [148, 179],
-  [98, 164],
-  [60, 153],
-  [0, 161],
+  [244, 224],
+  [196, 182],
+  [152, 154],
+  [112, 136],
+  [76, 124],
 ];
 
-const EXIT: [number, number] = [444, 650];
-const MOTION: [number, number][][] = [
-  [[0, 0], [0.54, 0], [0.60, 0.04], [0.70, 0.42], [0.82, 0.76], [0.96, 1], [1, 1]],
-  [[0, 0], [0.49, 0], [0.56, 0.12], [0.66, 0.53], [0.77, 0.84], [0.94, 0.99], [1, 1]],
-  [[0, 0], [0.42, 0], [0.55, 0.35], [0.69, 0.76], [0.84, 0.95], [1, 1]],
-  [[0, 0], [0.35, 0], [0.51, 0.34], [0.65, 0.73], [0.84, 0.97], [1, 1]],
-  [[0, 0], [0.28, 0], [0.46, 0.43], [0.61, 0.79], [0.81, 0.98], [1, 1]],
-  [[0, 0], [0.20, 0], [0.36, 0.48], [0.57, 0.94], [0.72, 1], [1, 1]],
+// Gentle forward glide (1.035x instead of the old 1.50x face-lunge) + soft dissolve.
+const EXIT: [number, number] = [306, 418];
+
+// Resting opacity at each depth [0..5] + exit (index 6).
+const DEPTH_OPACITY = [1, 0.96, 0.88, 0.72, 0.46, 0, 0];
+
+// Continuous S-curves from t=0..1 (eliminates the old 0..0.54 dead-zone + violent slingshot).
+// Each tuple is [time, spatialProgress, opacityProgress].
+const MOTION: [number, number, number][][] = [
+  // depth 0 -> exit: immediate smooth 1:1 glide + progressive fade-out
+  [
+    [0, 0, 0],
+    [0.16, 0.08, 0.06],
+    [0.34, 0.24, 0.22],
+    [0.52, 0.47, 0.46],
+    [0.7, 0.71, 0.72],
+    [0.86, 0.9, 0.91],
+    [1, 1, 1],
+  ],
+  // depth 1 -> 0: rises smoothly into the hero slot
+  [
+    [0, 0, 0],
+    [0.18, 0.08, 0.1],
+    [0.38, 0.27, 0.3],
+    [0.58, 0.54, 0.58],
+    [0.78, 0.8, 0.82],
+    [0.92, 0.95, 0.96],
+    [1, 1, 1],
+  ],
+  // depth 2 -> 1
+  [
+    [0, 0, 0],
+    [0.2, 0.1, 0.12],
+    [0.42, 0.32, 0.35],
+    [0.64, 0.61, 0.64],
+    [0.84, 0.86, 0.88],
+    [1, 1, 1],
+  ],
+  // depth 3 -> 2
+  [
+    [0, 0, 0],
+    [0.22, 0.12, 0.15],
+    [0.46, 0.38, 0.4],
+    [0.68, 0.67, 0.7],
+    [0.86, 0.89, 0.9],
+    [1, 1, 1],
+  ],
+  // depth 4 -> 3
+  [
+    [0, 0, 0],
+    [0.24, 0.14, 0.16],
+    [0.5, 0.44, 0.46],
+    [0.74, 0.75, 0.76],
+    [1, 1, 1],
+  ],
+  // depth 5 -> 4
+  [
+    [0, 0, 0],
+    [0.26, 0.16, 0.18],
+    [0.54, 0.5, 0.52],
+    [0.78, 0.82, 0.82],
+    [1, 1, 1],
+  ],
 ];
 
 const FALLBACK_PALETTES = [
@@ -149,27 +204,49 @@ function createTrack(index: number, count: number, unit: number, crop: number, e
   const inputRange: number[] = [];
   const scales: number[] = [];
   const offsets: number[] = [];
+  const opacities: number[] = [];
   const firstStep = Math.max(0, index - 5);
   const lastStep = Math.min(index, count - 1);
+
+  if (firstStep > 0) {
+    // Keep cards deeper than 5 layers cleanly invisible before they enter the stack.
+    const [deepW, deepTop] = DEPTHS[5];
+    const deepScale = deepW / 296;
+    inputRange.push(firstStep - 0.001);
+    scales.push(deepScale);
+    offsets.push((deepTop - crop + 92 * (deepScale - 1)) * unit);
+    opacities.push(0);
+  }
 
   for (let step = firstStep; step <= lastStep; step += 1) {
     const depth = index - step;
     const [startWidth, startTop] = DEPTHS[depth];
     const [endWidth, endTop] = depth === 0 ? ([EXIT[0], exitTop] as [number, number]) : DEPTHS[depth - 1];
+    const startOpacity = DEPTH_OPACITY[depth];
+    const endOpacity = depth === 0 ? (step === count - 1 ? 1 : DEPTH_OPACITY[6]) : DEPTH_OPACITY[depth - 1];
 
-    for (const [time, progress] of MOTION[depth]) {
-      if (time === 0 && inputRange.length) continue;
+    for (const [time, progress, opacityProgress] of MOTION[depth]) {
+      if (time === 0 && inputRange.length && step > firstStep) continue;
 
       const scale = (startWidth + (endWidth - startWidth) * progress) / 296;
       const top = startTop + (endTop - startTop) * progress;
+      const opacity = startOpacity + (endOpacity - startOpacity) * opacityProgress;
 
       inputRange.push(step + time);
       scales.push(scale);
       offsets.push((top - crop + 92 * (scale - 1)) * unit);
+      opacities.push(opacity);
     }
   }
 
-  return { inputRange, scales, offsets };
+  if (inputRange.length === 1) {
+    inputRange.push(inputRange[0] + 1);
+    scales.push(scales[0]);
+    offsets.push(offsets[0]);
+    opacities.push(opacities[0]);
+  }
+
+  return { inputRange, scales, offsets, opacities };
 }
 
 export interface CardStackProps {
@@ -181,33 +258,40 @@ export interface CardStackProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Same spring as before (was Animated.spring with these values). */
-const SETTLE_SPRING = { damping: 30, stiffness: 150, mass: 1, overshootClamping: true };
+/** Critically damped velvety spring — zero bounce, smooth momentum carry-through. */
+const SETTLE_SPRING = { damping: 28, stiffness: 150, mass: 1.0 };
 
 /**
- * One card in the stack. Its position/scale are computed on the UI thread from the shared `clock`
- * (PERF: previously JS-driven Animated with useNativeDriver: false → every drag frame went through JS).
+ * One card in the stack. Its position/scale/opacity are computed on the UI thread from `clock`.
  */
 const StackCard = React.memo(function StackCard({
   card,
   clock,
+  edgePull,
   inputRange,
   scales,
   offsets,
+  opacities,
   unit,
   hidden,
 }: {
   card: CardStackItem;
   clock: SharedValue<number>;
+  edgePull: SharedValue<number>;
   inputRange: number[];
   scales: number[];
   offsets: number[];
+  opacities: number[];
   unit: number;
   hidden?: boolean;
 }) {
   const animatedStyle = useAnimatedStyle(() => ({
+    opacity: hidden ? 0 : interpolate(clock.value, inputRange, opacities, Extrapolation.CLAMP),
     transform: [
-      { translateY: interpolate(clock.value, inputRange, offsets, Extrapolation.CLAMP) },
+      {
+        translateY:
+          interpolate(clock.value, inputRange, offsets, Extrapolation.CLAMP) + edgePull.value,
+      },
       { scale: interpolate(clock.value, inputRange, scales, Extrapolation.CLAMP) },
     ],
   }));
@@ -241,9 +325,8 @@ const StackCard = React.memo(function StackCard({
           left: 30 * unit,
           width: 296 * unit,
           height: 184 * unit,
-          borderRadius: 12 * unit,
+          borderRadius: 14 * unit,
           backgroundColor: card.color,
-          opacity: hidden ? 0 : 1,
         },
         animatedStyle,
       ]}
@@ -332,14 +415,14 @@ function CardStack({
   style,
 }: CardStackProps) {
   const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
   const clock = useSharedValue(0);
+  const edgePull = useSharedValue(0);
   const dragStartIndex = useSharedValue(0);
   const count = cards.length;
   const maxIndex = Math.max(0, count - 1);
   const unit = width / 356;
   const crop = compact ? 138 : 0;
-  const exitTop = fullScreen && unit > 0 ? Math.max(EXIT[1], height / unit + crop + 60) : EXIT[1];
+  const exitTop = EXIT[1];
   const ready = width > 0 && count > 0;
 
   useEffect(() => {
@@ -351,20 +434,14 @@ function CardStack({
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
-  const tick = useCallback(() => {
-    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
-  }, []);
-
   const pressCardAt = useCallback((idx: number) => {
     const activeCard = cardsRef.current[idx];
     if (activeCard) onCardPressRef.current?.(activeCard, idx);
   }, []);
 
-  // Same rules as the previous PanResponder, now on the UI thread:
-  // drag down / left = next card, up / right = previous; a flick (> 0.35 px/ms) moves one card;
-  // a touch that moves < 8px is a tap on the front card.
+  // Smooth 1:1 UI-thread gesture with velocity handoff and soft rubber-band cushion at stack ends.
   const gesture = useMemo(() => {
-    const dragDistance = Math.max(180, width * 0.65);
+    const dragDistance = Math.max(145, width * 0.44);
     const multi = count > 1;
 
     const pan = Gesture.Pan()
@@ -372,34 +449,51 @@ function CardStack({
       .minDistance(6)
       .onStart(() => {
         cancelAnimation(clock);
+        cancelAnimation(edgePull);
         dragStartIndex.value = Math.max(0, Math.min(maxIndex, clock.value));
       })
       .onUpdate((g) => {
-        const primaryDelta = Math.abs(g.translationX) > Math.abs(g.translationY) ? -g.translationX : g.translationY;
-        clock.value = Math.max(0, Math.min(maxIndex, dragStartIndex.value + primaryDelta / dragDistance));
+        const primaryDelta =
+          Math.abs(g.translationX) > Math.abs(g.translationY) ? -g.translationX : g.translationY;
+        const unclamped = dragStartIndex.value + primaryDelta / dragDistance;
+        if (unclamped < 0) {
+          clock.value = 0;
+          edgePull.value = Math.max(-18, unclamped * 22);
+        } else if (unclamped > maxIndex) {
+          clock.value = maxIndex;
+          edgePull.value = Math.min(18, (unclamped - maxIndex) * 22);
+        } else {
+          clock.value = unclamped;
+          edgePull.value = 0;
+        }
       })
       .onEnd((g) => {
         const useHorizontal = Math.abs(g.translationX) > Math.abs(g.translationY);
         const primaryDelta = useHorizontal ? -g.translationX : g.translationY;
-        // RNGH velocity is px/s; the old threshold was 0.35 px/ms.
-        const primaryVelocity = (useHorizontal ? -g.velocityX : g.velocityY) / 1000;
+        const velocityPxPerSec = useHorizontal ? -g.velocityX : g.velocityY;
+        const primaryVelocity = velocityPxPerSec / 1000;
         const raw = dragStartIndex.value + primaryDelta / dragDistance;
+        const baseIdx = Math.round(dragStartIndex.value);
+
         let target = Math.round(raw);
-        if (Math.abs(primaryVelocity) > 0.35) {
-          target = primaryVelocity > 0
-            ? Math.ceil(dragStartIndex.value + 0.05)
-            : Math.floor(dragStartIndex.value - 0.05);
+        if (Math.abs(primaryVelocity) > 0.22 || Math.abs(raw - dragStartIndex.value) > 0.24) {
+          const dir =
+            Math.abs(primaryVelocity) > 0.22
+              ? Math.sign(primaryVelocity)
+              : Math.sign(raw - dragStartIndex.value);
+          target = baseIdx + dir;
         }
         target = Math.max(0, Math.min(maxIndex, target));
-        clock.value = withSpring(target, { ...SETTLE_SPRING, velocity: primaryVelocity * 1000 / dragDistance }, (finished) => {
-          if (finished && Math.round(dragStartIndex.value) !== target) runOnJS(tick)();
-        });
+
+        const springVel = Math.max(-3.2, Math.min(3.2, velocityPxPerSec / dragDistance));
+        clock.value = withSpring(target, { ...SETTLE_SPRING, velocity: springVel });
+        edgePull.value = withSpring(0, SETTLE_SPRING);
       });
 
     const tap = Gesture.Tap()
       .enabled(count > 0)
       .maxDistance(8)
-      .maxDuration(5000) // old behaviour: any touch released within 8px counted, however long
+      .maxDuration(5000)
       .onEnd((_e, success) => {
         if (!success) return;
         const idx = Math.max(0, Math.min(maxIndex, Math.round(clock.value)));
@@ -407,7 +501,7 @@ function CardStack({
       });
 
     return Gesture.Race(pan, tap);
-  }, [clock, dragStartIndex, count, maxIndex, width, pressCardAt, tick]);
+  }, [clock, edgePull, dragStartIndex, count, maxIndex, width, pressCardAt]);
 
   const layers = useMemo(() => {
     if (!ready) return [];
@@ -427,7 +521,6 @@ function CardStack({
         accessibilityLabel="Cikka card showcase"
         onLayout={(event) => {
           setWidth(event.nativeEvent.layout.width);
-          setHeight(event.nativeEvent.layout.height);
         }}
         style={[
           styles.panel,
@@ -440,16 +533,18 @@ function CardStack({
           style,
         ]}
       >
-        {layers.map(({ index, inputRange, scales, offsets }) => {
+        {layers.map(({ index, inputRange, scales, offsets, opacities }) => {
           const card = cards[index];
           return (
             <StackCard
-              key={card.id || `stack-${index}`}
+              key={card.id || index}
               card={card}
               clock={clock}
+              edgePull={edgePull}
               inputRange={inputRange}
               scales={scales}
               offsets={offsets}
+              opacities={opacities}
               unit={unit}
               hidden={Boolean(hiddenCardId && card.id === hiddenCardId)}
             />
@@ -473,6 +568,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 8,
   },
   cardInner: {
     flex: 1,

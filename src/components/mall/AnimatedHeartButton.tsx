@@ -36,81 +36,59 @@ function toOpaqueBackground(color: string): string {
   return color;
 }
 
+interface AnimatedHeartActiveProps {
+  targetFav: boolean;
+  animSeq: number;
+  onPress: () => void;
+  onAnimationDone: (seq: number) => void;
+  size: number;
+  buttonSize: number;
+  style?: StyleProp<ViewStyle>;
+  activeColor: string;
+  inactiveStroke: string;
+  backgroundColor: string;
+}
+
 /**
- * Wishlist heart button with an unmistakable, 60/120fps bottom-to-top rising fill.
- *
- * Uses a single non-transformed clipping box with a GPU-translated curtain sliding upward
- * (`useNativeDriver: true`), exposing the filled heart smoothly from its bottom tip to the
- * top lobes with zero layout recalculation and zero nested overflow-clipping glitches on Android.
+ * Full 60/120fps bottom-to-top liquid fill heart mounted ONLY while a heart is actively
+ * animating on tap, then unmounted cleanly back to the zero-overhead idle view.
+ * Avoids allocating 5 Animated.Values + 6 interpolations + 2 SVGs for dozens of idle cards.
  */
-export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.memo(({
-  isFav,
+const AnimatedHeartActive: React.FC<AnimatedHeartActiveProps> = React.memo(({
+  targetFav,
+  animSeq,
   onPress,
-  size = 17,
-  buttonSize = 36,
+  onAnimationDone,
+  size,
+  buttonSize,
   style,
-  activeColor = '#F43F5E',
-  inactiveStroke = '#1E293B',
-  backgroundColor = '#FFFFFF',
+  activeColor,
+  inactiveStroke,
+  backgroundColor,
 }) => {
-  const [localFav, setLocalFav] = useState(isFav);
-  const localFavRef = useRef(isFav);
-  const onPressRef = useRef(onPress);
-
-  useEffect(() => {
-    onPressRef.current = onPress;
-  }, [onPress]);
-
-  // All animations run strictly on transform / opacity (native GPU driver on phones)
-  const fillProgress = useState(() => new Animated.Value(isFav ? 1 : 0))[0];
-  const outlineOpacity = useState(() => new Animated.Value(isFav ? 0 : 1))[0];
+  // Start from the pre-tap visual state so frame 0 matches the idle button seamlessly
+  const fillProgress = useState(() => new Animated.Value(targetFav ? 0 : 1))[0];
+  const outlineOpacity = useState(() => new Animated.Value(targetFav ? 1 : 0))[0];
   const heartScale = useState(() => new Animated.Value(1))[0];
   const buttonScale = useState(() => new Animated.Value(1))[0];
   const burstProgress = useState(() => new Animated.Value(0))[0];
 
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDoneRef = useRef(onAnimationDone);
+  useEffect(() => {
+    onDoneRef.current = onAnimationDone;
+  }, [onAnimationDone]);
 
   useEffect(() => {
-    return () => {
-      activeAnimRef.current?.stop();
-      if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
-    };
-  }, []);
-
-  // Sync genuine external updates without interrupting an active tap animation
-  useEffect(() => {
-    if (isFav !== localFavRef.current) {
-      localFavRef.current = isFav;
-      setLocalFav(isFav);
-      activeAnimRef.current?.stop();
-      fillProgress.setValue(isFav ? 1 : 0);
-      outlineOpacity.setValue(isFav ? 0 : 1);
-      heartScale.setValue(1);
-      burstProgress.setValue(0);
-    }
-  }, [isFav, fillProgress, outlineOpacity, heartScale, burstProgress]);
-
-  const handlePress = useCallback(() => {
-    const nextFav = !localFavRef.current;
-    localFavRef.current = nextFav;
-    setLocalFav(nextFav);
-
-    if (Platform.OS !== 'web') {
-      try {
-        Vibration.vibrate(Platform.OS === 'ios' ? 8 : 12);
-      } catch (_) {}
-    }
-
     activeAnimRef.current?.stop();
 
-    if (nextFav) {
+    if (targetFav) {
       fillProgress.setValue(0);
       outlineOpacity.setValue(1);
       burstProgress.setValue(0);
 
       const anim = Animated.parallel([
-        // 1. Clear, smooth bottom-to-top liquid fill (steady mid-speed so the climb is unmistakably visible)
+        // 1. Clear, smooth bottom-to-top liquid fill
         Animated.timing(fillProgress, {
           toValue: 1,
           duration: 620,
@@ -179,7 +157,9 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
       ]);
 
       activeAnimRef.current = anim;
-      anim.start();
+      anim.start(({ finished }) => {
+        if (finished) onDoneRef.current(animSeq);
+      });
     } else {
       // Smooth top-to-bottom drain back to empty outline
       burstProgress.setValue(0);
@@ -229,19 +209,18 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
       ]);
 
       activeAnimRef.current = anim;
-      anim.start();
+      anim.start(({ finished }) => {
+        if (finished) onDoneRef.current(animSeq);
+      });
     }
 
-    if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
-    pressTimerRef.current = setTimeout(() => {
-      onPressRef.current();
-    }, 32);
-  }, [fillProgress, outlineOpacity, heartScale, buttonScale, burstProgress]);
+    return () => {
+      activeAnimRef.current?.stop();
+    };
+  }, [targetFav, animSeq, fillProgress, outlineOpacity, heartScale, buttonScale, burstProgress]);
 
-  // Pad by 2px so subpixel antialiasing never peeks out at empty edges
   const padSize = size + 4;
 
-  // Curtain slides upward from y=0 (covering 100%) to y=-padSize (fully uncovering bottom -> top)
   const curtainTranslateY = useMemo(
     () =>
       fillProgress.interpolate({
@@ -252,7 +231,6 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
     [fillProgress, padSize]
   );
 
-  // Keep the filled heart + curtain invisible at rest (p=0) so translucent glass buttons never ghost.
   const filledOpacity = useMemo(
     () =>
       fillProgress.interpolate({
@@ -275,7 +253,6 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
 
   const opaqueCurtainColor = useMemo(() => toOpaqueBackground(backgroundColor), [backgroundColor]);
 
-  // Subtle top meniscus sheen line riding right along the rising bottom edge of the curtain
   const burstRingScale = useMemo(
     () =>
       burstProgress.interpolate({
@@ -312,10 +289,10 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
       ]}
     >
       <Pressable
-        onPress={handlePress}
+        onPress={onPress}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         accessibilityRole="button"
-        accessibilityLabel={localFav ? 'Remove from wishlist' : 'Add to wishlist'}
+        accessibilityLabel={targetFav ? 'Remove from wishlist' : 'Add to wishlist'}
         style={[
           styles.button,
           {
@@ -327,7 +304,6 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
           Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none' } as any) : null,
         ]}
       >
-        {/* Expanding ripple ring at completion */}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -343,13 +319,11 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
           ]}
         />
 
-        {/* Heart with single non-transformed clip box + GPU rising curtain */}
         <Animated.View
           pointerEvents="none"
           style={{ transform: [{ scale: heartScale }] }}
         >
           <View style={[styles.heartFrame, { width: size, height: size }]}>
-            {/* Clipped area holding filled heart + upward-sliding background curtain */}
             <View
               collapsable={false}
               style={[styles.clipBox, { width: padSize, height: padSize, left: -2, top: -2 }]}
@@ -377,7 +351,6 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
                 </Svg>
               </Animated.View>
 
-              {/* Curtain slides upward on the GPU, revealing the filled heart from bottom to top */}
               <Animated.View
                 pointerEvents="none"
                 style={[
@@ -393,7 +366,6 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
               />
             </View>
 
-            {/* Crisp empty heart outline always sitting cleanly on top */}
             <Animated.View
               pointerEvents="none"
               style={[StyleSheet.absoluteFill, { opacity: outlineOpacity }]}
@@ -415,6 +387,138 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
         </Animated.View>
       </Pressable>
     </Animated.View>
+  );
+});
+
+/**
+ * Wishlist heart button with an unmistakable, 60/120fps bottom-to-top rising fill.
+ *
+ * Uses a zero-overhead static fast-path at rest (1 Pressable + 1 SVG, zero Animated.Values)
+ * so scrolling grids with dozens of cards mount instantly, while mounting the full native-driver
+ * rising-fill curtain seamlessly on tap.
+ */
+export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.memo(({
+  isFav,
+  onPress,
+  size = 17,
+  buttonSize = 36,
+  style,
+  activeColor = '#F43F5E',
+  inactiveStroke = '#1E293B',
+  backgroundColor = '#FFFFFF',
+}) => {
+  const [localFav, setLocalFav] = useState(isFav);
+  const [animState, setAnimState] = useState<{ active: boolean; seq: number }>({ active: false, seq: 0 });
+  const localFavRef = useRef(isFav);
+  const animSeqRef = useRef(0);
+  const onPressRef = useRef(onPress);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onPressRef.current = onPress;
+  }, [onPress]);
+
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+    };
+  }, []);
+
+  // Sync external wishlist updates without interrupting an active tap animation
+  useEffect(() => {
+    if (isFav !== localFavRef.current) {
+      localFavRef.current = isFav;
+      setLocalFav(isFav);
+      setAnimState((prev) => (prev.active ? { active: false, seq: prev.seq } : prev));
+    }
+  }, [isFav]);
+
+  const handlePress = useCallback(() => {
+    const nextFav = !localFavRef.current;
+    localFavRef.current = nextFav;
+    setLocalFav(nextFav);
+
+    if (Platform.OS !== 'web') {
+      try {
+        Vibration.vibrate(Platform.OS === 'ios' ? 8 : 12);
+      } catch (_) {}
+    }
+
+    const nextSeq = animSeqRef.current + 1;
+    animSeqRef.current = nextSeq;
+    setAnimState({ active: true, seq: nextSeq });
+
+    if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = setTimeout(() => {
+      onPressRef.current();
+    }, 32);
+  }, []);
+
+  const handleAnimationDone = useCallback((finishedSeq: number) => {
+    if (animSeqRef.current === finishedSeq) {
+      setAnimState((prev) => (prev.seq === finishedSeq ? { active: false, seq: prev.seq } : prev));
+    }
+  }, []);
+
+  if (animState.active) {
+    return (
+      <AnimatedHeartActive
+        targetFav={localFav}
+        animSeq={animState.seq}
+        onPress={handlePress}
+        onAnimationDone={handleAnimationDone}
+        size={size}
+        buttonSize={buttonSize}
+        style={style}
+        activeColor={activeColor}
+        inactiveStroke={inactiveStroke}
+        backgroundColor={backgroundColor}
+      />
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.buttonWrapper,
+        {
+          width: buttonSize,
+          height: buttonSize,
+          borderRadius: buttonSize / 2,
+        },
+        style,
+      ]}
+    >
+      <Pressable
+        onPress={handlePress}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel={localFav ? 'Remove from wishlist' : 'Add to wishlist'}
+        style={[
+          styles.button,
+          {
+            width: buttonSize,
+            height: buttonSize,
+            borderRadius: buttonSize / 2,
+            backgroundColor,
+          },
+          Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none' } as any) : null,
+        ]}
+      >
+        <Svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill={localFav ? activeColor : 'none'}
+          stroke={localFav ? activeColor : inactiveStroke}
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <Path d={HEART_PATH} />
+        </Svg>
+      </Pressable>
+    </View>
   );
 });
 

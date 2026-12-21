@@ -1,20 +1,20 @@
 import { attachKycNameFromCard } from '@/api/kyc';
+import { presetArtKey, savePresetArt } from '@/components/card/LifestyleCardArt';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
-import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
-import type { FetchedBillData } from '@/types/billFetch';
-import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
+import { fetchBillForNewCard } from '@/services/cardRefetch.service';
+import type { FetchedBillData } from '@/types/billFetch';
+import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard, ShieldCheck } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -33,10 +33,10 @@ import {
   UIManager,
   Vibration,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 export interface OnboardingCardScreenProps {
   onSuccess?: (cardholderName?: string, cardArt?: string) => void;
@@ -372,7 +372,7 @@ export default function OnboardingCardScreen({
 
     // Keep the card art on this card so Cikka Pay shows it too.
     if (cardArtRef.current) {
-      savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), cardArtRef.current).catch(() => {});
+      savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), cardArtRef.current).catch(() => { });
     }
     try {
       await addCard({
@@ -480,7 +480,7 @@ export default function OnboardingCardScreen({
       return;
     }
 
-    let phoneToUse =(resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    let phoneToUse = (resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
       try {
         const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
@@ -694,17 +694,17 @@ export default function OnboardingCardScreen({
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
                   {(
-                  <View style={styles.cardLogoBox}>
-                    {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
-                      <Image
-                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={styles.cardLogoImg}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
-                    )}
-                  </View>
+                    <View style={styles.cardLogoBox}>
+                      {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
+                        <Image
+                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                          style={styles.cardLogoImg}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
+                      )}
+                    </View>
                   )}
                   <Text style={styles.cardBankName} numberOfLines={1}>
                     {selectedBank.name}

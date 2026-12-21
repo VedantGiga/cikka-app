@@ -21,7 +21,7 @@ export interface NavAnimDriver {
   /** Bitmask of tab layers that are mounted (bit i = layer i); taps only swap to mounted layers. */
   mountedMask: SharedValue<number>;
 }
-export const NAV_VISIBILITY_TIMING = { duration: 210, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+export const NAV_VISIBILITY_TIMING = { duration: 250, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 export const driveNavTo = (driver: NavAnimDriver, target: number) => {
   if (driver.target === target) return;
   driver.target = target;
@@ -78,8 +78,11 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     if (isNavVisibleRef.current !== visible) {
       isNavVisibleRef.current = visible;
       lastVisibilityToggleTime.current = Date.now();
-      syncDriver(); // start the slide immediately on the UI thread
-      setIsNavVisible(visible);
+      syncDriver(); // start the 120fps slide immediately on the UI thread
+      // Defer React pointerEvents state update so active scrolling never drops a frame
+      React.startTransition(() => {
+        setIsNavVisible(visible);
+      });
     }
   }, [syncDriver]);
 
