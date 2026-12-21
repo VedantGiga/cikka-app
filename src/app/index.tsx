@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useRouter, useRootNavigationState } from 'expo-router';
 import SplashScreen from '../screens/SplashScreen';
 import { useAuth } from '../context/AuthContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSecurity } from '../context/SecurityContext';
 
 export default function Index() {
@@ -51,8 +52,12 @@ export default function Index() {
       // If the server can't be reached, fall back to the normal app entry.
       let step: string | undefined;
       try {
-        const me = await apiRequest<{ user?: { onboardingStep?: string } }>('/user-auth/me', { timeoutMs: 6000 });
+        const me = await apiRequest<{ user?: { id?: string; onboardingStep?: string } }>('/user-auth/me', { timeoutMs: 6000 });
         step = me?.user?.onboardingStep;
+        // Remember completion so a later glitch or removed card never re-forces onboarding.
+        const doneKey = 'onboarding_card_done:' + (me?.user?.id || '');
+        if (step === 'DONE') await AsyncStorage.setItem(doneKey, '1').catch(() => {});
+        else if (step === 'CARD_REQUIRED' && (await AsyncStorage.getItem(doneKey).catch(() => null))) step = 'DONE';
       } catch {
         step = undefined;
       }

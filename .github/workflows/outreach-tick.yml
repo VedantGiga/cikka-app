@@ -1,0 +1,20 @@
+# Runs the outreach scheduler (scrape new brands, find contacts, send approved emails) every 10 minutes.
+# Vercel Hobby cron can only run once a day, so GitHub Actions does the frequent ticks for free.
+# Repo secrets needed: OUTREACH_URL (e.g. https://your-portal.vercel.app) and CRON_SECRET (same value as on Vercel).
+name: outreach-tick
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call the tick endpoint
+        env:
+          OUTREACH_URL: ${{ secrets.OUTREACH_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -m 120 -H "Authorization: Bearer $CRON_SECRET" "$OUTREACH_URL/api/cron/tick"

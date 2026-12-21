@@ -400,6 +400,8 @@ export default function OnboardingCardScreen({
         ...(billData ? { lastFetchedAt: new Date().toISOString(), billNumber: billData.billNumber, billDate: billData.billDate, customerName: billData.customerName } : {}),
         ...(extra || {}),
       });
+      // Remember on this device that the mandatory first card is done, so a reload never re-forces it.
+      if (user?.id) AsyncStorage.setItem('onboarding_card_done:' + user.id, '1').catch(() => {});
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsSubmitting(false);
