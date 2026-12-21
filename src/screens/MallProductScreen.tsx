@@ -21,8 +21,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   BackHandler,
-  Dimensions,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -32,8 +30,8 @@ import {
   TouchableOpacity,
   Vibration,
   View,
-  useWindowDimensions
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import {
   Gesture,
   GestureDetector,
@@ -54,7 +52,6 @@ import { getProfileCompletion } from '@/api/profileCompletion';
 import { getReturnPolicyInfo } from '@/constants/returnPolicy';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 export interface MallProductScreenProps {
@@ -72,9 +69,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const screenWidth = windowWidth > 0 ? windowWidth : (Dimensions.get('window').width || SCREEN_W || 390);
-  const screenHeight = windowHeight > 0 ? windowHeight : (Dimensions.get('window').height || SCREEN_H || 844);
-  const heroImageHeight = Math.round(screenHeight * 0.60);
+  const screenWidth = windowWidth > 0 ? windowWidth : 390;
+  const screenHeight = windowHeight > 0 ? windowHeight : 844;
+  const heroImageHeight = Math.round(screenHeight * (screenHeight < 720 ? 0.50 : 0.58));
   const safeBottomPadding = Math.max(
     insets.bottom,
     Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)

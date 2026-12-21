@@ -36,18 +36,20 @@ export interface FloatingBottomNavProps {
 export function getFloatingNavMetrics(width: number, height: number, bottomInset: number) {
   const minDim = Math.min(width, height);
   const isTabletDevice = minDim >= 560;
+  const isCompactWidth = !isTabletDevice && width < 360;
   const isCompactHeight = height < 760;
   const isFoldableWidth = width >= 500 && !isTabletDevice;
-  const dockHeight = isTabletDevice ? (height < 840 ? 70 : 82) : (isCompactHeight ? 60 : 68);
-  const dockGap = isTabletDevice ? 14 : 10;
+  const dockHeight = isTabletDevice
+    ? (height < 840 ? 70 : 82)
+    : (isCompactWidth ? 56 : isCompactHeight ? 60 : 68);
+  const dockGap = isTabletDevice ? 14 : (isCompactWidth ? 8 : 10);
+  const sideMargin = isTabletDevice ? 72 : (isFoldableWidth ? 48 : isCompactWidth ? 20 : 28);
   const totalNavWidth = isTabletDevice
-    ? Math.min(width - 72, 580)
-    : isFoldableWidth
-      ? Math.min(width - 48, 440)
-      : Math.min(width - 28, 440);
+    ? Math.min(width - sideMargin, 580)
+    : Math.min(width - sideMargin, 440);
   const navBottomOffset = isCompactHeight
-    ? Math.max(bottomInset + 8, Platform.OS === 'android' ? 18 : 14)
-    : Math.max(bottomInset + 10, Platform.OS === 'android' ? 36 : 26);
+    ? Math.max(bottomInset + 8, Platform.OS === 'android' ? 14 : 12)
+    : Math.max(bottomInset + 10, Platform.OS === 'android' ? 32 : 24);
 
   return {
     isTabletDevice,

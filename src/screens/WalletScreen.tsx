@@ -1,8 +1,7 @@
 import { WalletHeroBanner, type WalletMode } from '@/components/wallet/WalletHeroBanner';
-import { entriesForTab, outgoingForTab, WalletHistorySheet } from '@/components/wallet/WalletHistory';
+import { entriesForTab, WalletHistorySheet } from '@/components/wallet/WalletHistory';
 import { WalletQuickPills, type QuickPillItem } from '@/components/wallet/WalletQuickPills';
 import { WalletRecentHistory, type WalletTxRowData } from '@/components/wallet/WalletRecentHistory';
-import { WalletWithdrawalBatches, type WithdrawalBatchItem } from '@/components/wallet/WalletWithdrawalBatches';
 import { WalletWithdrawSheet, type WithdrawReceiptData } from '@/components/wallet/WalletWithdrawSheet';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
@@ -38,13 +37,6 @@ export interface WalletScreenProps {
 }
 
 const MODE_EASING = Easing.bezier(0.22, 1, 0.36, 1);
-
-function formatShortDate(iso?: string): string {
-  if (!iso) return 'Recent';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Recent';
-  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
-}
 
 function formatDateTimeLabel(iso?: string): string {
   if (!iso) return 'Recent';
@@ -91,7 +83,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       if (next === mode) return;
       setMode(next);
       modeProgress.value = withTiming(next === 'cashback' ? 1 : 0, {
-        duration: 720,
+        duration: 600,
         easing: MODE_EASING,
       });
     },
@@ -143,71 +135,27 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
   const recentRows = useMemo<WalletTxRowData[]>(() => {
     return tabLedger.slice(0, 5).map((item) => {
-      const fmt = formatLedgerEntry(item.description, item.tx_type);
-      const delta = isCashback ? Number(item.cash_rupees_delta) || 0 : Number(item.points_delta) || 0;
+      const cashDelta =
+        Number.isFinite(Number(item.cash_rupees_delta)) && Number(item.cash_rupees_delta) !== 0
+          ? Number(item.cash_rupees_delta)
+          : (Number(item.cash_paise_delta) || 0) / 100;
+      const delta = isCashback ? cashDelta : Number(item.points_delta) || 0;
       const isIncoming = delta >= 0;
+      const isWithdraw = /^WITHDRAW_TO_MAIN/i.test(item.tx_type || '');
+      const fmt = formatLedgerEntry(item.description, item.tx_type, isIncoming);
       const abs = Math.abs(delta);
       const signedAmount = isCashback
         ? `${isIncoming ? '+' : '-'}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
         : `${isIncoming ? '+' : '-'}${Math.floor(abs).toLocaleString('en-IN')} CI`;
       return {
         id: item.id,
-        title: fmt.title || 'Wallet Transaction',
+        title: isWithdraw ? 'Withdrawn to Main Account' : fmt.title || 'Wallet Transaction',
         meta: formatDateTimeLabel(item.created_at),
         signedAmount,
         isIncoming,
       };
     });
   }, [tabLedger, isCashback]);
-
-  // Withdrawal batches derived from outgoing ledger entries + lifetime totals
-  const batchSummary = useMemo(() => {
-    const outgoing = outgoingForTab(ledger, mode, 10);
-    const totalFromWallet = isCashback
-      ? Number(wallet.lifetimeRedeemedRupees) || 0
-      : Number(wallet.lifetimeRedeemedPoints) || 0;
-
-    const summedBatches = outgoing.reduce((acc, item) => {
-      const d = isCashback ? Math.abs(Number(item.cash_rupees_delta) || 0) : Math.abs(Number(item.points_delta) || 0);
-      return acc + d;
-    }, 0);
-
-    const totalWithdrawn = totalFromWallet > 0 ? totalFromWallet : summedBatches;
-    const milestone = isCashback ? 1000 : 5000;
-    const progressPct = milestone > 0 ? Math.min(100, Math.round((totalWithdrawn / milestone) * 100)) : 100;
-    const remaining = Math.max(0, milestone - totalWithdrawn);
-
-    const batches: WithdrawalBatchItem[] = outgoing.map((item, idx) => {
-      const amt = isCashback
-        ? Math.abs(Number(item.cash_rupees_delta) || 0)
-        : Math.abs(Number(item.points_delta) || 0);
-      const num = Math.max(1, outgoing.length - idx + (isCashback ? 6 : 10));
-      return {
-        id: `Batch #${String(num).padStart(2, '0')}`,
-        amountFormatted: isCashback
-          ? `₹${amt.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-          : `${Math.floor(amt).toLocaleString('en-IN')} CI`,
-        date: formatShortDate(item.created_at),
-        account: `Main A/C ••${accountLast4}`,
-      };
-    });
-
-    return {
-      totalFormatted: isCashback
-        ? `₹${totalWithdrawn.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-        : Math.floor(totalWithdrawn).toLocaleString('en-IN'),
-      unitLabel: isCashback ? 'Cashback' : 'CI Pts',
-      tierName: isCashback ? 'Club Saver' : totalWithdrawn >= 5000 ? 'Platinum Tier' : 'Gold Tier',
-      progressPct,
-      remainingFormatted:
-        remaining > 0
-          ? isCashback
-            ? `₹${remaining.toLocaleString('en-IN', { maximumFractionDigits: 2 })} to next tier`
-            : `${Math.floor(remaining).toLocaleString('en-IN')} CI to Platinum`
-          : 'Max Tier Unlocked!',
-      batches,
-    };
-  }, [ledger, mode, isCashback, wallet.lifetimeRedeemedPoints, wallet.lifetimeRedeemedRupees, accountLast4]);
 
   // Open withdraw sheet (optionally prefilled from a quick pill)
   const openWithdrawSheet = useCallback(
@@ -355,7 +303,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
       {/* Top gradient behind overscroll */}
       <LinearGradient
-        colors={isCashback ? ['#030405', '#123a2e', '#f4f4f6'] : ['#040307', '#4d1958', '#f4f4f6']}
+        colors={isCashback ? ['#030505', '#123a2e', '#f4f4f6'] : ['#06030a', '#3b144b', '#f4f4f6']}
         locations={[0, 0.35, 0.58]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
@@ -379,6 +327,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           topInset={insets.top}
           mode={mode}
           modeProgress={modeProgress}
+          numericBalance={availableBalance}
           formattedBalance={formattedHeroBalance}
           accountLast4={accountLast4}
           scale={contentScale}
@@ -389,7 +338,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         />
 
         {/* Curved Sheet overlapping Hero */}
-        <View style={[styles.walletSheet, { paddingBottom: Math.max(36, insets.bottom + 22) }]}>
+        <View style={[styles.walletSheet, { paddingBottom: Math.max(40, insets.bottom + 24) }]}>
           <WalletQuickPills
             mode={mode}
             pills={quickPills}
@@ -401,17 +350,6 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             totalCount={tabLedger.length}
             rows={recentRows}
             onPressSeeAll={handleOpenHistory}
-          />
-
-          <WalletWithdrawalBatches
-            mode={mode}
-            totalFormatted={batchSummary.totalFormatted}
-            unitLabel={batchSummary.unitLabel}
-            tierName={batchSummary.tierName}
-            progressPct={batchSummary.progressPct}
-            remainingFormatted={batchSummary.remainingFormatted}
-            accountLast4={accountLast4}
-            batches={batchSummary.batches}
           />
         </View>
       </ScrollView>
@@ -429,7 +367,10 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         receipt={receipt}
         onChangeAmount={(txt) => {
           setWithdrawError(null);
-          setWithdrawAmount(txt);
+          const cleaned = isCashback
+            ? txt.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').replace(/(\.\d{2}).*$/, '$1')
+            : txt.replace(/[^0-9]/g, '');
+          setWithdrawAmount(cleaned);
         }}
         onSelectPreset={(val) => {
           setWithdrawError(null);

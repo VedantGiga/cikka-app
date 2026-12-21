@@ -14,10 +14,10 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useNavigation } from 'expo-router';

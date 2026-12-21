@@ -1,21 +1,16 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  Dimensions,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 import { BankItem, BankPickerModal, CIKKA_BANKS } from './BankPickerModal';
-
-const { width: WIN_WIDTH } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const CARD_WIDTH = Math.min(316, SCREEN_WIDTH - 48);
-const CARD_HEIGHT = CARD_WIDTH / 1.586; // Exact ISO/IEC 7810 ID-1 aspect ratio
 
 export interface AddCardStageProps {
   onBack: () => void;
@@ -23,6 +18,9 @@ export interface AddCardStageProps {
 }
 
 export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess }) => {
+  const { width: winWidth } = useWindowDimensions();
+  const cardWidth = Math.min(316, Math.max(248, Math.min(winWidth || 390, 440) - 48));
+  const cardHeight = cardWidth / 1.586; // Exact ISO/IEC 7810 ID-1 aspect ratio
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
 
@@ -73,7 +71,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
         </View>
 
         {/* REAL-LIFE ID-1 RECTANGLE CREDIT CARD (1.586 : 1 Ratio) */}
-        <View style={[styles.cardContainer, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
+        <View style={[styles.cardContainer, { width: cardWidth, height: cardHeight }]}>
           <LinearGradient
             colors={
               selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')

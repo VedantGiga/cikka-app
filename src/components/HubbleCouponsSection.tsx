@@ -23,7 +23,6 @@ import {
   Dimensions,
   Easing,
   Keyboard,
-  Modal,
   PanResponder,
   Platform,
   ScrollView,
@@ -32,9 +31,9 @@ import {
   TextInput,
   TouchableOpacity,
   UIManager,
-  useWindowDimensions,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
@@ -109,9 +108,6 @@ const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.p
 const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
 const FLOAT_CONTROLLER_IMG = require('../../assets/images/rewards-float-gaming-controller.png');
 const TICKET_BARCODE_IMG = require('../../assets/images/reward-ticket-barcode.png');
-
-const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
-const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
 
 export interface HubbleCouponsSectionProps {
   userPhone?: string;
@@ -1698,10 +1694,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
 
   // Animations
+  const sheetOffscreenY = Math.max(winHeight || 950, 950);
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
+  const slideAnim = useRef(new Animated.Value(sheetOffscreenY)).current;
   const infoFadeAnim = useRef(new Animated.Value(0)).current;
-  const infoSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
+  const infoSlideAnim = useRef(new Animated.Value(sheetOffscreenY)).current;
   const ticketFlipAnim = useRef(new Animated.Value(0)).current;
 
   // Closing animation state for progressive blur fade-out
@@ -1994,7 +1991,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setIsClosingConfirm(false);
     setRedeemError(null);
     fadeAnim.setValue(0);
-    slideAnim.setValue(SHEET_OFFSCREEN_Y);
+    slideAnim.setValue(sheetOffscreenY);
     setConfirmModalVisible(true);
     Animated.parallel([
       Animated.timing(fadeAnim, {
@@ -2100,7 +2097,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(slideAnim, {
-        toValue: SHEET_OFFSCREEN_Y,
+        toValue: sheetOffscreenY,
         duration: 240,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
@@ -2115,7 +2112,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setIsClosingInfo(false);
     setInfoModalType(type);
     infoFadeAnim.setValue(0);
-    infoSlideAnim.setValue(SHEET_OFFSCREEN_Y);
+    infoSlideAnim.setValue(sheetOffscreenY);
     Animated.parallel([
       Animated.timing(infoFadeAnim, {
         toValue: 1,
@@ -2141,7 +2138,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(infoSlideAnim, {
-        toValue: SHEET_OFFSCREEN_Y,
+        toValue: sheetOffscreenY,
         duration: 240,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',

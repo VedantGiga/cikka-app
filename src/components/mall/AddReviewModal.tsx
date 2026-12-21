@@ -3,19 +3,18 @@ import {
   StyleSheet,
   Text,
   View,
-  Modal,
   TouchableOpacity,
   TextInput,
   ScrollView,
   Image,
   ActivityIndicator,
   Alert,
-  Dimensions,
   Platform,
   KeyboardAvoidingView,
   Animated,
   Easing,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -25,7 +24,6 @@ import { useAuth } from '@/context/AuthContext';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { hitSlopFor } from '@/constants/touch';
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddReviewModalProps {
   visible: boolean;
@@ -62,6 +60,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
   onReviewSubmitted,
 }) => {
   const insets = useSafeAreaInsets();
+  const { height: SCREEN_HEIGHT } = useWindowDimensions();
   const { user } = useAuth();
   const [rating, setRating] = useState<number>(5);
   const [title, setTitle] = useState<string>('');
@@ -542,7 +541,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
-    maxHeight: SCREEN_HEIGHT * 0.90,
+    maxHeight: '90%',
     paddingHorizontal: 20,
     paddingTop: 12,
     borderWidth: 1,

@@ -10,13 +10,11 @@ import {
   StatusBar,
   Platform,
   Animated,
-  Dimensions,
-  Modal,
   Share,
   Image,
   ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Rect, Line, Polyline, Polygon, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +29,6 @@ import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import LoadErrorNotice from '@/components/common/LoadErrorNotice';
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const formatCikkaTxId = (
   dateInput?: string | number | Date | null,

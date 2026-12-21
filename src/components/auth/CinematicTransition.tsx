@@ -3,12 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  useWindowDimensions,
   Animated,
   Easing,
   Vibration,
   Platform,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { CikkaLogo } from './CikkaLogo';
 import { CikkaIcon } from '../CikkaComponents';
 

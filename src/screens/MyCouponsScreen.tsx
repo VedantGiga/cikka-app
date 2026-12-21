@@ -11,22 +11,20 @@ import {
   ActivityIndicator,
   Animated,
   Clipboard,
-  Dimensions,
   Easing,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path } from 'react-native-svg';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { hitSlopFor } from '@/constants/touch';
 import LoadErrorNotice from '@/components/common/LoadErrorNotice';
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface UserVoucherItem {
   id: string;
@@ -129,6 +127,9 @@ const DEV_MOCK_VOUCHERS: UserVoucherItem[] = [
 
 export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const gridCardWidth = Math.max(132, Math.floor((screenWidth - 52) / 2));
+  const offscreenH = Math.max(screenHeight, 800);
   const [filterTab, setFilterTab] = useState<'active' | 'used'>(
     data?.tab === 'used' ? 'used' : 'active'
   );
@@ -141,17 +142,17 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   const later = useSafeTimeout();
   const [revealedPins, setRevealedPins] = useState<{ [id: string]: boolean }>({});
 
-  const blurDropAnim = useRef(new Animated.Value(-SCREEN_HEIGHT)).current;
+  const blurDropAnim = useRef(new Animated.Value(-offscreenH)).current;
   const blurOpacityAnim = useRef(new Animated.Value(0)).current;
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const sheetAnim = useRef(new Animated.Value(offscreenH)).current;
 
   const openBrandModal = (group: BrandGroup) => {
     setSelectedBrand(group);
     setModalVisible(true);
-    blurDropAnim.setValue(-SCREEN_HEIGHT);
+    blurDropAnim.setValue(-offscreenH);
     blurOpacityAnim.setValue(0);
-    sheetAnim.setValue(SCREEN_HEIGHT);
+    sheetAnim.setValue(offscreenH);
 
     Animated.parallel([
       Animated.timing(blurDropAnim, {
@@ -179,7 +180,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   const closeBrandModal = () => {
     Animated.parallel([
       Animated.timing(blurDropAnim, {
-        toValue: -SCREEN_HEIGHT,
+        toValue: -offscreenH,
         duration: 240,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
@@ -190,7 +191,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
         useNativeDriver: true,
       }),
       Animated.timing(sheetAnim, {
-        toValue: SCREEN_HEIGHT,
+        toValue: offscreenH,
         duration: 220,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
@@ -384,7 +385,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
     return (
       <TouchableOpacity
         key={group.brandTitle}
-        style={styles.gridCard}
+        style={[styles.gridCard, { width: gridCardWidth }]}
         activeOpacity={0.9}
         onPress={() => openBrandModal(group)}
       >
@@ -894,7 +895,7 @@ const styles = StyleSheet.create({
 
   /* GRID VIEW CARD */
   gridCard: {
-    width: (SCREEN_WIDTH - 52) / 2,
+    width: '48%',
     height: 224,
     backgroundColor: '#F1F5F9',
     borderRadius: 24,

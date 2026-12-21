@@ -5,17 +5,15 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
   NativeSyntheticEvent,
   NativeScrollEvent,
   LayoutChangeEvent,
   Platform,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const CARD_HEIGHT = 168;
 const CARD_GAP = 14;
@@ -169,10 +167,7 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
     : 1;
   const cardHeight = isTablet ? Math.round(CARD_HEIGHT * rScale) : CARD_HEIGHT;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [cardWidth, setCardWidth] = useState<number>(() => {
-    const w = Dimensions.get('window').width;
-    return w > 0 ? w - 32 : 350;
-  });
+  const [cardWidth, setCardWidth] = useState<number>(() => (winWidth > 0 ? winWidth - 32 : 350));
   const scrollRef = useRef<ScrollView>(null);
   const isInteractingRef = useRef(false);
   const cardWidthRef = useRef(cardWidth);

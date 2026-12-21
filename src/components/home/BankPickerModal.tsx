@@ -2,20 +2,18 @@ import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BackHandler,
-  Dimensions,
   FlatList,
   Image,
   InteractionManager,
   Keyboard,
-  Modal,
   Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Easing as REasing,
   runOnJS,
@@ -27,7 +25,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '../CikkaComponents';
 
 import { hitSlopFor } from '@/constants/touch';
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface BankItem {
   id: string;
@@ -326,7 +323,7 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
   const isCompactTabletHeight = isTablet && windowHeight < 850;
   // UI-thread (Reanimated) values: immune to RN-Animated/Fabric commit snapping.
-  const OFFSCREEN_Y = SCREEN_HEIGHT || 750;
+  const OFFSCREEN_Y = Math.max(windowHeight, 750);
   const backdropOpacity = useSharedValue(0);
   const sheetY = useSharedValue(OFFSCREEN_Y);
   const [rendered, setRendered] = useState(visible);

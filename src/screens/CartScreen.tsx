@@ -27,7 +27,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
   Platform,
   ScrollView,
   StatusBar,
@@ -42,7 +41,6 @@ import { useAddress } from '@/context/AddressContext';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface CartScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

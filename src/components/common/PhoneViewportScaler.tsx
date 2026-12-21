@@ -1,0 +1,300 @@
+import React, { createContext, useContext, useMemo } from 'react';
+import {
+  Modal as RNModal,
+  ModalProps,
+  Platform,
+  ScaledSize,
+  StyleSheet,
+  View,
+  useWindowDimensions as useRNWindowDimensions,
+} from 'react-native';
+import {
+  EdgeInsets,
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+
+/**
+ * Reference phone viewport: iPhone 16 Pro Max (logical points).
+ * Every smaller phone scales down uniformly to preserve the exact same visual ratio,
+ * spacing, typography, card proportions, and single-row pills as iPhone 16 Pro Max.
+ */
+export const REF_PHONE_WIDTH = 440;
+export const REF_PHONE_HEIGHT = 956;
+const MIN_SCALE = 0.65;
+const PHONE_MAX_WIDTH = 560;
+
+export interface PhoneViewportState {
+  scale: number;
+  isScaled: boolean;
+  realWidth: number;
+  realHeight: number;
+  virtualWidth: number;
+  virtualHeight: number;
+  fontScale: number;
+  pixelRatio: number;
+  scaledInsets: EdgeInsets;
+}
+
+const DEFAULT_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+const PhoneViewportContext = createContext<PhoneViewportState | null>(null);
+
+function computeViewport(
+  realWidth: number,
+  realHeight: number,
+  pixelRatio: number,
+  fontScale: number,
+  rawInsets: EdgeInsets
+): PhoneViewportState {
+  const safeW = realWidth > 0 ? realWidth : REF_PHONE_WIDTH;
+  const safeH = realHeight > 0 ? realHeight : REF_PHONE_HEIGHT;
+  const minDim = Math.min(safeW, safeH);
+  const isPhonePortrait = safeW < PHONE_MAX_WIDTH && minDim < PHONE_MAX_WIDTH;
+
+  const scale =
+    isPhonePortrait && safeW < REF_PHONE_WIDTH
+      ? Math.max(MIN_SCALE, safeW / REF_PHONE_WIDTH)
+      : 1;
+  const isScaled = scale < 0.999;
+
+  const virtualWidth = isScaled ? safeW / scale : safeW;
+  const virtualHeight = isScaled ? safeH / scale : safeH;
+
+  const scaledInsets: EdgeInsets = isScaled
+    ? {
+        top: rawInsets.top / scale,
+        right: rawInsets.right / scale,
+        bottom: rawInsets.bottom / scale,
+        left: rawInsets.left / scale,
+      }
+    : rawInsets;
+
+  return {
+    scale,
+    isScaled,
+    realWidth: safeW,
+    realHeight: safeH,
+    virtualWidth,
+    virtualHeight,
+    fontScale,
+    pixelRatio,
+    scaledInsets,
+  };
+}
+
+/**
+ * Returns the virtual viewport dimensions inside PhoneViewportScaler (always 440px wide
+ * on phones < 440px, matching iPhone 16 Pro Max 1:1). On tablets/desktop/440px+, returns
+ * exact native window dimensions.
+ */
+export function useScaledWindowDimensions(): ScaledSize {
+  const raw = useRNWindowDimensions();
+  const ctx = useContext(PhoneViewportContext);
+  if (ctx) {
+    return {
+      width: ctx.virtualWidth,
+      height: ctx.virtualHeight,
+      scale: ctx.pixelRatio,
+      fontScale: ctx.fontScale,
+    };
+  }
+  const minDim = Math.min(raw.width || REF_PHONE_WIDTH, raw.height || REF_PHONE_HEIGHT);
+  const isPhone = raw.width > 0 && raw.width < REF_PHONE_WIDTH && minDim < PHONE_MAX_WIDTH;
+  if (!isPhone) return raw;
+  const s = Math.max(MIN_SCALE, raw.width / REF_PHONE_WIDTH);
+  return {
+    width: raw.width / s,
+    height: raw.height / s,
+    scale: raw.scale,
+    fontScale: raw.fontScale,
+  };
+}
+
+export function usePhoneViewport(): PhoneViewportState {
+  const ctx = useContext(PhoneViewportContext);
+  const raw = useRNWindowDimensions();
+  const insets = useSafeAreaInsets();
+  if (ctx) return ctx;
+  return computeViewport(raw.width, raw.height, raw.scale, raw.fontScale, insets);
+}
+
+/**
+ * Root viewport scaler mounted inside SafeAreaProvider.
+ * On phones narrower than iPhone 16 Pro Max (440pt), uniformly scales the entire UI
+ * from a 440pt-wide canvas to fill 100% edge-to-edge with zero clipping or wrapping drift.
+ */
+export const PhoneViewportScaler: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const raw = useRNWindowDimensions();
+  const rawInsets = useSafeAreaInsets();
+
+  const state = useMemo(
+    () =>
+      computeViewport(
+        raw.width,
+        raw.height,
+        raw.scale,
+        raw.fontScale,
+        rawInsets || DEFAULT_INSETS
+      ),
+    [raw.width, raw.height, raw.scale, raw.fontScale, rawInsets]
+  );
+
+  const scaledFrame = useMemo(
+    () => ({ x: 0, y: 0, width: state.virtualWidth, height: state.virtualHeight }),
+    [state.virtualWidth, state.virtualHeight]
+  );
+
+  if (!state.isScaled) {
+    return (
+      <PhoneViewportContext.Provider value={state}>
+        {children}
+      </PhoneViewportContext.Provider>
+    );
+  }
+
+  const tx = (state.realWidth - state.virtualWidth) / 2;
+  const ty = (state.realHeight - state.virtualHeight) / 2;
+
+  return (
+    <PhoneViewportContext.Provider value={state}>
+      <View
+        style={[
+          styles.outerShell,
+          {
+            width: state.realWidth,
+            height: state.realHeight,
+          },
+        ]}
+      >
+        <View
+          style={{
+            width: state.virtualWidth,
+            height: state.virtualHeight,
+            transform: [
+              { translateX: tx },
+              { translateY: ty },
+              { scale: state.scale },
+            ],
+          }}
+        >
+          <SafeAreaFrameContext.Provider value={scaledFrame}>
+            <SafeAreaInsetsContext.Provider value={state.scaledInsets}>
+              {children}
+            </SafeAreaInsetsContext.Provider>
+          </SafeAreaFrameContext.Provider>
+        </View>
+      </View>
+    </PhoneViewportContext.Provider>
+  );
+};
+
+/**
+ * Scales children rendered inside React Native <Modal> portals (which mount outside
+ * the root view hierarchy on iOS, Android, and Web).
+ * Zero overhead when scale === 1 (iPhone 16 Pro Max, tablets, desktop).
+ */
+export const PhoneModalScaler: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const ctx = useContext(PhoneViewportContext);
+  const raw = useRNWindowDimensions();
+  const rawInsets = useSafeAreaInsets();
+
+  const state = useMemo(() => {
+    if (ctx) return ctx;
+    return computeViewport(
+      raw.width,
+      raw.height,
+      raw.scale,
+      raw.fontScale,
+      rawInsets || DEFAULT_INSETS
+    );
+  }, [ctx, raw.width, raw.height, raw.scale, raw.fontScale, rawInsets]);
+
+  const scaledFrame = useMemo(
+    () => ({ x: 0, y: 0, width: state.virtualWidth, height: state.virtualHeight }),
+    [state.virtualWidth, state.virtualHeight]
+  );
+
+  if (!state.isScaled) {
+    return <>{children}</>;
+  }
+
+  const tx = (state.realWidth - state.virtualWidth) / 2;
+  const ty = (state.realHeight - state.virtualHeight) / 2;
+
+  return (
+    <PhoneViewportContext.Provider value={state}>
+      <View
+        style={[
+          styles.modalOuter,
+          {
+            width: state.realWidth,
+            height: state.realHeight,
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.modalScaled,
+            {
+              width: state.virtualWidth,
+              height: state.virtualHeight,
+              transform: [
+                { translateX: tx },
+                { translateY: ty },
+                { scale: state.scale },
+              ],
+            },
+          ]}
+        >
+          <SafeAreaFrameContext.Provider value={scaledFrame}>
+            <SafeAreaInsetsContext.Provider value={state.scaledInsets}>
+              {children}
+            </SafeAreaInsetsContext.Provider>
+          </SafeAreaFrameContext.Provider>
+        </View>
+      </View>
+    </PhoneViewportContext.Provider>
+  );
+};
+
+/**
+ * Drop-in replacement for React Native's <Modal> that uniformly scales modal portals
+ * to match the iPhone 16 Pro Max (440pt) reference width on every smaller phone.
+ * Renders directly with zero wrapper overhead on 440pt+, tablets, and desktop.
+ */
+export const ScaledModal: React.FC<ModalProps> = ({ children, ...props }) => {
+  return (
+    <RNModal {...props}>
+      <PhoneModalScaler>{children}</PhoneModalScaler>
+    </RNModal>
+  );
+};
+
+const styles = StyleSheet.create({
+  outerShell: {
+    overflow: 'hidden',
+    backgroundColor: '#09090B',
+    ...(Platform.OS === 'web' ? ({ flexShrink: 0 } as any) : null),
+  },
+  modalOuter: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
+  },
+  modalScaled: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    backgroundColor: 'transparent',
+  },
+});
+
+export default PhoneViewportScaler;

@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width } = Dimensions.get('window');
 
 export interface FavoritesScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -22,7 +27,10 @@ const INITIAL_FAVS: Array<{
 }> = [];
 
 export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenProps) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [favs, setFavs] = useState(INITIAL_FAVS);
+  const favCardWidth = Math.max(132, Math.floor((width - 44) / 2));
 
   const removeFav = (id: string) => {
     setFavs(favs.filter((f) => f.id !== id));
@@ -33,7 +41,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
       <LinearGradient colors={['rgba(124,58,237,0.15)', '#050507', '#050507']} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)} style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
           <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
         </TouchableOpacity>
@@ -49,10 +57,10 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
         </View>
       ) : (
         /* Favorites Grid */
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 32) }]} showsVerticalScrollIndicator={false}>
           <View style={styles.grid}>
             {favs.map((item) => (
-              <View key={item.id} style={styles.favCard}>
+              <View key={item.id} style={[styles.favCard, { width: favCardWidth }]}>
                 <TouchableOpacity accessibilityLabel="Open product"
                   style={styles.heroBox}
                   onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(item) })}
@@ -99,7 +107,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16,
+    paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16,
     borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
   },
   backBtn: {
@@ -114,7 +122,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   favCard: {
-    width: (width - 44) / 2,
+    width: '48%',
     backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
     borderRadius: 20, padding: 10,

@@ -18,7 +18,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Easing,
   Image,
   Keyboard,
@@ -33,15 +32,11 @@ import {
   TouchableOpacity,
   UIManager,
   Vibration,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
-const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
 
 export interface OnboardingCardScreenProps {
   onSuccess?: (cardholderName?: string, cardArt?: string) => void;
@@ -60,6 +55,9 @@ export default function OnboardingCardScreen({
   phone,
 }: OnboardingCardScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const cardWidth = Math.min(312, Math.max(244, Math.min(winWidth || 390, 440) - 44));
+  const cardHeight = Math.round(cardWidth / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
   const later = useSafeTimeout();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
   const bottomPadding = Math.max(insets.bottom, 24);
@@ -567,7 +565,7 @@ export default function OnboardingCardScreen({
   // Metallic sheen sweep
   const sheenTranslateX = sheenAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
+    outputRange: [-cardWidth, cardWidth * 1.5],
   });
   const sheenOpacity = sheenAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
@@ -661,6 +659,7 @@ export default function OnboardingCardScreen({
             style={[
               styles.cardStage,
               {
+                height: cardHeight + 14,
                 opacity: cardOpacity,
                 transform: [
                   { scale: cardScale },
@@ -670,7 +669,7 @@ export default function OnboardingCardScreen({
               },
             ]}
           >
-            <View style={[styles.liveCard, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
+            <View style={[styles.liveCard, { width: cardWidth, height: cardHeight }]}>
               {/* Dynamic Bank Gradient Surface */}
               <LinearGradient
                 colors={selectedBank.bgGradient}
@@ -946,7 +945,7 @@ const styles = StyleSheet.create({
   },
   cardStage: {
     marginVertical: 8,
-    height: CARD_HEIGHT + 14,
+    height: 210,
     alignItems: 'center',
     justifyContent: 'center',
   },

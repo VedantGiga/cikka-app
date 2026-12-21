@@ -1,13 +1,12 @@
 import React from 'react';
 import {
-  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { BlurView } from 'expo-blur';
 import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';

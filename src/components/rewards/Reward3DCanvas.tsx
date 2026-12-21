@@ -4,10 +4,10 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Dimensions,
   Platform,
   StatusBar,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight } from 'lucide-react-native';
@@ -33,8 +33,6 @@ export interface Reward3DCanvasRef {
   reload: () => void;
 }
 
-const { width: WIN_WIDTH } = Dimensions.get('window');
-const CONTENT_MAX_WIDTH = Math.min(WIN_WIDTH || 390, 420);
 
 export const Reward3DCanvas = forwardRef<Reward3DCanvasRef, Reward3DCanvasProps>(
   (
@@ -53,6 +51,8 @@ export const Reward3DCanvas = forwardRef<Reward3DCanvasRef, Reward3DCanvasProps>
   ) => {
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { width: winWidth } = useWindowDimensions();
+    const CONTENT_MAX_WIDTH = Math.min(winWidth || 390, 420);
 
     const numericCashback = cashbackAmount !== undefined ? Number(cashbackAmount) : 0;
     const numericCiPoints = ciPointsAmount !== undefined ? Number(ciPointsAmount) : 0;

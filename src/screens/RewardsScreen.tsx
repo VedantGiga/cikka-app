@@ -28,15 +28,13 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
-
-const { width } = Dimensions.get('window');
 
 type RewardTab = 'coupons' | 'real';
 
@@ -942,7 +940,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
       gap: 12,
   },
       productCard: {
-        width: (width - 52) / 2,
+        width: '48%',
       backgroundColor: '#0f0c18',
       borderWidth: 1,
       borderColor: 'rgba(255, 255, 255, 0.08)',

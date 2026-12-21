@@ -107,7 +107,9 @@ export default function HomeScreen({
     return live.length > 0 ? live : DEFAULT_SLIDES;
   }, [notifications]);
 
-  const contentScale = isTablet ? Math.min(1.22, Math.max(1.08, Math.min(appWidth, appHeight) / 560)) : 1;
+  const contentScale = isTablet
+    ? Math.min(1.22, Math.max(1.08, Math.min(appWidth, appHeight) / 560))
+    : Math.min(1.08, Math.max(0.86, appWidth / 390));
 
   // Stable navigation callbacks (prevent child re-renders)
   const goProfile = useCallback(() => onNavigate?.('profile'), [onNavigate]);
@@ -195,8 +197,8 @@ export default function HomeScreen({
         >
           <Svg
             style={styles.sheetCornerGlow}
-            width={340}
-            height={340}
+            width={Math.round(340 * contentScale)}
+            height={Math.round(340 * contentScale)}
             viewBox="0 0 100 100"
             pointerEvents="none"
           >

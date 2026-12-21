@@ -674,7 +674,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
       {/* ── STEP 2: VERIFICATION (OTP) ── */}
       {currentStep === 'otp' && (
         <View style={{ flex: 1 }}>
-          <View style={styles.otpHeader}>
+          <View style={[styles.otpHeader, { paddingTop: Math.max(insets.top + 16, 40) }]}>
             <Text style={styles.otpHeaderTitle}>Verification</Text>
           </View>
 
@@ -1114,7 +1114,10 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           <ScrollView
             contentContainerStyle={[
               styles.rewardsScrollContent,
-              { paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 36) },
+              {
+                paddingTop: Math.max(insets.top + 16, 40),
+                paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 36),
+              },
             ]}
             showsVerticalScrollIndicator={false}
           >

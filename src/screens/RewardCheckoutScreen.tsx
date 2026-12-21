@@ -9,14 +9,13 @@ import {
   ScrollView,
   ActivityIndicator,
   Animated,
-  Modal,
   TextInput,
   Keyboard,
-  Dimensions,
   Easing,
   PanResponder,
   Platform,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -61,7 +60,6 @@ import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddressItem {
   id?: string;
@@ -94,6 +92,7 @@ export interface RewardCheckoutScreenProps {
 
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
   const later = useSafeTimeout();
   const router = useRouter();
   const [redeeming, setRedeeming] = useState(false);
@@ -3313,10 +3312,10 @@ const styles = StyleSheet.create({
   },
   otpSheetBottomSkirt: {
     position: 'absolute',
-    bottom: -SCREEN_HEIGHT,
+    bottom: -1200,
     left: 0,
     right: 0,
-    height: SCREEN_HEIGHT,
+    height: 1200,
     backgroundColor: '#ffffff',
   },
   otpSheetHandle: {

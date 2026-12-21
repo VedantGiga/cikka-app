@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -23,6 +23,7 @@ export interface WalletHeroBannerProps {
   topInset: number;
   mode: WalletMode;
   modeProgress: SharedValue<number>; // 0 = points, 1 = cashback
+  numericBalance: number;
   formattedBalance: string;
   accountLast4?: string;
   scale?: number;
@@ -32,10 +33,21 @@ export interface WalletHeroBannerProps {
   onWithdraw: () => void;
 }
 
+const SLIDER_TRAVEL = 120; // 248 total - 2 border - 8 padding - 118 thumb
+
+function formatAnimatedAmount(val: number, mode: WalletMode): string {
+  if (mode === 'cashback') {
+    const rounded = Math.round(val * 100) / 100;
+    return `₹${rounded.toLocaleString('en-IN', { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 })}`;
+  }
+  return Math.round(val).toLocaleString('en-IN');
+}
+
 export const WalletHeroBanner = React.memo(function WalletHeroBanner({
   topInset,
   mode,
   modeProgress,
+  numericBalance,
   formattedBalance,
   accountLast4 = '4821',
   scale = 1,
@@ -45,6 +57,9 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
   onWithdraw,
 }: WalletHeroBannerProps) {
   const floatY = useSharedValue(0);
+  const [displayBalance, setDisplayBalance] = useState(formattedBalance);
+  const prevValRef = useRef<number>(numericBalance);
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
     floatY.value = withRepeat(
@@ -57,20 +72,60 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
     );
   }, [floatY]);
 
+  // Smooth rolling balance animation (380ms cubic ease-out)
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      prevValRef.current = numericBalance;
+      setDisplayBalance(formattedBalance);
+      return;
+    }
+
+    const startVal = prevValRef.current;
+    const targetVal = numericBalance;
+    if (Math.abs(targetVal - startVal) < 0.005) {
+      setDisplayBalance(formattedBalance);
+      return;
+    }
+
+    const duration = 380;
+    const startTime = Date.now();
+    let rafId = 0;
+
+    const step = () => {
+      const progress = Math.min((Date.now() - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = startVal + (targetVal - startVal) * eased;
+      if (progress < 1) {
+        setDisplayBalance(formatAnimatedAmount(current, mode));
+        rafId = requestAnimationFrame(step);
+      } else {
+        prevValRef.current = targetVal;
+        setDisplayBalance(formattedBalance);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      prevValRef.current = targetVal;
+    };
+  }, [numericBalance, formattedBalance, mode]);
+
   const cashbackBgStyle = useAnimatedStyle(() => ({
     opacity: modeProgress.value,
   }));
 
   const sliderStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: modeProgress.value * 122 }],
+    transform: [{ translateX: modeProgress.value * SLIDER_TRAVEL }],
   }));
 
   const pointsRenderStyle = useAnimatedStyle(() => ({
     opacity: 1 - modeProgress.value,
     transform: [
       { translateY: floatY.value },
-      { scale: interpolate(modeProgress.value, [0, 0.5, 1], [1, 0.92, 0.88]) },
-      { rotate: `${interpolate(modeProgress.value, [0, 1], [0, 12])}deg` },
+      { scale: interpolate(modeProgress.value, [0, 0.5, 1], [1, 0.94, 0.9]) },
+      { rotate: `${interpolate(modeProgress.value, [0, 1], [0, 10])}deg` },
     ],
   }));
 
@@ -78,59 +133,66 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
     opacity: modeProgress.value,
     transform: [
       { translateY: floatY.value },
-      { scale: interpolate(modeProgress.value, [0, 0.5, 1], [0.88, 0.94, 1]) },
-      { rotate: `${interpolate(modeProgress.value, [0, 1], [-10, 0])}deg` },
+      { scale: interpolate(modeProgress.value, [0, 0.5, 1], [0.9, 0.95, 1]) },
+      { rotate: `${interpolate(modeProgress.value, [0, 1], [-8, 0])}deg` },
     ],
   }));
 
   const isCashback = mode === 'cashback';
+  const heroPaddingTop = topInset > 0 ? topInset + 4 : 24;
 
   return (
-    <View style={[styles.hero, { paddingTop: topInset + 10 }]}>
-      {/* CI Points Hero Gradient (exact 122deg + radial glows) */}
+    <View style={[styles.hero, { paddingTop: heroPaddingTop }]}>
+      {/* CI Points Hero Gradient — exact obsidian-to-plum tones from reference */}
       <LinearGradient
-        colors={['#040307', '#0b0712', '#261142', '#521b60']}
-        locations={[0, 0.42, 0.74, 1]}
-        start={{ x: 0, y: 0.08 }}
-        end={{ x: 1, y: 0.72 }}
+        colors={['#06030a', '#0c0614', '#220d31', '#3b144b']}
+        locations={[0, 0.38, 0.72, 1]}
+        start={{ x: 0.05, y: 0.12 }}
+        end={{ x: 0.98, y: 0.78 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
       <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
         <Defs>
-          <RadialGradient id="walletPinkGlow" cx="98%" cy="4%" r="54%">
-            <Stop offset="0%" stopColor="#eb4498" stopOpacity="0.48" />
-            <Stop offset="50%" stopColor="#80208a" stopOpacity="0.24" />
-            <Stop offset="100%" stopColor="#80208a" stopOpacity="0" />
+          <RadialGradient id="walletPlumTopGlow" cx="95%" cy="10%" r="58%">
+            <Stop offset="0%" stopColor="#8a2a6b" stopOpacity="0.62" />
+            <Stop offset="48%" stopColor="#4c164d" stopOpacity="0.32" />
+            <Stop offset="100%" stopColor="#1c0a22" stopOpacity="0" />
           </RadialGradient>
-          <RadialGradient id="walletPurpleOrb" cx="80%" cy="60%" r="48%">
-            <Stop offset="0%" stopColor="#a855f7" stopOpacity="0.34" />
-            <Stop offset="58%" stopColor="#6d28d9" stopOpacity="0.14" />
-            <Stop offset="100%" stopColor="#a855f7" stopOpacity="0" />
+          <RadialGradient id="walletVioletBottomGlow" cx="88%" cy="84%" r="56%">
+            <Stop offset="0%" stopColor="#65207e" stopOpacity="0.54" />
+            <Stop offset="52%" stopColor="#32114a" stopOpacity="0.28" />
+            <Stop offset="100%" stopColor="#08050e" stopOpacity="0" />
           </RadialGradient>
         </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#walletPinkGlow)" />
-        <Rect x="0" y="0" width="100" height="100" fill="url(#walletPurpleOrb)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#walletPlumTopGlow)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#walletVioletBottomGlow)" />
       </Svg>
 
-      {/* Cashback Emerald Gradient Overlay */}
+      {/* Cashback Emerald Gradient Overlay (same calm obsidian structure) */}
       <Animated.View style={[StyleSheet.absoluteFill, cashbackBgStyle]} pointerEvents="none">
         <LinearGradient
-          colors={['#030405', '#07090b', '#0c1a17', '#144435']}
-          locations={[0, 0.42, 0.74, 1]}
-          start={{ x: 0, y: 0.08 }}
-          end={{ x: 1, y: 0.72 }}
+          colors={['#030505', '#060c0b', '#0d221d', '#123a2e']}
+          locations={[0, 0.38, 0.72, 1]}
+          start={{ x: 0.05, y: 0.12 }}
+          end={{ x: 0.98, y: 0.78 }}
           style={StyleSheet.absoluteFill}
         />
         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none">
           <Defs>
-            <RadialGradient id="walletEmeraldGlow" cx="96%" cy="6%" r="54%">
+            <RadialGradient id="walletEmeraldTopGlow" cx="95%" cy="10%" r="58%">
               <Stop offset="0%" stopColor="#10b981" stopOpacity="0.36" />
-              <Stop offset="54%" stopColor="#0d5a46" stopOpacity="0.20" />
-              <Stop offset="100%" stopColor="#0d5a46" stopOpacity="0" />
+              <Stop offset="50%" stopColor="#0c4c3a" stopOpacity="0.20" />
+              <Stop offset="100%" stopColor="#071512" stopOpacity="0" />
+            </RadialGradient>
+            <RadialGradient id="walletEmeraldBottomGlow" cx="88%" cy="84%" r="56%">
+              <Stop offset="0%" stopColor="#0f766e" stopOpacity="0.34" />
+              <Stop offset="52%" stopColor="#0b3b31" stopOpacity="0.18" />
+              <Stop offset="100%" stopColor="#030505" stopOpacity="0" />
             </RadialGradient>
           </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#walletEmeraldGlow)" />
+          <Rect x="0" y="0" width="100" height="100" fill="url(#walletEmeraldTopGlow)" />
+          <Rect x="0" y="0" width="100" height="100" fill="url(#walletEmeraldBottomGlow)" />
         </Svg>
       </Animated.View>
 
@@ -143,12 +205,12 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+          <Svg width={19} height={19} viewBox="0 0 24 24" fill="none">
             <Polyline points="15 18 9 12 15 6" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </Pressable>
 
-        <Text style={[styles.navTitle, scale !== 1 && { fontSize: Math.round(17.5 * scale) }]}>
+        <Text style={[styles.navTitle, scale !== 1 && { fontSize: Math.round(17 * scale) }]}>
           Rewards Wallet
         </Text>
 
@@ -159,7 +221,7 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
           accessibilityRole="button"
           accessibilityLabel="Help"
         >
-          <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
             <Circle cx="12" cy="12" r="9" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
             <Path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
             <Line x1="12" y1="17" x2="12" y2="17.01" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" />
@@ -190,46 +252,45 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
         </View>
       </View>
 
-      {/* Balance + CTAs (Left) & 3D Stage (Right) */}
-      <View style={styles.bodyRow}>
-        <View style={styles.heroBody}>
-          <Text style={styles.heroLabel}>
-            {isCashback ? 'Available Cashback' : 'Available CI Points'}
-          </Text>
-          <Text
-            style={[styles.heroValue, scale !== 1 && { fontSize: Math.round(38 * scale), lineHeight: Math.round(42 * scale) }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
+      {/* Balance + Actions */}
+      <View style={styles.heroBody}>
+        <Text style={styles.heroLabel}>
+          {isCashback ? 'Available Cashback' : 'Available CI Points'}
+        </Text>
+        <Text
+          style={[styles.heroValue, scale !== 1 && { fontSize: Math.round(44 * scale), lineHeight: Math.round(48 * scale) }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+        >
+          {displayBalance}
+        </Text>
+        <Text style={styles.heroSub}>Settles to Main A/C •••• {accountLast4}</Text>
+
+        <View style={styles.heroActions}>
+          <Pressable
+            onPress={onWithdraw}
+            style={({ pressed }) => [styles.heroCta, pressed && styles.pressedScale]}
+            accessibilityRole="button"
+            accessibilityLabel="Withdraw"
           >
-            {formattedBalance}
-          </Text>
-          <Text style={styles.heroSub}>Settles to Main A/C •••• {accountLast4}</Text>
-
-          <View style={styles.heroActions}>
-            <Pressable
-              onPress={onWithdraw}
-              style={({ pressed }) => [styles.heroCta, pressed && styles.pressedScale]}
-              accessibilityRole="button"
-              accessibilityLabel="Withdraw"
-            >
-              <Text style={styles.heroCtaText}>Withdraw</Text>
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
-                <Line x1="5" y1="12" x2="19" y2="12" stroke="#111218" strokeWidth={2.4} strokeLinecap="round" />
-                <Polyline points="13 6 19 12 13 18" stroke="#111218" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
-            </Pressable>
-          </View>
+            <Text style={styles.heroCtaText}>Withdraw</Text>
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+              <Line x1="5" y1="12" x2="19" y2="12" stroke="#111218" strokeWidth={2.4} strokeLinecap="round" />
+              <Polyline points="13 6 19 12 13 18" stroke="#111218" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
         </View>
+      </View>
 
-        {/* Morphing 3D Stage (screen-blend assets matching 2.html) */}
-        <View style={styles.stage3D} pointerEvents="none">
-          <Animated.View style={[styles.renderWrap, pointsRenderStyle]}>
-            <Image source={CI_TOKEN_IMG} style={styles.renderImg} contentFit="contain" cachePolicy="memory-disk" />
-          </Animated.View>
-          <Animated.View style={[styles.renderWrap, cashbackRenderStyle]}>
-            <Image source={CASHBACK_VAULT_IMG} style={styles.renderImg} contentFit="contain" cachePolicy="memory-disk" />
-          </Animated.View>
-        </View>
+      {/* Restored floating 3D CI token / Cashback vault stage on the right */}
+      <View style={styles.stage3D} pointerEvents="none">
+        <Animated.View style={[styles.renderWrap, pointsRenderStyle]}>
+          <Image source={CI_TOKEN_IMG} style={styles.renderImg} contentFit="contain" cachePolicy="memory-disk" />
+        </Animated.View>
+        <Animated.View style={[styles.renderWrap, cashbackRenderStyle]}>
+          <Image source={CASHBACK_VAULT_IMG} style={styles.renderImg} contentFit="contain" cachePolicy="memory-disk" />
+        </Animated.View>
       </View>
     </View>
   );
@@ -237,22 +298,22 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
 
 const styles = StyleSheet.create({
   hero: {
-    minHeight: 418,
-    paddingHorizontal: 20,
-    paddingBottom: 68,
+    paddingHorizontal: 24,
+    paddingBottom: 68, // 28px hidden under curved sheet = 40px crisp visible gap below buttons
     position: 'relative',
     overflow: 'hidden',
+    flexDirection: 'column',
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
+    zIndex: 3,
   },
   navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -261,19 +322,20 @@ const styles = StyleSheet.create({
   },
   navTitle: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 17.5,
+    fontSize: 17,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.25,
     color: '#ffffff',
   },
   toggleWrap: {
-    marginTop: 26,
-    marginBottom: 34,
+    marginTop: 22,
+    marginBottom: 26,
     alignItems: 'flex-start',
+    zIndex: 3,
   },
   togglePill: {
     width: 248,
-    height: 44,
+    height: 46,
     borderRadius: 999,
     padding: 4,
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
@@ -287,7 +349,7 @@ const styles = StyleSheet.create({
     top: 4,
     left: 4,
     width: 118,
-    height: 34,
+    height: 36,
     borderRadius: 999,
     backgroundColor: '#ffffff',
     shadowColor: '#000',
@@ -304,38 +366,30 @@ const styles = StyleSheet.create({
   },
   toggleText: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'rgba(255, 255, 255, 0.62)',
   },
   toggleTextActive: {
     color: '#111218',
   },
-  bodyRow: {
-    marginTop: 'auto',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    position: 'relative',
-  },
   heroBody: {
-    maxWidth: '72%',
-    paddingBottom: 4,
+    width: '100%',
     zIndex: 3,
   },
   heroLabel: {
     fontFamily: 'Inter_500Medium',
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.65)',
+    color: 'rgba(255, 255, 255, 0.64)',
     letterSpacing: 0.1,
   },
   heroValue: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 38,
+    fontSize: 44,
     fontWeight: '700',
-    letterSpacing: -1.4,
-    lineHeight: 42,
+    letterSpacing: -1.6,
+    lineHeight: 48,
     color: '#ffffff',
     marginTop: 6,
     marginBottom: 4,
@@ -343,22 +397,23 @@ const styles = StyleSheet.create({
   },
   heroSub: {
     fontFamily: 'Inter_400Regular',
-    fontSize: 11.5,
-    color: 'rgba(255, 255, 255, 0.48)',
-    marginBottom: 18,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.52)',
+    marginBottom: 22,
   },
   heroActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   heroCta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'center',
+    gap: 8,
+    height: 42,
     backgroundColor: '#ffffff',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    paddingHorizontal: 22,
     borderRadius: 999,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -368,16 +423,17 @@ const styles = StyleSheet.create({
   },
   heroCtaText: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 13,
+    fontSize: 14.5,
     fontWeight: '600',
     color: '#111218',
   },
   stage3D: {
     position: 'absolute',
-    right: -22,
-    bottom: -10,
-    width: 236,
-    height: 236,
+    right: -20,
+    bottom: 52,
+    width: 212,
+    height: 212,
+    zIndex: 2,
   },
   renderWrap: {
     ...StyleSheet.absoluteFillObject,

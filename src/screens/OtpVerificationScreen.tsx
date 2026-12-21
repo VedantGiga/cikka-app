@@ -1,10 +1,10 @@
 import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width, height } = Dimensions.get('window');
 
 export interface OtpVerificationScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -13,6 +13,7 @@ export interface OtpVerificationScreenProps {
 }
 
 export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpVerificationScreenProps) {
+  const insets = useSafeAreaInsets();
   return (
     <View style={styles.container}>
       <LinearGradient
@@ -24,7 +25,7 @@ export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpV
       />
 
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         {onBack ? (
           <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(40)} onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
             <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
@@ -36,7 +37,7 @@ export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpV
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scrollBody, { paddingBottom: Math.max(insets.bottom + 24, 32) }]} showsVerticalScrollIndicator={false}>
         <GlassCard style={styles.contentCard}>
           <View style={styles.iconCircle}>
             <CikkaIcon name="Sparkles" color="#A78BFA" size={32} />
@@ -60,7 +61,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 52,
+    paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,

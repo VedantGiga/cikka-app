@@ -6,8 +6,6 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -19,6 +17,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   interpolate,
   runOnJS,
@@ -29,7 +28,6 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import Svg, { Line, Path, Polygon, Polyline } from 'react-native-svg';
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 const getDefaultRatio = (item: MallProduct | null) => {
   if (!item) return 0.8;
@@ -68,6 +66,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   onToggleWishlist,
   onPressProduct,
 }) => {
+  const { width: winW, height: winH } = useWindowDimensions();
   const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
   const [imageRatio, setImageRatio] = useState<number>(() => getDefaultRatio(product));
@@ -77,9 +76,9 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const imageScrollRef = useRef<ScrollView | null>(null);
 
   // Responsive card width (fits inside screen comfortably, max 348)
-  const cardWidth = Math.min(SCREEN_W - 44, 348);
-  const maxImageHeight = Math.min(440, Math.round(SCREEN_H * 0.50));
-  const minImageHeight = 300;
+  const cardWidth = Math.min(Math.max(winW - 44, 240), 348);
+  const maxImageHeight = Math.min(440, Math.round(winH * 0.50));
+  const minImageHeight = Math.min(300, Math.round(winH * 0.34));
   const dynamicImageHeight = Math.max(
     minImageHeight,
     Math.min(maxImageHeight, Math.round(cardWidth / (imageRatio || 0.8)))

@@ -1,5 +1,12 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Line, Polyline } from 'react-native-svg';
 import type { WalletMode } from './WalletHeroBanner';
 
@@ -25,6 +32,27 @@ export const WalletRecentHistory = React.memo(function WalletRecentHistory({
   onPressSeeAll,
 }: WalletRecentHistoryProps) {
   const accent = mode === 'cashback' ? '#0f8a5f' : '#4e50e3';
+  const swapOpacity = useSharedValue(1);
+  const swapY = useSharedValue(0);
+  const prevModeRef = useRef(mode);
+
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+    swapOpacity.value = withSequence(
+      withTiming(0.35, { duration: 110, easing: Easing.out(Easing.ease) }),
+      withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) })
+    );
+    swapY.value = withSequence(
+      withTiming(4, { duration: 110, easing: Easing.out(Easing.ease) }),
+      withTiming(0, { duration: 240, easing: Easing.bezier(0.22, 1, 0.36, 1) })
+    );
+  }, [mode, swapOpacity, swapY]);
+
+  const cardSwapStyle = useAnimatedStyle(() => ({
+    opacity: swapOpacity.value,
+    transform: [{ translateY: swapY.value }],
+  }));
 
   return (
     <View style={styles.section}>
@@ -50,7 +78,7 @@ export const WalletRecentHistory = React.memo(function WalletRecentHistory({
         </Pressable>
       </View>
 
-      <View style={styles.card}>
+      <Animated.View style={[styles.card, cardSwapStyle]}>
         {rows.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>
@@ -91,7 +119,7 @@ export const WalletRecentHistory = React.memo(function WalletRecentHistory({
             </View>
           ))
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 });
@@ -144,11 +172,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ececf0',
     paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   emptyWrap: {
-    paddingVertical: 26,
-    paddingHorizontal: 8,
+    paddingVertical: 28,
+    paddingHorizontal: 12,
     alignItems: 'center',
   },
   emptyText: {

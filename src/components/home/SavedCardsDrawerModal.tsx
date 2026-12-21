@@ -10,9 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -20,14 +18,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const CARD_WIDTH = Math.min(SCREEN_WIDTH - 76, 292);
 const CARD_GAP = 14;
-const CARD_SNAP_INTERVAL = CARD_WIDTH + CARD_GAP;
-const CARD_SIDE_INSET = (SCREEN_WIDTH - CARD_WIDTH) / 2;
 
 export interface SavedCardsDrawerModalProps {
   visible: boolean;
@@ -54,12 +49,17 @@ export default function SavedCardsDrawerModal({
   onAddCard,
 }: SavedCardsDrawerModalProps) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const cardWidth = Math.min(Math.max(winWidth - 76, 224), 292);
+  const cardHeight = Math.min(420, Math.round(Math.max(300, winHeight * 0.50)));
+  const cardSnapInterval = cardWidth + CARD_GAP;
+  const offscreenY = Math.max(winHeight, 750);
   const later = useSafeTimeout();
   const { user } = useAuth();
   const { cards, fetchDueForCard } = useCards();
 
   const backdropAnim = useState(() => new Animated.Value(0))[0];
-  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
+  const sheetAnim = useState(() => new Animated.Value(offscreenY))[0];
   const [rendered, setRendered] = useState(visible);
 
   const defaultCardholder =
@@ -89,7 +89,7 @@ export default function SavedCardsDrawerModal({
   useEffect(() => {
     if (visible) {
       setRendered(true);
-      sheetAnim.setValue(SCREEN_HEIGHT || 750);
+      sheetAnim.setValue(offscreenY);
       backdropAnim.setValue(0);
       Animated.parallel([
         Animated.timing(backdropAnim, {
@@ -115,7 +115,7 @@ export default function SavedCardsDrawerModal({
           useNativeDriver: true,
         }),
         Animated.timing(sheetAnim, {
-          toValue: SCREEN_HEIGHT || 750,
+          toValue: offscreenY,
           duration: 220,
           easing: Easing.bezier(0.32, 0, 0.67, 0),
           useNativeDriver: true,
@@ -179,13 +179,13 @@ export default function SavedCardsDrawerModal({
               showsVerticalScrollIndicator={false}
               overScrollMode="never"
               decelerationRate="fast"
-              snapToInterval={CARD_SNAP_INTERVAL}
+              snapToInterval={cardSnapInterval}
               snapToAlignment="start"
               disableIntervalMomentum={true}
               style={styles.cardsScrollView}
               contentContainerStyle={[
                 styles.cardsCarouselContent,
-                { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
+                { paddingHorizontal: Math.max(16, (winWidth - 28 - cardWidth) / 2) },
               ]}
             >
               {displayCards.map((c, i) => {
@@ -207,6 +207,8 @@ export default function SavedCardsDrawerModal({
                   style={[
                     styles.metalCreditCard,
                     {
+                      width: cardWidth,
+                      height: cardHeight,
                       backgroundColor: gradColors[0],
                     },
                   ]}
@@ -225,14 +227,14 @@ export default function SavedCardsDrawerModal({
                       pointerEvents="none"
                       style={{
                         position: 'absolute',
-                        width: 420,
-                        height: CARD_WIDTH,
-                        left: (CARD_WIDTH - 420) / 2,
-                        top: (420 - CARD_WIDTH) / 2,
+                        width: cardHeight,
+                        height: cardWidth,
+                        left: (cardWidth - cardHeight) / 2,
+                        top: (cardHeight - cardWidth) / 2,
                         transform: [{ rotate: '90deg' }],
                       }}
                     >
-                      <CardArtLayer artId={c.artId} width={420} height={CARD_WIDTH} />
+                      <CardArtLayer artId={c.artId} width={cardHeight} height={cardWidth} />
                     </View>
                   ) : null}
 
@@ -411,8 +413,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   metalCreditCard: {
-    width: CARD_WIDTH,
-    height: 420,
+    width: 268,
+    height: 390,
     borderRadius: 24,
     padding: 20,
     justifyContent: 'space-between',

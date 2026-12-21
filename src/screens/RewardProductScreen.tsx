@@ -6,11 +6,11 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
   Platform,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import Svg, { Polyline } from 'react-native-svg';
@@ -28,8 +28,6 @@ import {
 } from '@/constants/rewards';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface RewardProductScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -134,6 +132,8 @@ const mapMallProductToRewardItem = (p: MallProduct) => {
 
 export default function RewardProductScreen({ onNavigate, onBack, data }: RewardProductScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const heroHeight = Math.round(winHeight * 0.48) + (winHeight < 720 ? 16 : 42);
   const { cartItem, addToCart } = useRewardCart();
   const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
   const [fetchedItem, setFetchedItem] = useState<any | null>(null);
@@ -290,7 +290,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   };
 
   const onScrollImages = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const slide = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    const slide = Math.round(event.nativeEvent.contentOffset.x / Math.max(1, winWidth));
     if (slide !== activeImageIdx) {
       setActiveImageIdx(slide);
     }
@@ -299,7 +299,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
   const renderHeroItem = useCallback(
     ({ item: imgUri }: { item: string }) => (
-      <View style={styles.heroImageWrap}>
+      <View style={[styles.heroImageWrap, { width: winWidth, height: heroHeight }]}>
         <Image
           source={{ uri: imgUri }}
           style={styles.heroImage}
@@ -342,7 +342,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         contentContainerStyle={styles.scrollContent}
       >
         {/* ── HERO MEDIA SECTION (Slightly Bigger, Edge-to-Edge Cover Framing) ── */}
-        <View style={styles.heroSection}>
+        <View style={[styles.heroSection, { width: winWidth, height: heroHeight }]}>
           <FlashList
             data={item.images}
             horizontal
@@ -371,7 +371,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </View>
 
         {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Fills Viewport Beautifully, No Blank Space) ── */}
-        <View style={styles.detailsSheetCard}>
+        <View style={[styles.detailsSheetCard, { minHeight: Math.round(winHeight * 0.52) }]}>
           <View style={styles.detailsTopMeta}>
             {/* Brand */}
             <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
@@ -547,14 +547,14 @@ const styles = StyleSheet.create({
 
   /* Hero Media (Slightly Bigger ~48% Height + 50px with Edge-to-Edge Cover Framing) */
   heroSection: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48 + 50,
+    width: '100%',
+    height: 440,
     position: 'relative',
     backgroundColor: '#ECECEC',
   },
   heroImageWrap: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48 + 50,
+    width: '100%',
+    height: 440,
   },
   heroImage: {
     width: '100%',
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
 
   /* Details Bottom Sheet Card */
   detailsSheetCard: {
-    minHeight: SCREEN_HEIGHT * 0.52,
+    minHeight: 420,
     marginTop: -20,
     backgroundColor: '#161426',
     borderTopLeftRadius: 30,

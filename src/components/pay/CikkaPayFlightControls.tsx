@@ -10,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 import { hitSlopFor } from '@/constants/touch';

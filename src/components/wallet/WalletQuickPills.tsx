@@ -47,7 +47,7 @@ export const WalletQuickPills = React.memo(function WalletQuickPills({
             >
               <Text style={styles.plusText}>+</Text>
             </View>
-            <Text style={styles.pillText} numberOfLines={1}>
+            <Text style={styles.pillText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {pill.label}
             </Text>
           </Pressable>
@@ -59,32 +59,32 @@ export const WalletQuickPills = React.memo(function WalletQuickPills({
 
 const styles = StyleSheet.create({
   wrap: {
-    marginBottom: 24,
+    marginBottom: 26,
   },
   quickLabel: {
     fontFamily: 'Inter_500Medium',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '500',
     color: '#80818d',
-    paddingHorizontal: 20,
-    marginBottom: 10,
+    paddingHorizontal: 22,
+    marginBottom: 11,
   },
   row: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingHorizontal: 18,
+    gap: 9,
   },
   pill: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
+    height: 42,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#ececf0',
     borderRadius: 14,
-    paddingVertical: 10,
     paddingHorizontal: 6,
     shadowColor: '#101018',
     shadowOffset: { width: 0, height: 1 },
@@ -93,30 +93,30 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   pillDisabled: {
-    opacity: 0.42,
+    opacity: 0.45,
   },
   pillPressed: {
     transform: [{ scale: 0.96 }],
     opacity: 0.88,
   },
   plusBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   plusText: {
     fontFamily: 'Inter_600SemiBold',
     color: '#ffffff',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    lineHeight: 14,
+    lineHeight: 15,
     includeFontPadding: false,
   },
   pillText: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#16161d',
     fontVariant: ['tabular-nums'],

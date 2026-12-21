@@ -1,22 +1,24 @@
 import React from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
-
-const { width: WIN_WIDTH } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 
 export interface AmbientGlowProps {
   variant?: 'topDual' | 'centerWhite' | 'centerViolet' | 'homeHeader';
 }
 
 export const AmbientGlow: React.FC<AmbientGlowProps> = ({ variant = 'topDual' }) => {
+  const { width: winWidth } = useWindowDimensions();
+  const blobSize = Math.min(winWidth || 390, 440) * 0.75;
+  const blobStyle = { width: blobSize, height: blobSize, borderRadius: blobSize / 2 };
+
   if (variant === 'centerWhite') {
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <View style={styles.centerContainer}>
           <LinearGradient
             colors={['rgba(255, 255, 255, 0.05)', 'transparent']}
-            style={styles.centerGlowBlob}
+            style={blobStyle}
             start={{ x: 0.5, y: 0.5 }}
             end={{ x: 1, y: 1 }}
           />
@@ -31,7 +33,7 @@ export const AmbientGlow: React.FC<AmbientGlowProps> = ({ variant = 'topDual' })
         <View style={styles.centerContainer}>
           <LinearGradient
             colors={['rgba(139, 92, 246, 0.12)', 'transparent']}
-            style={styles.centerGlowBlob}
+            style={blobStyle}
             start={{ x: 0.5, y: 0.5 }}
             end={{ x: 1, y: 1 }}
           />
@@ -70,11 +72,6 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  centerGlowBlob: {
-    width: SCREEN_WIDTH * 0.75,
-    height: SCREEN_WIDTH * 0.75,
-    borderRadius: (SCREEN_WIDTH * 0.75) / 2,
   },
   topRightGlow: {
     position: 'absolute',

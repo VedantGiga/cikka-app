@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { WalletMode } from './WalletHeroBanner';
 
@@ -36,6 +37,19 @@ export const WalletWithdrawalBatches = React.memo(function WalletWithdrawalBatch
   const accent = isCashback ? '#0f8a5f' : '#4e50e3';
   const accentSoft = isCashback ? '#e8f6ef' : '#eeeeff';
   const glowColor = isCashback ? '#10b981' : '#a855f7';
+  const clampedPct = Math.max(0, Math.min(100, progressPct));
+  const animatedPct = useSharedValue(clampedPct);
+
+  useEffect(() => {
+    animatedPct.value = withTiming(clampedPct, {
+      duration: 550,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+    });
+  }, [clampedPct, animatedPct]);
+
+  const progressFillStyle = useAnimatedStyle(() => ({
+    width: `${animatedPct.value}%`,
+  }));
 
   return (
     <View style={styles.section}>
@@ -56,7 +70,7 @@ export const WalletWithdrawalBatches = React.memo(function WalletWithdrawalBatch
         />
         <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
           <Defs>
-            <RadialGradient id="batchCornerGlow" cx="100%" cy="0%" rx="55%" ry="55%">
+            <RadialGradient id="batchCornerGlow" cx="100%" cy="0%" r="55%">
               <Stop offset="0%" stopColor={glowColor} stopOpacity="0.30" />
               <Stop offset="100%" stopColor={glowColor} stopOpacity="0" />
             </RadialGradient>
@@ -79,7 +93,7 @@ export const WalletWithdrawalBatches = React.memo(function WalletWithdrawalBatch
         </View>
 
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${Math.max(4, Math.min(100, progressPct))}%` }]} />
+          <Animated.View style={[styles.progressFill, progressFillStyle]} />
         </View>
 
         <View style={styles.progressMeta}>
@@ -277,7 +291,7 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 999,
     paddingVertical: 4,
-    paddingLeft: 7,
+    paddingLeft: 6,
     paddingRight: 10,
   },
   batchDot: {

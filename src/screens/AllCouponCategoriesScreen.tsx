@@ -13,8 +13,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Easing as ReanimatedEasing,
   useAnimatedStyle,

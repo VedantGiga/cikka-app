@@ -1,6 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ScaledModal as Modal, useScaledWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { LedgerHold, LedgerItem, useWallet } from '@/context/WalletContext';
@@ -133,11 +135,35 @@ export function WalletHistorySheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useScaledWindowDimensions();
   const { fetchLedgerPage } = useWallet();
   const [rows, setRows] = useState<LedgerItem[]>([]);
   const [holds, setHolds] = useState<LedgerHold[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [modalMounted, setModalMounted] = useState(visible);
+
+  const slideX = useSharedValue(screenWidth || 440);
+
+  useEffect(() => {
+    if (visible) {
+      setModalMounted(true);
+      slideX.value = screenWidth || 440;
+      slideX.value = withTiming(0, { duration: 400, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+    } else if (modalMounted) {
+      slideX.value = withTiming(
+        (screenWidth || 440) * 1.02,
+        { duration: 320, easing: Easing.bezier(0.4, 0, 0.2, 1) },
+        (finished) => {
+          if (finished) runOnJS(setModalMounted)(false);
+        }
+      );
+    }
+  }, [visible, screenWidth, slideX, modalMounted]);
+
+  const pageAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: slideX.value }],
+  }));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -176,25 +202,25 @@ export function WalletHistorySheet({
   const isCashback = tab === 'cashback';
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={hpStyles.screen}>
+    <Modal visible={modalMounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[hpStyles.screen, pageAnimStyle]}>
         {/* Obsidian Hero Header matching 2.html .hp-header */}
         <View style={[hpStyles.header, { paddingTop: insets.top + 14 }]}>
           <LinearGradient
             colors={
               isCashback
-                ? ['#030405', '#07090b', '#0f2620', '#164b3b']
-                : ['#040307', '#0b0712', '#2c1250', '#4d1958']
+                ? ['#030405', '#07090b', '#0c1a17']
+                : ['#040307', '#0b0712', '#24103c']
             }
-            locations={[0, 0.34, 0.72, 1]}
-            start={{ x: 0, y: 0.25 }}
-            end={{ x: 1, y: 0.65 }}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0, y: 0.15 }}
+            end={{ x: 1, y: 0.72 }}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
           <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
             <Defs>
-              <RadialGradient id="hpCornerGlow" cx="98%" cy="4%" rx="50%" ry="50%">
+              <RadialGradient id="hpCornerGlow" cx="98%" cy="4%" r="50%">
                 <Stop
                   offset="0%"
                   stopColor={isCashback ? '#10b981' : '#eb4498'}
@@ -295,7 +321,9 @@ export function WalletHistorySheet({
                 filteredRows.map((item, idx) => {
                   const delta = deltaFor(item, tab);
                   const isIn = delta >= 0;
-                  const fmt = formatLedgerEntry(item.description, item.tx_type);
+                  const isWithdraw = /^WITHDRAW_TO_MAIN/i.test(item.tx_type || '');
+                  const fmt = formatLedgerEntry(item.description, item.tx_type, isIn);
+                  const label = isWithdraw ? 'Withdrawn to Main Account' : fmt.title || 'Wallet Reward';
                   const abs = isCashback ? Math.abs(delta) / 100 : Math.abs(delta);
                   const signed = isCashback
                     ? `${isIn ? '+' : '-'}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -319,7 +347,7 @@ export function WalletHistorySheet({
                         </View>
                         <View style={hpStyles.txInfo}>
                           <Text style={hpStyles.txTitle} numberOfLines={1}>
-                            {fmt.title || 'Wallet Reward'}
+                            {label}
                           </Text>
                           <Text style={hpStyles.txMeta} numberOfLines={1}>
                             {formatHistoryDate(item.created_at)}
@@ -337,7 +365,7 @@ export function WalletHistorySheet({
           )}
           <Text style={hpStyles.countNote}>Displays up to the last 20 wallet rewards</Text>
         </ScrollView>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -419,7 +447,7 @@ const hpStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ececf0',
     paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   txItem: {
     flexDirection: 'row',

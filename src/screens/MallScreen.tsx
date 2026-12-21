@@ -18,7 +18,6 @@ import {
   Easing,
   Keyboard,
   LayoutChangeEvent,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -30,8 +29,9 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  View
+  View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Extrapolation,
   Easing as ReanimatedEasing,
@@ -1957,8 +1957,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     if (filterBtnRef.current?.measureInWindow) {
       filterBtnRef.current.measureInWindow((x, y, width, height) => {
         if (y !== undefined && height !== undefined && y > 0) {
-          const windowWidth = Dimensions.get('window').width;
-          const rightOffset = Math.max(16, windowWidth - (x + width));
+          const rightOffset = Math.max(16, appWidth - (x + width));
           setDropdownCoords({
             top: y + height + 6,
             right: rightOffset,
@@ -2320,7 +2319,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       setGridLimit(gridLimitRef.current);
     }
   }, []);
-  const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
+  const viewportHeightRef = useRef(appHeight || 800);
 
   const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
     lastScrollYRef.current = scrollY;

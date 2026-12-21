@@ -46,12 +46,10 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
-  Dimensions,
   Easing,
   Image,
   Keyboard,
   Linking,
-  Modal,
   PanResponder,
   Platform,
   ScrollView,
@@ -59,8 +57,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
@@ -71,7 +70,6 @@ import Svg, {
 } from 'react-native-svg';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
@@ -427,6 +425,7 @@ const describeCardError = (err: unknown, fallback: string): string => {
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   const insets = useSafeAreaInsets();
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
   const later = useSafeTimeout();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
@@ -5138,10 +5137,10 @@ const styles = StyleSheet.create({
   },
   sheetBottomSkirt: {
     position: 'absolute',
-    bottom: -SCREEN_HEIGHT,
+    bottom: -1200,
     left: 0,
     right: 0,
-    height: SCREEN_HEIGHT,
+    height: 1200,
     backgroundColor: '#ffffff',
   },
   bottomSheet: {

@@ -8,9 +8,9 @@ import {
   Easing,
   Platform,
   Share,
-  Modal,
   Pressable,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
 import { copyToClipboard } from '@/utils/clipboard';
