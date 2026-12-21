@@ -511,7 +511,7 @@ const MemoizedMallProductCard = React.memo(({
             <Text style={[styles.cardPriceText, isTablet && { fontSize: Math.round(16.5 * mScale) }]}>
               ₹{product.price.toLocaleString('en-IN')}
             </Text>
-            <View style={[styles.cardPointsBadge, isTablet && { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }]}>
+            <View style={styles.cardPointsBadge}>
               <Text style={[styles.cardPointsBadgeText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
                 +{ciPts}
               </Text>
@@ -594,7 +594,26 @@ const MemoizedCuratedEssentialCard = React.memo(({
             cachePolicy="memory-disk"
           />
           <View style={styles.discountBadge}>
-            <Text style={[styles.discountBadgeText, isTablet && { fontSize: 11.5 }]}>{discount}% REWARDS</Text>
+            <Svg
+              width={isTablet ? 148 : 132}
+              height={isTablet ? 26 : 24}
+              viewBox="0 0 132 24"
+              style={StyleSheet.absoluteFill}
+            >
+              <Path
+                d="M 0 24 C 10 24, 12 2, 22 2 L 110 2 C 120 2, 122 24, 132 24 Z"
+                fill="#FFFFFF"
+              />
+            </Svg>
+            <View style={styles.discountBadgeContent}>
+              <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
+                <Rect x="3" y="8" width="18" height="4" rx="1" stroke="#7C3AED" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M12 8v13" stroke="#7C3AED" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" stroke="#7C3AED" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" stroke="#7C3AED" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+              <Text style={[styles.discountBadgeText, isTablet && { fontSize: 11 }]}>{discount}% Rewards</Text>
+            </View>
           </View>
         </View>
 
@@ -617,7 +636,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
 
           <View style={styles.cardPriceRow}>
             <Text style={[styles.cardPriceText, isTablet && { fontSize: Math.round(16.5 * mScale) }]}>₹{item.price.toLocaleString('en-IN')}</Text>
-            <View style={[styles.cardPointsBadge, isTablet && { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }]}>
+            <View style={styles.cardPointsBadge}>
               <Text style={[styles.cardPointsBadgeText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>+{rewardPts}</Text>
             </View>
           </View>
@@ -3343,8 +3362,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
                     <View style={[styles.categoriesRow, isTablet && { gap: 16 }]}>
                       {CATEGORY_ITEMS.map((cat) => {
-                        const thumbSize = isTablet ? Math.round(78 * mScale) : 68;
-                        const thumbRadius = isTablet ? Math.round(20 * mScale) : 18;
+                        const thumbSize = isTablet ? Math.round(92 * mScale) : 82;
+                        const thumbRadius = isTablet ? Math.round(24 * mScale) : 22;
                         const imageUri = cat.bottomImage || cat.splitLeftImage;
                         return (
                           <TouchableOpacity
@@ -3365,7 +3384,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                               ]}
                             >
                               <Image
-                                source={{ uri: imageUri }}
+                                source={cat.imageSource || { uri: imageUri }}
                                 recyclingKey={String(cat.id || cat.name)}
                                 style={[styles.categoryCircleImg, { borderRadius: thumbRadius }]}
                                 contentFit="cover"
@@ -4305,7 +4324,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   categoryCircleWrap: {
-    backgroundColor: 'transparent',
+    backgroundColor: '#F5F5F7',
     overflow: 'hidden',
     shadowColor: '#240A4C',
     shadowOffset: { width: 0, height: 4 },
@@ -4476,10 +4495,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   cardPointsBadge: {
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
-    borderRadius: 10,
+    backgroundColor: 'transparent',
   },
   cardPointsBadgeText: {
     fontSize: 11.5,
@@ -4967,24 +4983,26 @@ const styles = StyleSheet.create({
   /* ── 9. DISCOUNT & CURATED BADGES ── */
   discountBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    backgroundColor: '#7C3AED',
-    paddingHorizontal: 7.5,
-    paddingVertical: 3.5,
-    borderRadius: 7,
+    bottom: 0,
+    alignSelf: 'center',
+    width: 132,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
     zIndex: 10,
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 3,
+  },
+  discountBadgeContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4.5,
+    paddingTop: 2,
   },
   discountBadgeText: {
-    color: '#FFFFFF',
+    color: '#1E293B',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    fontWeight: '700',
+    letterSpacing: -0.1,
   },
   beautyRewardBadge: {
     position: 'absolute',

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import AddCardScreen from '../../../screens/AddCardScreen';
 import PayScreen from '../../../screens/PayScreen';
 import { isMainTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
@@ -25,9 +25,16 @@ function PayRoute({
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
   const handleCloseAddCard = useCallback(() => {
+    Keyboard.dismiss();
     setIsAddCardOpen(false);
     onToggleAddCard?.(false, 'pay');
   }, [onToggleAddCard]);
+
+  useEffect(() => {
+    if (!isAddCardOpen) {
+      Keyboard.dismiss();
+    }
+  }, [isAddCardOpen]);
 
   // Handle hardware back on Android when AddCard is open
   useEffect(() => {

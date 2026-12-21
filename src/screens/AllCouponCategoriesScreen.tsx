@@ -323,9 +323,9 @@ const StudioBrandCard = memo(
           style={[
             styles.brandArtWrap,
             {
-              width: isDark ? cardWidth : cardWidth - 8,
-              height: isDark ? cardWidth : cardWidth - 8,
-              borderRadius: isDark ? 16 : 12,
+              width: cardWidth,
+              height: cardWidth,
+              borderRadius: 16,
             },
           ]}
         >
@@ -1778,14 +1778,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   lightGridCard: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: 16,
-    padding: 4,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    backgroundColor: 'transparent',
   },
   brandArtWrap: {
     borderRadius: 12,
@@ -1815,7 +1808,7 @@ const styles = StyleSheet.create({
   lightCardTitle: {
     fontSize: 14.5,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   darkCardTitle: {
