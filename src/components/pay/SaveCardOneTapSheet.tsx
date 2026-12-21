@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, BackHandler, Dimensions, Modal, Platform, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Polyline } from 'react-native-svg';
 import { UnlockCardArt3D, preloadUnlockCardArt } from './UnlockCardArt3D';
 
@@ -24,11 +25,12 @@ export interface SaveCardOneTapSheetProps {
 /** Card Art prompt: add the card's details once to unlock its exact design. Same centred popup style as "Remove Card". */
 export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onContinue, onClose }: SaveCardOneTapSheetProps) {
   const insets = useSafeAreaInsets();
+  const { height: winHeight } = useWindowDimensions();
   const [consent, setConsent] = useState(false);
   // Slide is one UI-thread translate (no opacity on the big card: fading a shadowed view makes Android
   // redraw it off-screen every frame). The card is cached as a texture while it moves, and the art
   // only starts animating once the card has arrived, so just one thing moves at a time.
-  const offset = Dimensions.get('window').height * 0.6;
+  const offset = (winHeight || 844) * 0.6;
   const y = useSharedValue(offset);
   const backdrop = useSharedValue(0);
   const [moving, setMoving] = useState(true);

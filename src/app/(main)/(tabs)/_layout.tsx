@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import { MallSkeleton, markMallPlaceholderShown } from '../../../components/mall/MallSkeleton';
+import { prefetchMallCatalog } from '../../../hooks/useMallProducts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import React, { useState } from 'react';
@@ -187,8 +188,11 @@ function TabsLayoutInner() {
   }, [activeTab, readyTabs.mall]);
 
   // Pre-warm remaining tab layers in the background so every tab switch is instant.
-  // Prioritize Mall first since it has the richest layout, starting shortly after first paint.
+  // 1) Immediately prefetch Mall catalog from AsyncStorage + network (0 UI cost).
+  // 2) Prioritize Mall first right after Home's first paint (120ms), then pay, rewards, home, profile.
   React.useEffect(() => {
+    prefetchMallCatalog();
+
     const order: MainTabName[] = ['mall', 'pay', 'rewards', 'home', 'profile'];
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -199,7 +203,7 @@ function TabsLayoutInner() {
 
     const whenIdle = (cb: () => void) => {
       if (typeof ric === 'function') {
-        idleHandle = ric(cb, { timeout: 300 });
+        idleHandle = ric(cb, { timeout: 220 });
       } else {
         cb();
       }
@@ -216,10 +220,10 @@ function TabsLayoutInner() {
           });
         }
         setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-        timer = setTimeout(() => mountNext(i + 1), 250);
+        timer = setTimeout(() => mountNext(i + 1), 220);
       });
     };
-    timer = setTimeout(() => mountNext(0), 400);
+    timer = setTimeout(() => mountNext(0), 120);
 
     return () => {
       cancelled = true;
@@ -406,6 +410,9 @@ function TabsLayoutInner() {
     if (!normalizedTab) return;
 
     resetNavScroll();
+    if (normalizedTab === 'mall') {
+      setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
+    }
     setMountedTabs((prev) => (prev[normalizedTab] ? prev : { ...prev, [normalizedTab]: true }));
 
     if (normalizedTab !== 'rewards') {
@@ -612,7 +619,7 @@ function TabsLayoutInner() {
       {isTabsFocused && (
         <StatusBar
           barStyle={tabStatusBarStyle}
-          backgroundColor={isLightTab ? '#ffffff' : 'transparent'}
+          backgroundColor="transparent"
           translucent
         />
       )}
@@ -675,18 +682,18 @@ function TabsLayoutInner() {
             pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
             hidden={activeTab !== 'mall'}
           >
-            <PauseWhenHidden hidden={isLayerHidden('mall')}>
-              {readyTabs.mall ? (
+            {readyTabs.mall ? (
+              <PauseWhenHidden hidden={isLayerHidden('mall')}>
                 <MallRoute
                   onSelectTab={handleTabPress}
                   isActive={isTabActive('mall')}
                   routeData={mallRouteData}
                   onClearRouteData={handleClearMallRouteData}
                 />
-              ) : (
-                <MallPlaceholder animate={activeTab === 'mall'} />
-              )}
-            </PauseWhenHidden>
+              </PauseWhenHidden>
+            ) : (
+              <MallPlaceholder animate={activeTab === 'mall'} />
+            )}
           </StageLayer>
         )}
 

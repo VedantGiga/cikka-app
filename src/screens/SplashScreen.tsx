@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 export interface SplashScreenProps {

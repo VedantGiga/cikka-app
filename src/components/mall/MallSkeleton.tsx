@@ -7,11 +7,8 @@ import {
   Platform,
   StatusBar,
   ScrollView,
-  Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 /**
  * Set when the tabs layout showed MallSkeleton as a stand-in while the real Mall screen was being
@@ -470,7 +467,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   curatedBrandTile: {
-    width: (SCREEN_WIDTH - 64) / 3,
+    flex: 1,
     height: 110,
     borderRadius: 14,
     backgroundColor: '#EEF2F6',

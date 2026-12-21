@@ -7,12 +7,11 @@ import {
   Animated,
   Easing,
   Image as RNImage,
-  Modal,
   Platform,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { buildWalletCardRevealHtml } from './walletCardRevealHtml';

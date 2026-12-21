@@ -4,7 +4,6 @@ import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import {

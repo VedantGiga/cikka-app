@@ -1,4 +1,5 @@
-import { useWindowDimensions, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 
 export function useResponsiveLayout() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();

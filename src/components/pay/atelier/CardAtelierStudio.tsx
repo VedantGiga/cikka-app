@@ -17,10 +17,10 @@ import {
   StyleSheet,
   Text,
   UIManager,
-  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);

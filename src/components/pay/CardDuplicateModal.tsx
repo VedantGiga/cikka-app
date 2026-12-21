@@ -6,7 +6,6 @@ import {
   Animated,
   Easing,
   Image,
-  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -14,8 +13,8 @@ import {
   TouchableWithoutFeedback,
   Vibration,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path } from 'react-native-svg';
 
 export interface CardDuplicateModalProps {

@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Dimensions,
   Image,
-  Modal,
   Platform,
   Animated,
   Linking,
@@ -14,6 +13,7 @@ import {
   Vibration,
   Easing,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { BlurView } from 'expo-blur';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';

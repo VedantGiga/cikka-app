@@ -8,7 +8,6 @@ import {
   ScrollView,
   Image,
   Platform,
-  Dimensions,
   StatusBar,
   Alert,
   ActivityIndicator,
@@ -22,7 +21,6 @@ import { apiRequest } from '../api/client';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { useSafeTimeout } from '@/hooks/useSafeTimeout';
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface RateReviewScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

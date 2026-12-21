@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
-  Modal,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   buildCheckoutOptions,

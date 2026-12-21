@@ -9,13 +9,12 @@ import {
   ScrollView,
   Platform,
   StatusBar,
-  Dimensions,
-  Modal,
   Pressable,
   Vibration,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Line, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MallProduct } from '@/data/mallCatalog';
@@ -27,7 +26,6 @@ import { AddReviewModal } from '@/components/mall/AddReviewModal';
 import { runTryAsync } from '@/utils/tryFlow';
 import { hitSlopFor } from '@/constants/touch';
 import LoadErrorNotice from '@/components/common/LoadErrorNotice';
-const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface RatingsReviewsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

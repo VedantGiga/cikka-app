@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -10,18 +9,37 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   runOnJS,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Polyline, Rect } from 'react-native-svg';
+import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 import type { WalletMode } from './WalletHeroBanner';
 import type { QuickPillItem } from './WalletQuickPills';
+
+const AnimatedPolyline = Animated.createAnimatedComponent(Polyline);
+
+const DashedDivider = () => (
+  <Svg height={1} width="100%" style={styles.dashedDivider}>
+    <Line
+      x1="0"
+      y1="0.5"
+      x2="100%"
+      y2="0.5"
+      stroke="#e6e7ec"
+      strokeWidth={1}
+      strokeDasharray="4,4"
+    />
+  </Svg>
+);
 
 export interface WithdrawReceiptData {
   amountLabel: string;
@@ -68,9 +86,13 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
 }: WalletWithdrawSheetProps) {
   const insets = useSafeAreaInsets();
   const [trackWidth, setTrackWidth] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
 
   const slideY = useSharedValue(520);
   const backdropOpacity = useSharedValue(0);
+  const ringScale = useSharedValue(0.4);
+  const ringOpacity = useSharedValue(0);
+  const tickOffset = useSharedValue(24);
 
   useEffect(() => {
     if (visible) {
@@ -79,11 +101,30 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
     } else {
       backdropOpacity.value = withTiming(0, { duration: 200 });
       slideY.value = withTiming(520, { duration: 220 });
+      setIsFocused(false);
     }
   }, [visible, backdropOpacity, slideY]);
 
+  useEffect(() => {
+    if (receipt) {
+      ringScale.value = 0.4;
+      ringOpacity.value = 0;
+      tickOffset.value = 24;
+      ringScale.value = withTiming(1, { duration: 450, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+      ringOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.ease) });
+      tickOffset.value = withDelay(250, withTiming(0, { duration: 450, easing: Easing.out(Easing.ease) }));
+    }
+  }, [receipt, ringScale, ringOpacity, tickOffset]);
+
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.value }));
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: slideY.value }] }));
+  const ringAnimStyle = useAnimatedStyle(() => ({
+    opacity: ringOpacity.value,
+    transform: [{ scale: ringScale.value }],
+  }));
+  const tickAnimatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: tickOffset.value,
+  }));
 
   const isCashback = mode === 'cashback';
   const unit = isCashback ? '₹' : 'CI';
@@ -169,17 +210,19 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
           {receipt ? (
             /* ── Receipt View ── */
             <View style={styles.successWrap}>
-              <View style={styles.successRing}>
+              <Animated.View style={[styles.successRing, ringAnimStyle]}>
                 <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-                  <Polyline
+                  <AnimatedPolyline
                     points="20 6 9 17 4 12"
                     stroke="#ffffff"
                     strokeWidth={2.6}
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    strokeDasharray={24}
+                    animatedProps={tickAnimatedProps}
                   />
                 </Svg>
-              </View>
+              </Animated.View>
               <Text style={styles.successKicker}>Withdrawal successful</Text>
               <Text style={styles.successTitle}>{receipt.amountLabel}</Text>
               <Text style={styles.successSub}>{receipt.subLabel}</Text>
@@ -189,15 +232,18 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
                   <Text style={styles.rcLabel}>To</Text>
                   <Text style={styles.rcValue}>Main Account •••• {accountLast4}</Text>
                 </View>
+                <DashedDivider />
                 <View style={styles.rcRow}>
                   <Text style={styles.rcLabel}>Reference</Text>
                   <Text style={styles.rcValue}>{receipt.reference}</Text>
                 </View>
+                <DashedDivider />
                 <View style={styles.rcRow}>
                   <Text style={styles.rcLabel}>Date &amp; time</Text>
                   <Text style={styles.rcValue}>{receipt.timestamp}</Text>
                 </View>
-                <View style={[styles.rcRow, styles.rcRowLast]}>
+                <DashedDivider />
+                <View style={styles.rcRow}>
                   <Text style={styles.rcLabel}>Wallet balance</Text>
                   <Text style={styles.rcValue}>{receipt.remainingLabel}</Text>
                 </View>
@@ -247,7 +293,7 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
               <View
                 style={[
                   styles.inputBox,
-                  hasVal && !isInvalid && styles.inputBoxFocused,
+                  (isFocused || hasVal) && !isInvalid && styles.inputBoxFocused,
                   isInvalid && styles.inputBoxError,
                 ]}
               >
@@ -255,6 +301,8 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
                 <TextInput
                   value={amountText}
                   onChangeText={onChangeAmount}
+                  onFocus={() => setIsFocused(true)}
+                  onBlur={() => setIsFocused(false)}
                   keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
                   placeholder="0"
                   placeholderTextColor="#c2c6d4"
@@ -408,7 +456,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 6,
   },
   sheetTitle: {
     fontFamily: 'Inter_700Bold',
@@ -430,12 +478,13 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: '#16161d',
     lineHeight: 22,
+    includeFontPadding: false,
   },
   limitText: {
     fontFamily: 'Inter_500Medium',
     fontSize: 12.5,
     color: '#80818d',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   limitBold: {
     fontFamily: 'Inter_600SemiBold',
@@ -449,8 +498,9 @@ const styles = StyleSheet.create({
     gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#e6e7ec',
-    paddingVertical: 6,
-    paddingBottom: 12,
+    paddingTop: 4,
+    paddingHorizontal: 2,
+    paddingBottom: 14,
     marginBottom: 10,
   },
   inputBoxFocused: {
@@ -468,9 +518,9 @@ const styles = StyleSheet.create({
   amountInput: {
     flex: 1,
     fontFamily: 'Inter_700Bold',
-    fontSize: 38,
+    fontSize: 40,
     fontWeight: '700',
-    letterSpacing: -1,
+    letterSpacing: -1.6,
     color: '#16161d',
     padding: 0,
     fontVariant: ['tabular-nums'],
@@ -491,7 +541,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_500Medium',
     fontSize: 12,
     color: '#80818d',
-    marginBottom: 12,
+    marginBottom: 16,
     minHeight: 16,
   },
   helperError: {
@@ -502,7 +552,7 @@ const styles = StyleSheet.create({
   sliderTouchArea: {
     height: 28,
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 18,
     position: 'relative',
   },
   sliderTrack: {
@@ -655,7 +705,7 @@ const styles = StyleSheet.create({
   },
   successWrap: {
     alignItems: 'center',
-    paddingTop: 12,
+    paddingTop: 14,
   },
   successRing: {
     width: 60,
@@ -707,11 +757,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e6e7ec',
   },
-  rcRowLast: {
-    borderBottomWidth: 0,
+  dashedDivider: {
+    width: '100%',
+    height: 1,
   },
   rcLabel: {
     fontFamily: 'Inter_400Regular',

@@ -47,11 +47,9 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
-  Dimensions,
   Easing,
   Keyboard,
   Linking,
-  Modal,
   Platform,
   ScrollView,
   Share,
@@ -62,8 +60,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  ViewStyle
+  ViewStyle,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
@@ -73,14 +72,8 @@ import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
 import SupportConciergeScreen from './SupportConciergeScreen';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
-const CARD_WIDTH = Math.min(SCREEN_WIDTH - 76, 292);
 const CARD_GAP = 14;
-const CARD_SNAP_INTERVAL = CARD_WIDTH + CARD_GAP;
-const CARD_SIDE_INSET = (SCREEN_WIDTH - CARD_WIDTH) / 2;
 
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -210,6 +203,8 @@ function SmoothDrawerModal({
   floating?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { height: sheetWinHeight } = useWindowDimensions();
+  const SCREEN_HEIGHT = Math.min(sheetWinHeight || 844, 900);
   const context = useContext(ProfileToastContext);
   const toastMsg = propToastMsg !== undefined ? propToastMsg : context?.toastMsg;
   const backdropAnim = useState(() => new Animated.Value(0))[0];
@@ -427,6 +422,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }, [isActive])
   );
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const SCREEN_WIDTH = Math.min(winWidth || 390, 440);
+  const SCREEN_HEIGHT = Math.min(winHeight || 844, 900);
+  const CARD_WIDTH = Math.min(Math.max(SCREEN_WIDTH - 76, 224), 292);
+  const CARD_HEIGHT = Math.min(420, Math.round(Math.max(300, winHeight * 0.50)));
+  const CARD_SNAP_INTERVAL = CARD_WIDTH + CARD_GAP;
   const router = useRouter();
   const { user, token, updateUserProfile, logout, refreshUser } = useAuth();
   const { refreshNotifications } = useNotifications();
@@ -2655,6 +2656,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 style={[
                   styles.metalCreditCard,
                   {
+                    width: CARD_WIDTH,
+                    height: CARD_HEIGHT,
                     backgroundColor: gradColors[0],
                   },
                 ]}
@@ -2673,14 +2676,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                     pointerEvents="none"
                     style={{
                       position: 'absolute',
-                      width: 420,
+                      width: CARD_HEIGHT,
                       height: CARD_WIDTH,
-                      left: (CARD_WIDTH - 420) / 2,
-                      top: (420 - CARD_WIDTH) / 2,
+                      left: (CARD_WIDTH - CARD_HEIGHT) / 2,
+                      top: (CARD_HEIGHT - CARD_WIDTH) / 2,
                       transform: [{ rotate: '90deg' }],
                     }}
                   >
-                    <CardArtLayer artId={cardArtId} width={420} height={CARD_WIDTH} />
+                    <CardArtLayer artId={cardArtId} width={CARD_HEIGHT} height={CARD_WIDTH} />
                   </View>
                 ) : null}
 
@@ -5954,8 +5957,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   metalCreditCard: {
-    width: CARD_WIDTH,
-    height: 420,
+    width: 268,
+    height: 390,
     borderRadius: 24,
     padding: 20,
     justifyContent: 'space-between',

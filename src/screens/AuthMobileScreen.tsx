@@ -7,10 +7,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Easing,
   Keyboard,
-  Modal,
   PermissionsAndroid,
   Platform,
   ScrollView,
@@ -19,17 +17,14 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  useWindowDimensions,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { captureInstallReferrerInviteCode } from '@/utils/deepLinks';
 import { hitSlopFor } from '@/constants/touch';
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 
 export interface AuthMobileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -43,7 +38,9 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // Detect tablets/iPads by shortest edge so all phone layouts stay completely unchanged
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
-  const estimatedSheetHeight = Math.max(350, Math.min(windowHeight || 844, 900) * 0.43);
+  const cappedWidth = Math.min(windowWidth || 390, 440);
+  const cappedHeight = Math.min(windowHeight || 844, 900);
+  const estimatedSheetHeight = Math.max(320, cappedHeight * 0.43);
   const estimatedTopHeight = windowHeight - estimatedSheetHeight + 44;
   const cardScale = isTablet
     ? Number(
@@ -56,7 +53,16 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         )
       ).toFixed(2)
     )
-    : 1;
+    : Number(
+      Math.max(
+        0.68,
+        Math.min(
+          1.06,
+          (windowWidth * 0.92) / 320,
+          (estimatedTopHeight * 0.92) / 424
+        )
+      ).toFixed(2)
+    );
 
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
@@ -72,7 +78,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
   const [isClosingLegal, setIsClosingLegal] = useState(false);
   const [segmentWidth, setSegmentWidth] = useState(0);
-  const [legalContentWidth, setLegalContentWidth] = useState(Math.max((SCREEN_WIDTH || 390) - 48, 260));
+  const [legalContentWidth, setLegalContentWidth] = useState(Math.max(cappedWidth - 48, 240));
   const termsScrollRef = useRef<ScrollView>(null);
   const privacyScrollRef = useRef<ScrollView>(null);
 
@@ -200,7 +206,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
   // Legal Popups (Terms of Service & Privacy Policy) sheet, backdrop & tab animated values
   const legalBackdropAnim = useState(() => new Animated.Value(0))[0];
-  const legalSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 800))[0];
+  const legalSheetAnim = useState(() => new Animated.Value(windowHeight || 800))[0];
   const legalTabAnim = useState(() => new Animated.Value(0))[0];
   const legalSheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const legalTabAnimRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -214,7 +220,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     setIsClosingLegal(false);
 
     legalBackdropAnim.setValue(0);
-    legalSheetAnim.setValue(SCREEN_HEIGHT || 800);
+    legalSheetAnim.setValue(windowHeight || 800);
     legalTabAnim.setValue(type === 'privacy' ? 1 : 0);
     setActiveLegalModal(type);
 
@@ -269,7 +275,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         useNativeDriver: true,
       }),
       Animated.timing(legalSheetAnim, {
-        toValue: SCREEN_HEIGHT || 800,
+        toValue: windowHeight || 800,
         duration: 200,
         easing: Easing.bezier(0.32, 0, 0.67, 0),
         useNativeDriver: true,
@@ -424,7 +430,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         style={[
           styles.bottomSheet,
           {
-            minHeight: Math.max(350, SCREEN_HEIGHT * 0.43),
+            minHeight: Math.max(320, cappedHeight * 0.43),
             paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 30),
             opacity: sheetEntranceOpacity,
             transform: [
@@ -1375,8 +1381,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
     paddingTop: 12,
-    height: Math.min(SCREEN_HEIGHT * 0.84, 720),
-    maxHeight: '90%',
+    height: '84%',
+    maxHeight: 720,
     borderWidth: 0,
     overflow: 'hidden',
     shadowColor: '#000',

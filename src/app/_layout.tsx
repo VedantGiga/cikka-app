@@ -16,6 +16,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { enableFreeze, enableScreens } from 'react-native-screens';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PhoneViewportScaler } from '../components/common/PhoneViewportScaler';
 import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from '../utils/navigationBar';
 import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
@@ -269,28 +271,32 @@ export default function RootLayout() {
 
   // Never return null on initial render so Expo Router always mounts the root navigator
   return (
-    // Required for UI-thread gestures (e.g. instant bottom-nav taps). Plain flex:1 view, no visual change.
-    <GestureHandlerRootView style={layoutStyles.gestureRoot}>
-    <AuthProvider>
-      <SecurityProvider>
-        <CardProvider>
-          <AddressProvider>
-            <WishlistProvider>
-              <CartProvider>
-                <NotificationProvider>
-                  <WalletProvider>
-                    <RewardCartProvider>
-                      <RootSecurityWrapper />
-                    </RewardCartProvider>
-                  </WalletProvider>
-                </NotificationProvider>
-              </CartProvider>
-            </WishlistProvider>
-          </AddressProvider>
-        </CardProvider>
-      </SecurityProvider>
-    </AuthProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <PhoneViewportScaler>
+        {/* Required for UI-thread gestures (e.g. instant bottom-nav taps). Plain flex:1 view, no visual change. */}
+        <GestureHandlerRootView style={layoutStyles.gestureRoot}>
+          <AuthProvider>
+            <SecurityProvider>
+              <CardProvider>
+                <AddressProvider>
+                  <WishlistProvider>
+                    <CartProvider>
+                      <NotificationProvider>
+                        <WalletProvider>
+                          <RewardCartProvider>
+                            <RootSecurityWrapper />
+                          </RewardCartProvider>
+                        </WalletProvider>
+                      </NotificationProvider>
+                    </CartProvider>
+                  </WishlistProvider>
+                </AddressProvider>
+              </CardProvider>
+            </SecurityProvider>
+          </AuthProvider>
+        </GestureHandlerRootView>
+      </PhoneViewportScaler>
+    </SafeAreaProvider>
   );
 }
 

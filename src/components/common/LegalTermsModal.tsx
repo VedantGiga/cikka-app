@@ -2,10 +2,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Keyboard,
-  Modal,
   PanResponder,
   Platform,
   ScrollView,
@@ -14,11 +12,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '../CikkaComponents';
 import CikkaBlurBackdrop from './CikkaBlurBackdrop';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface LegalTermsModalProps {
   visible: boolean;
@@ -32,6 +30,7 @@ export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
   const [modalMounted, setModalMounted] = useState(visible);
   const [activeTab, setActiveTab] = useState<'terms' | 'privacy'>(initialTab);
   const [isClosing, setIsClosing] = useState(false);
@@ -804,8 +803,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
     paddingTop: 12,
-    height: Math.min(SCREEN_HEIGHT * 0.84, 720),
-    maxHeight: '90%',
+    height: '84%',
+    maxHeight: 720,
     borderWidth: 0,
     overflow: 'hidden',
     shadowColor: '#000',

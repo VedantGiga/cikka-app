@@ -18,15 +18,14 @@ import {
   Animated,
   Easing,
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const GIFT_BOX_IMAGE = require('../../../assets/images/reward-gift-box.jpg');

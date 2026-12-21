@@ -9,11 +9,9 @@ import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Image,
   Linking,
-  Modal,
   Platform,
   Share,
   StyleSheet,
@@ -22,6 +20,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, {
   Circle,
@@ -32,7 +31,6 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 import { runTryAsync } from '@/utils/tryFlow';
 import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_W } = Dimensions.get('window');
 
 const CI_COIN_IMAGE = require('../../../assets/images/ci-coin.png');
 const CIKKA_LOGO_IMAGE = require('../../../assets/images/cikka-logo.png');

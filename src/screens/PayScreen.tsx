@@ -31,7 +31,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Modal,
   Platform,
   ScrollView,
   Share,
@@ -39,9 +38,9 @@ import {
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  useWindowDimensions,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
@@ -56,8 +55,6 @@ import Svg, {
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import { CachedImage as Image } from '../components/ui/CachedImage';
 import PaymentHistoryScreen, { PAYMENT_HISTORY_DATA } from './PaymentHistoryScreen';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 const STATUS_STYLE: Record<string, { color: string; receiptText: string }> = {
   Successful: { color: '#16a34a', receiptText: 'Payment Completed & Settled' },
@@ -1004,8 +1001,8 @@ export default function PayScreen({
         <Animated.View
           style={[
             styles.whiteSheet,
+            { minHeight: Math.round(appHeight * 0.65) },
             isTablet && {
-              minHeight: Math.round(appHeight * 0.65),
               borderTopLeftRadius: Math.min(60, Math.round(50 * tScale)),
               borderTopRightRadius: Math.min(60, Math.round(50 * tScale)),
             },
@@ -2068,7 +2065,6 @@ const styles = StyleSheet.create({
   /* ── LOWER WHITE SHEET (Curved 50px Luxury Canvas) ── */
   whiteSheet: {
     flex: 1,
-    minHeight: SCREEN_HEIGHT * 0.65,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 50,
     borderTopRightRadius: 50,

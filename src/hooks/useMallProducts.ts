@@ -1,14 +1,12 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { MallProduct } from '@/data/mallCatalog';
-import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
   getCachedLiveProducts,
-  saveCachedLiveProducts,
-  mergeCatalog,
   getInMemoryCatalog,
-  fetchProductById,
+  mergeCatalog,
+  saveCachedLiveProducts,
 } from '@/services/mallService';
 
 export interface UseMallProductsOptions {
@@ -28,43 +26,132 @@ export interface UseMallProductsResult {
   getProductById: (id: string) => MallProduct | undefined;
 }
 
-/**
- * Custom SWR-style hook for Cikka Mall:
- * - Instant mount from in-memory cache / AsyncStorage (demo products only in dev builds with EXPO_PUBLIC_MALL_MOCKS=1)
- * - Background revalidation from GET /api/products?status=ACTIVE (approved seller products)
- * - Live seller inventory requires a signed-in user
- * - Real approved products only in release builds (see DEV_MOCK_CATALOG in mallService)
- * - Local offline resilience & pull-to-refresh
- */
-export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallProductsResult => {
-  const { category, searchQuery, autoFetch = true } = options;
-  const { user, token } = useAuth();
+interface MallCatalogStoreSnapshot {
+  allProducts: MallProduct[];
+  loading: boolean;
+  refreshing: boolean;
+  error: Error | null;
+  authRequired: boolean;
+}
 
-  // Initialize with in-memory catalog for instant synchronous 0ms render
-  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => {
-    const inMem = getInMemoryCatalog();
-    return inMem;
-  });
-  const [loading, setLoading] = useState<boolean>(false);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [error, setError] = useState<Error | null>(null);
-  const [authRequired, setAuthRequired] = useState<boolean>(() => !token);
+// ── Shared Module-Level SWR Store (deduplicated across Mall, Rewards, Cart, Category screens) ──
+const REVALIDATE_COOLDOWN_MS = 45_000;
 
-  const loadLiveProducts = useCallback(async (isPullToRefresh = false) => {
-    if (isPullToRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
+let storeSnapshot: MallCatalogStoreSnapshot = {
+  allProducts: getInMemoryCatalog(),
+  loading: false,
+  refreshing: false,
+  error: null,
+  authRequired: false,
+};
+
+let lastFingerprint = '';
+let lastAuthScopeKey = '';
+let lastSuccessFetchAt = 0;
+let hasHydratedDiskCache = false;
+let inFlightPromise: Promise<void> | null = null;
+const storeListeners = new Set<() => void>();
+
+const computeFingerprint = (items: MallProduct[]): string => {
+  if (!items || items.length === 0) return '0';
+  let out = `${items.length}|`;
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i];
+    out += `${p.id}:${p.price}:${p.title}:${p.image || ''}:${p.stockQty ?? ''};`;
+  }
+  return out;
+};
+
+const emitStoreChange = () => {
+  storeListeners.forEach((l) => {
+    try {
+      l();
+    } catch {
+      /* isolate subscriber errors */
     }
-    setError(null);
+  });
+};
+
+const updateStore = (patch: Partial<MallCatalogStoreSnapshot>) => {
+  let changed = false;
+  if (patch.allProducts !== undefined) {
+    const fp = computeFingerprint(patch.allProducts);
+    if (fp !== lastFingerprint) {
+      lastFingerprint = fp;
+      changed = true;
+    } else {
+      patch = { ...patch, allProducts: storeSnapshot.allProducts };
+    }
+  }
+  const next: MallCatalogStoreSnapshot = { ...storeSnapshot, ...patch };
+  if (
+    changed ||
+    next.loading !== storeSnapshot.loading ||
+    next.refreshing !== storeSnapshot.refreshing ||
+    next.error !== storeSnapshot.error ||
+    next.authRequired !== storeSnapshot.authRequired
+  ) {
+    storeSnapshot = next;
+    emitStoreChange();
+  }
+};
+
+const subscribeMallStore = (listener: () => void) => {
+  storeListeners.add(listener);
+  return () => {
+    storeListeners.delete(listener);
+  };
+};
+
+const getMallStoreSnapshot = () => storeSnapshot;
+
+/**
+ * Shared deduplicated loader:
+ * 1. Hydrates AsyncStorage cache once (before network returns) for instant non-empty first paint.
+ * 2. Deduplicates concurrent calls from TabsLayout prefetch + MallScreen + RewardsScreen.
+ * 3. Avoids redundant React re-renders when fresh API data matches cached data.
+ */
+export const loadSharedMallCatalog = async (
+  opts: { isPullToRefresh?: boolean; force?: boolean; authScopeKey?: string } = {}
+): Promise<void> => {
+  const { isPullToRefresh = false, force = false, authScopeKey } = opts;
+
+  if (authScopeKey !== undefined && authScopeKey !== lastAuthScopeKey) {
+    lastAuthScopeKey = authScopeKey;
+    lastSuccessFetchAt = 0;
+  }
+
+  // Cooldown skip when fresh data is already in memory and not pull-to-refresh
+  if (
+    !isPullToRefresh &&
+    !force &&
+    lastSuccessFetchAt > 0 &&
+    Date.now() - lastSuccessFetchAt < REVALIDATE_COOLDOWN_MS &&
+    storeSnapshot.allProducts.length > 0
+  ) {
+    return;
+  }
+
+  if (inFlightPromise && !isPullToRefresh) {
+    return inFlightPromise;
+  }
+
+  let run!: Promise<void>;
+  run = (async () => {
+    if (isPullToRefresh) {
+      updateStore({ refreshing: true, error: null });
+    } else if (storeSnapshot.allProducts.length === 0) {
+      updateStore({ loading: true, error: null });
+    }
 
     try {
-      // Step 1: Check offline persistent cache on initial mount
-      if (!isPullToRefresh) {
+      // Step 1: Hydrate offline persistent cache once on cold launch
+      if (!isPullToRefresh && !hasHydratedDiskCache) {
+        hasHydratedDiskCache = true;
         const cached = await getCachedLiveProducts();
         if (cached && cached.length > 0) {
           const merged = mergeCatalog(cached);
-          setAllProducts(merged);
+          updateStore({ allProducts: merged, loading: false });
         }
       }
 
@@ -72,44 +159,83 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       const liveProducts = await fetchActiveProductsFromApi();
 
       if (liveProducts && liveProducts.length > 0) {
-        setAuthRequired(false);
-        await saveCachedLiveProducts(liveProducts);
+        lastSuccessFetchAt = Date.now();
         const merged = mergeCatalog(liveProducts);
-        setAllProducts(merged);
+        updateStore({
+          allProducts: merged,
+          authRequired: false,
+          error: null,
+          loading: false,
+          refreshing: false,
+        });
+        // Non-blocking background disk persist
+        saveCachedLiveProducts(liveProducts).catch(() => {});
       } else {
-        setAllProducts(mergeCatalog([]));
+        lastSuccessFetchAt = Date.now();
+        updateStore({
+          allProducts: mergeCatalog([]),
+          error: null,
+          loading: false,
+          refreshing: false,
+        });
       }
     } catch (err: any) {
-        const errMsg = String(err?.message || '');
-        if (
-          errMsg.includes('403') ||
-          errMsg.includes('Authentication required')
-        ) {
-          setAuthRequired(true);
-        }
-        console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
-        setError(err);
-        const fallback = getInMemoryCatalog();
-        setAllProducts(fallback.length > 0 ? fallback : mergeCatalog([]));
+      const errMsg = String(err?.message || '');
+      const isAuthErr = errMsg.includes('403') || errMsg.includes('Authentication required');
+      console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
+      const fallback = getInMemoryCatalog();
+      updateStore({
+        allProducts: fallback.length > 0 ? fallback : mergeCatalog([]),
+        authRequired: isAuthErr ? true : storeSnapshot.authRequired,
+        error: err,
+        loading: false,
+        refreshing: false,
+      });
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (inFlightPromise === run) {
+        inFlightPromise = null;
+      }
     }
-  }, [user?.id, token]);
+  })();
+
+  inFlightPromise = run;
+  return run;
+};
+
+/** Fire-and-forget catalog prefetch safe to call right on TabsLayout mount. */
+export const prefetchMallCatalog = (): void => {
+  loadSharedMallCatalog({ isPullToRefresh: false, force: false }).catch(() => {});
+};
+
+/**
+ * Custom SWR-style hook for Cikka Mall backed by a single shared store:
+ * - Instant 0ms mount from shared in-memory catalog / AsyncStorage cache
+ * - Single deduplicated background revalidation across all screens
+ * - Real approved products only in release builds (see DEV_MOCK_CATALOG in mallService)
+ */
+export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallProductsResult => {
+  const { category, searchQuery, autoFetch = true } = options;
+  const { user, token } = useAuth();
+  const snapshot = useSyncExternalStore(
+    subscribeMallStore,
+    getMallStoreSnapshot,
+    getMallStoreSnapshot
+  );
+
+  const authScopeKey = `${user?.id || 'anon'}:${token ? '1' : '0'}`;
 
   useEffect(() => {
     if (autoFetch) {
-      loadLiveProducts(false);
+      loadSharedMallCatalog({ isPullToRefresh: false, authScopeKey });
     }
-  }, [autoFetch, loadLiveProducts, user?.id, token]);
+  }, [autoFetch, authScopeKey]);
 
   const refresh = useCallback(async () => {
-    await loadLiveProducts(true);
-  }, [loadLiveProducts]);
+    await loadSharedMallCatalog({ isPullToRefresh: true, force: true, authScopeKey });
+  }, [authScopeKey]);
 
-  // Apply optional category and search filters over the merged catalog
   const filteredProducts = useMemo(() => {
-    let result = allProducts;
+    let result = snapshot.allProducts;
 
     if (category && category.toLowerCase() !== 'all') {
       const catLower = category.toLowerCase();
@@ -131,26 +257,26 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
     }
 
     return result;
-  }, [allProducts, category, searchQuery]);
+  }, [snapshot.allProducts, category, searchQuery]);
 
   const trendingProducts = useMemo(() => {
-    return allProducts.slice(0, 8);
-  }, [allProducts]);
+    return snapshot.allProducts.slice(0, 8);
+  }, [snapshot.allProducts]);
 
   const getProductById = useCallback(
     (id: string): MallProduct | undefined => {
-      return allProducts.find((p) => p.id === id);
+      return snapshot.allProducts.find((p) => p.id === id);
     },
-    [allProducts]
+    [snapshot.allProducts]
   );
 
   return {
     products: filteredProducts,
     trendingProducts,
-    loading,
-    refreshing,
-    error,
-    authRequired,
+    loading: snapshot.loading,
+    refreshing: snapshot.refreshing,
+    error: snapshot.error,
+    authRequired: snapshot.authRequired || !token,
     refresh,
     getProductById,
   };

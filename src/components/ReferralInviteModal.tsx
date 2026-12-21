@@ -2,20 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   BackHandler,
-  Dimensions,
   Easing,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { ReferralInviteContent, buildReferralInviteHtml } from './ReferralInviteContent';
 
 import { runTry } from '@/utils/tryFlow';
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface ReferralInviteModalProps {
   visible: boolean;
@@ -36,6 +34,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onOpenTerms,
 }) => {
   const insets = useSafeAreaInsets();
+  const { height: SCREEN_HEIGHT } = useWindowDimensions();
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
   const [rendered, setRendered] = useState(visible);

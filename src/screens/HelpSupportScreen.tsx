@@ -22,15 +22,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 

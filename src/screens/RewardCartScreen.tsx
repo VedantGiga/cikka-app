@@ -6,7 +6,6 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
   Platform,
 } from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -14,7 +13,6 @@ import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isDbProductId } from '@/services/mallPricing';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface RewardCartScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

@@ -9,12 +9,12 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
-  Modal,
   Platform,
   Clipboard,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, isApiError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -22,8 +22,6 @@ import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { ChangeAddressSheet } from '@/components/orders/ChangeAddressSheet';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-
 export interface OrdersScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -123,6 +121,7 @@ function formatOrderDate(value?: string): string {
 }
 
 export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenProps) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [filter, setFilter] = useState<'all' | 'delivered' | 'transit' | 'cancelled'>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -332,7 +331,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
   return (
     <View style={styles.container}>
       {/* ── TOP HEADER ── */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity accessibilityLabel="Go back"
           onPress={onBack}
           style={styles.backBtn}
@@ -737,7 +736,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 54,
+    paddingTop: 12,
     paddingBottom: 16,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
@@ -1002,7 +1001,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    maxHeight: SCREEN_HEIGHT * 0.82,
+    maxHeight: '82%',
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,

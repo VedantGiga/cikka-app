@@ -14,11 +14,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
+  InteractionManager,
   Keyboard,
   LayoutChangeEvent,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -30,8 +29,9 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  View
+  View,
 } from 'react-native';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Extrapolation,
   Easing as ReanimatedEasing,
@@ -49,17 +49,25 @@ import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useResponsive } from '../hooks/useResponsive';
 
 // ── Fest section visibility store ────────────────────────────────────────────
-// Which curated "fest" sections are on screen. Kept OUTSIDE React state so that a
-// section scrolling in/out re-renders only that section, not the whole MallScreen.
+// Which curated "fest" sections are on screen + whether Mall is active.
+// Kept OUTSIDE React state so tab activation & scrolling only re-render the single
+// visible fest section (usually 0 when at top of Mall), never the whole MallScreen.
 const festVisibility = (() => {
   let state: Record<string, boolean> = {};
+  let screenActive = false;
   const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
   return {
-    get: (key: string) => Boolean(state[key]),
+    get: (key: string) => screenActive && Boolean(state[key]),
     getAll: () => state,
     set: (next: Record<string, boolean>) => {
       state = next;
-      listeners.forEach((l) => l());
+      notify();
+    },
+    setScreenActive: (active: boolean) => {
+      if (screenActive === active) return;
+      screenActive = active;
+      notify();
     },
     subscribe: (l: () => void) => {
       listeners.add(l);
@@ -442,6 +450,7 @@ interface MemoizedMallProductCardProps {
   onShare?: (p: MallProduct) => void;
   isTablet?: boolean;
   mScale?: number;
+  rewardsVersion?: number;
 }
 
 const MemoizedMallProductCard = React.memo(({
@@ -454,7 +463,6 @@ const MemoizedMallProductCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedMallProductCardProps) => {
-  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
   const cardBg = isSpecial ? '#DBEAFE' : '#EDF3F9';
@@ -535,17 +543,20 @@ const MemoizedMallProductCard = React.memo(({
 interface MemoizedCuratedEssentialCardProps {
   item: CuratedEssentialItem;
   isFav: boolean;
-  onPress: (p: MallProduct) => void;
+  bgColor?: string;
+  onPress: (p: MallProduct, bgColor?: string) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onShare?: (p: MallProduct) => void;
   isTablet?: boolean;
   mScale?: number;
+  rewardsVersion?: number;
 }
 
 const MemoizedCuratedEssentialCard = React.memo(({
   item,
   isFav,
+  bgColor,
   onPress,
   onHold,
   onToggleWishlist,
@@ -553,7 +564,6 @@ const MemoizedCuratedEssentialCard = React.memo(({
   isTablet = false,
   mScale = 1,
 }: MemoizedCuratedEssentialCardProps) => {
-  useRewardsConfig(); // memoised card: re-render when new reward settings arrive
   // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
   const rewardPts = getCIPointsForPrice(item.price, 1, true);
   const discount = getProductDiscount(item.id, item.title);
@@ -572,7 +582,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
             elevation: 0,
           },
         ]}
-        onPress={() => onPress(item as any)}
+        onPress={() => onPress(item as any, bgColor)}
         onHold={(origin) => onHold(item as any, origin)}
       >
         <View
@@ -1146,12 +1156,12 @@ interface CuratedCategoryGroupProps {
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
   onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => void;
-  isInView?: boolean;
   onSectionLayout?: (themeKey: string, relativeY: number, height: number) => void;
   customTheme?: CategoryStripeTheme;
   customThemeKey?: string;
   isTablet?: boolean;
   mScale?: number;
+  rewardsVersion?: number;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -1167,12 +1177,12 @@ const CuratedCategoryGroupSection = React.memo(({
   onToggleWishlist,
   onProductShare,
   onCategoryPress,
-  isInView: isScreenActive = false,
   onSectionLayout,
   customTheme,
   customThemeKey,
   isTablet = false,
   mScale = 1,
+  rewardsVersion = 0,
 }: CuratedCategoryGroupProps) => {
   const sTitle = sectionTitle.toLowerCase();
   let themeKey = customThemeKey || 'beauty';
@@ -1184,9 +1194,8 @@ const CuratedCategoryGroupSection = React.memo(({
   }
   const theme = customTheme || CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
   const brandNames = brands.map((b) => b.name);
-  // Only this section re-renders when its own visibility changes.
-  const festVisible = useFestVisible(themeKey);
-  const isInView = isScreenActive && festVisible;
+  // Only this section re-renders when its own visibility (or screenActive while visible) changes.
+  const isInView = useFestVisible(themeKey);
 
   // Top Deals item (Left hero card)
   const topDeal = essentials[0] || {
@@ -1349,12 +1358,14 @@ const CuratedCategoryGroupSection = React.memo(({
                     key={item.id}
                     item={item}
                     isFav={isFavorite(item.id)}
-                    onPress={() => onProductPress(item as any, theme.productsBg)}
+                    bgColor={theme.productsBg}
+                    onPress={onProductPress}
                     onHold={onProductHold}
                     onToggleWishlist={onToggleWishlist}
                     onShare={onProductShare}
                     isTablet={isTablet}
                     mScale={mScale}
+                    rewardsVersion={rewardsVersion}
                   />
                 ))}
                 {Array.from({ length: Math.max(0, cols - rowItems.length) }).map((_, emptyIdx) => (
@@ -1372,8 +1383,6 @@ const CuratedCategoryGroupSection = React.memo(({
 /* ── ISOLATED HERO BANNER CAROUSEL COMPONENT ── */
 interface MallHeroBannerCarouselProps {
   isActive: boolean;
-  appWidth: number;
-  bannerAnimatedStyle: any;
   onCategoryPress: (id: string) => void;
   isTablet?: boolean;
   mScale?: number;
@@ -1383,7 +1392,7 @@ const CHRISTMAS_SANTA_SCOOTER = require('../../assets/images/cikka-christmas-san
 const SPONSOR_APPLE_LOGO = require('../../assets/images/brands/apple.png');
 const SPONSOR_DYSON_LOGO = require('../../assets/images/brands/dyson.png');
 
-const DUST_PARTICLE_COUNT = 18;
+const DUST_PARTICLE_COUNT = 8;
 const DUST_PHASES = Array.from({ length: DUST_PARTICLE_COUNT }, (_, i) => i / DUST_PARTICLE_COUNT);
 
 const ScooterSmokePuff = React.memo(({
@@ -1472,7 +1481,6 @@ const ScooterSmokePuff = React.memo(({
 
 const MallHeroBannerCarousel = React.memo(({
   isActive,
-  bannerAnimatedStyle,
   onCategoryPress,
   isTablet = false,
   mScale = 1,
@@ -1504,80 +1512,83 @@ const MallHeroBannerCarousel = React.memo(({
       return;
     }
 
-    scooterExitX.value = 0;
-    scooterExitOpacity.value = 1;
-    bigCloudScale.value = 0.2;
-    bigCloudOpacity.value = 0;
-    dustMasterProgress.value = 0;
+    let windLoop: Animated.CompositeAnimation | null = null;
+    // Start hero ambient loops right after the tab switch frame paints (zero parent re-render)
+    const startTimer = setTimeout(() => {
+      scooterExitX.value = 0;
+      scooterExitOpacity.value = 1;
+      bigCloudScale.value = 0.2;
+      bigCloudOpacity.value = 0;
+      dustMasterProgress.value = 0;
 
-    dustMasterProgress.value = withRepeat(
-      withTiming(1, { duration: 950, easing: ReanimatedEasing.linear }),
-      -1,
-      false
-    );
+      dustMasterProgress.value = withRepeat(
+        withTiming(1, { duration: 950, easing: ReanimatedEasing.linear }),
+        -1,
+        false
+      );
 
-    // Every 5s: scooter moves forward in a straight line off-screen -> after it exits, sponsors appear -> resets smoothly
-    scooterExitX.value = withRepeat(
-      withSequence(
-        withTiming(0, { duration: 5000, easing: ReanimatedEasing.linear }),
-        withTiming(280, { duration: 900, easing: ReanimatedEasing.in(ReanimatedEasing.cubic) }),
-        withTiming(-120, { duration: 0 }),
-        withTiming(-120, { duration: 4450, easing: ReanimatedEasing.linear }),
-        withTiming(0, { duration: 700, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) })
-      ),
-      -1,
-      false
-    );
+      scooterExitX.value = withRepeat(
+        withSequence(
+          withTiming(0, { duration: 5000, easing: ReanimatedEasing.linear }),
+          withTiming(280, { duration: 900, easing: ReanimatedEasing.in(ReanimatedEasing.cubic) }),
+          withTiming(-120, { duration: 0 }),
+          withTiming(-120, { duration: 4450, easing: ReanimatedEasing.linear }),
+          withTiming(0, { duration: 700, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) })
+        ),
+        -1,
+        false
+      );
 
-    scooterExitOpacity.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 5550, easing: ReanimatedEasing.linear }),
-        withTiming(0, { duration: 300, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withTiming(0, { duration: 4500, easing: ReanimatedEasing.linear }),
-        withTiming(1, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
-        withTiming(1, { duration: 250, easing: ReanimatedEasing.linear })
-      ),
-      -1,
-      false
-    );
+      scooterExitOpacity.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 5550, easing: ReanimatedEasing.linear }),
+          withTiming(0, { duration: 300, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+          withTiming(0, { duration: 4500, easing: ReanimatedEasing.linear }),
+          withTiming(1, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+          withTiming(1, { duration: 250, easing: ReanimatedEasing.linear })
+        ),
+        -1,
+        false
+      );
 
-    bigCloudScale.value = withRepeat(
-      withSequence(
-        withTiming(0.75, { duration: 6050, easing: ReanimatedEasing.linear }),
-        withTiming(1.0, { duration: 500, easing: ReanimatedEasing.out(ReanimatedEasing.back(1.2)) }),
-        withTiming(1.0, { duration: 3300, easing: ReanimatedEasing.linear }),
-        withTiming(0.88, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
-        withTiming(0.75, { duration: 700, easing: ReanimatedEasing.linear })
-      ),
-      -1,
-      false
-    );
+      bigCloudScale.value = withRepeat(
+        withSequence(
+          withTiming(0.75, { duration: 6050, easing: ReanimatedEasing.linear }),
+          withTiming(1.0, { duration: 500, easing: ReanimatedEasing.out(ReanimatedEasing.back(1.2)) }),
+          withTiming(1.0, { duration: 3300, easing: ReanimatedEasing.linear }),
+          withTiming(0.88, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+          withTiming(0.75, { duration: 700, easing: ReanimatedEasing.linear })
+        ),
+        -1,
+        false
+      );
 
-    bigCloudOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0, { duration: 6050, easing: ReanimatedEasing.linear }),
-        withTiming(1, { duration: 450, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withTiming(1, { duration: 3350, easing: ReanimatedEasing.linear }),
-        withTiming(0, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
-        withTiming(0, { duration: 700, easing: ReanimatedEasing.linear })
-      ),
-      -1,
-      false
-    );
+      bigCloudOpacity.value = withRepeat(
+        withSequence(
+          withTiming(0, { duration: 6050, easing: ReanimatedEasing.linear }),
+          withTiming(1, { duration: 450, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+          withTiming(1, { duration: 3350, easing: ReanimatedEasing.linear }),
+          withTiming(0, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+          withTiming(0, { duration: 700, easing: ReanimatedEasing.linear })
+        ),
+        -1,
+        false
+      );
 
-    const windLoop = Animated.loop(
-      Animated.timing(windTrailAnim, {
-        toValue: 1,
-        duration: 950,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
-
-    windLoop.start();
+      windLoop = Animated.loop(
+        Animated.timing(windTrailAnim, {
+          toValue: 1,
+          duration: 950,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      );
+      windLoop.start();
+    }, 140);
 
     return () => {
-      windLoop.stop();
+      clearTimeout(startTimer);
+      windLoop?.stop();
       cancelAnimation(scooterExitX);
       cancelAnimation(scooterExitOpacity);
       cancelAnimation(bigCloudScale);
@@ -1606,7 +1617,7 @@ const MallHeroBannerCarousel = React.memo(({
   });
 
   return (
-    <Reanimated.View style={bannerAnimatedStyle}>
+    <View>
       <TouchableOpacity
         activeOpacity={0.94}
         onPress={() => onCategoryPress('all')}
@@ -1748,7 +1759,7 @@ const MallHeroBannerCarousel = React.memo(({
           </Reanimated.View>
         </View>
       </TouchableOpacity>
-    </Reanimated.View>
+    </View>
   );
 });
 
@@ -1853,8 +1864,9 @@ const renderHighlightedSuggestionText = (label: string, query: string, fontSize:
   );
 };
 
-export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
-  useRewardsConfig(); // re-render when the dashboard publishes new reward settings
+function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
+  const rewardsConfig = useRewardsConfig(); // single subscription; version passed to memoised cards
+  const rewardsVersion = rewardsConfig.version;
   const { appWidth, appHeight } = useResponsiveLayout();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
   const mScale = isTablet
@@ -1957,8 +1969,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     if (filterBtnRef.current?.measureInWindow) {
       filterBtnRef.current.measureInWindow((x, y, width, height) => {
         if (y !== undefined && height !== undefined && y > 0) {
-          const windowWidth = Dimensions.get('window').width;
-          const rightOffset = Math.max(16, windowWidth - (x + width));
+          const rightOffset = Math.max(16, appWidth - (x + width));
           setDropdownCoords({
             top: y + height + 6,
             right: rightOffset,
@@ -2218,80 +2229,62 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     return items.slice(0, 12);
   }, [isSearchOverlayOpen, searchDraft, searchableCatalog, scoreMallProductMatch]);
 
-  const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
+  const { wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
-  const badgeScaleAnim = useState(() => new Animated.Value(1))[0];
-  const prevWishlistCount = useRef(wishlistCount);
 
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
 
-  // Ambient animations only run while Mall is actively visible (never steal CPU while pre-warmed in background).
-  const [ambientActive, setAmbientActive] = useState(false);
+  // Keep fest section activation inside external store so switching tabs NEVER re-renders offscreen fests
   useEffect(() => {
     if (!isActive) {
-      setAmbientActive(false);
+      festVisibility.setScreenActive(false);
       return;
     }
-    const t = setTimeout(() => React.startTransition(() => setAmbientActive(true)), 180);
+    const t = setTimeout(() => festVisibility.setScreenActive(true), 160);
     return () => clearTimeout(t);
   }, [isActive]);
 
-  // Progressive below-the-fold mount so the first visible fold renders instantly with zero blocking wait:
-  //   stage 0 (frame 0): header, search, hero banner, category pills, Featured Privileges, Trending
-  //   stage 1 (next frame): Trendy Picks, Beauty, Fashion
-  //   stage 2 (+80ms): Bags, Shoeswear, Perfumes, and dynamic seller groups
+  // Gentle 4-stage progressive below-the-fold mount:
+  //   stage 0 (immediate): header, search, hero banner, category pills, Featured Privileges (8), Trending (4)
+  //   stage 1: Trendy Picks + Beauty Fest
+  //   stage 2: Fashion Fest + Bags Fest
+  //   stage 3: Shoeswear Fest + Perfumes Fest
+  //   stage 4: Dynamic seller category groups
+  // Advances gently in idle/background via startTransition so pre-warm never hitches Home,
+  // and jumps ahead immediately if the user scrolls close to the bottom.
   const [mountStage, setMountStage] = useState(0);
+  const mountStageRef = useRef(0);
+  useEffect(() => {
+    mountStageRef.current = mountStage;
+  }, [mountStage]);
+
   useEffect(() => {
     let cancelled = false;
-    let stage2Timer: ReturnType<typeof setTimeout> | null = null;
-    const rafId = requestAnimationFrame(() => {
-      if (cancelled) return;
-      React.startTransition(() => {
-        setMountStage((prev) => (prev < 1 ? 1 : prev));
-      });
-      stage2Timer = setTimeout(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const scheduleStage = (targetStage: number, delayMs: number) => {
+      const id = setTimeout(() => {
         if (cancelled) return;
-        React.startTransition(() => {
-          setMountStage((prev) => (prev < 2 ? 2 : prev));
+        InteractionManager.runAfterInteractions(() => {
+          if (cancelled || mountStageRef.current >= targetStage) return;
+          React.startTransition(() => {
+            setMountStage((prev) => (prev < targetStage ? targetStage : prev));
+          });
         });
-      }, 80);
-    });
+      }, delayMs);
+      timers.push(id);
+    };
+
+    scheduleStage(1, 220);
+    scheduleStage(2, 520);
+    scheduleStage(3, 840);
+    scheduleStage(4, 1180);
+
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      if (stage2Timer) clearTimeout(stage2Timer);
+      timers.forEach((t) => clearTimeout(t));
     };
   }, []);
-
-  // Smooth 60fps GPU entrance initialized to 1 for instant visibility
-  const screenProgress = useSharedValue(1);
-  const bannerProgress = useSharedValue(1);
-  const catalogProgress = useSharedValue(1);
-  const hasAnimatedEntranceRef = useRef(true);
-
-  const headerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: screenProgress.value,
-    transform: [{ translateY: (1 - screenProgress.value) * -12 }],
-  }));
-
-  const bannerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: screenProgress.value,
-    transform: [
-      { translateY: (1 - bannerProgress.value) * 16 },
-      { scale: 0.96 + bannerProgress.value * 0.04 },
-    ],
-  }));
-
-  const categoriesAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: screenProgress.value,
-    transform: [{ translateY: (1 - catalogProgress.value) * 14 }],
-  }));
-
-  const catalogAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: screenProgress.value,
-    transform: [{ translateY: (1 - catalogProgress.value) * 16 }],
-  }));
 
   // Viewport visibility tracking for Curated Category Fests (Beauty, Fashion, etc.)
   // Ensures animations (wonder motion & deal slider) only run when the user scrolls to each section
@@ -2320,7 +2313,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       setGridLimit(gridLimitRef.current);
     }
   }, []);
-  const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
+  const viewportHeightRef = useRef(appHeight || 800);
 
   const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
     lastScrollYRef.current = scrollY;
@@ -2369,11 +2362,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);
     maybeGrowGrid(event);
-    const scrollY = event.nativeEvent.contentOffset.y;
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+    const scrollY = contentOffset.y;
     mallHeaderScrollYSV.value = Math.max(0, scrollY);
+    // If user scrolls quickly before background stages finish, mount the next stage ahead of them
+    if (
+      mountStageRef.current < 4 &&
+      scrollY + (layoutMeasurement?.height || viewportHeightRef.current) > (contentSize?.height || 0) - 1400
+    ) {
+      const next = Math.min(4, mountStageRef.current + 1);
+      mountStageRef.current = next;
+      React.startTransition(() => setMountStage((prev) => (prev < next ? next : prev)));
+    }
     if (Math.abs(scrollY - lastFestCheckYRef.current) >= 40) {
       lastFestCheckYRef.current = scrollY;
-      const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
+      const vH = layoutMeasurement?.height || viewportHeightRef.current;
       checkFestsInView(scrollY, vH);
     }
   }, [onScrollHandler, maybeGrowGrid, checkFestsInView, mallHeaderScrollYSV]);
@@ -2523,6 +2526,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 onShare={handleProductShare}
                 isTablet={isTablet}
                 mScale={mScale}
+                rewardsVersion={rewardsVersion}
               />
             ))}
             {Array.from({ length: Math.max(0, cols - row.length) }).map((_, emptyIdx) => (
@@ -2532,7 +2536,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         ))}
       </View>
     );
-  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare, isTablet, mScale]);
+  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare, isTablet, mScale, rewardsVersion]);
 
   const getLiveCategoryEssentials = useCallback(
     (catId: string, fallback: CuratedEssentialItem[], showcaseBrandNames?: string[]): CuratedEssentialItem[] => {
@@ -2840,10 +2844,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   return (
     <View style={styles.screenContainer}>
-      {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
-
       {/* Main Catalog View */}
-      <Animated.View style={{ flex: 1, backgroundColor: '#ffffff' }}>
+      <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
         {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
         {exchangeState && (
           <View style={styles.exchangeStickyBanner}>
@@ -2900,7 +2902,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               />
             </Reanimated.View>
           )}
-          <Reanimated.View style={headerAnimatedStyle}>
+          <View>
             {/* Header Bar */}
             <View style={styles.headerBar}>
               <View style={styles.headerTitleWrap}>
@@ -2935,14 +2937,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                   </Svg>
                   {wishlistCount > 0 && (
-                    <Animated.View
-                      style={[
-                        styles.wishlistBadge,
-                        { transform: [{ scale: badgeScaleAnim }] },
-                      ]}
-                    >
+                    <View style={styles.wishlistBadge}>
                       <Text style={styles.badgeText}>{wishlistCount}</Text>
-                    </Animated.View>
+                    </View>
                   )}
                 </TouchableOpacity>
 
@@ -3053,20 +3050,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </TouchableOpacity>
               </View>
             </View>
-          </Reanimated.View>
+          </View>
         </View>
 
-        {/* Full-Screen Autocomplete Search Overlay */}
-        <Modal
-          visible={isSearchOverlayOpen}
-          animationType="fade"
-          transparent={false}
-          statusBarTranslucent
-          onShow={() => {
-            overlaySearchInputRef.current?.focus();
-          }}
-          onRequestClose={closeSearchOverlayBack}
-        >
+        {/* Full-Screen Autocomplete Search Overlay (mounted lazily only when open) */}
+        {isSearchOverlayOpen && (
+          <Modal
+            visible
+            animationType="fade"
+            transparent={false}
+            statusBarTranslucent
+            onShow={() => {
+              overlaySearchInputRef.current?.focus();
+            }}
+            onRequestClose={closeSearchOverlayBack}
+          >
           <View
             style={[
               styles.searchOverlayRoot,
@@ -3241,7 +3239,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               )}
             </ScrollView>
           </View>
-        </Modal>
+          </Modal>
+        )}
 
         <ScrollView
           style={styles.mainScrollView}
@@ -3342,16 +3341,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
                 {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
                 <MallHeroBannerCarousel
-                  isActive={ambientActive}
-                  appWidth={appWidth}
-                  bannerAnimatedStyle={bannerAnimatedStyle}
+                  isActive={isActive}
                   onCategoryPress={handleCategoryPress}
                   isTablet={isTablet}
                   mScale={mScale}
                 />
 
                 {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
-                <Reanimated.View style={[categoriesAnimatedStyle, { marginTop: isTablet ? 14 : 10 }]}>
+                <View style={{ marginTop: isTablet ? 14 : 10 }}>
                   <View style={styles.sectionWrap}>
                     <View style={styles.sectionHeaderRow}>
                       <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
@@ -3421,11 +3418,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                       })}
                     </View>
                   </View>
-                </Reanimated.View>
+                </View>
               </View>
 
               {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 4 cols tablet/iPad) ── */}
-              <Reanimated.View style={catalogAnimatedStyle}>
+              <View>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
                     <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Featured Privileges</Text>
@@ -3462,11 +3459,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     renderProductGrid(catalogList.slice(0, 8))
                   )}
                 </View>
-              </Reanimated.View>
+              </View>
 
 
               {/* ── 6. TRENDING 🔥 (2 cols phone, 4 cols tablet/iPad) ── */}
-              <Reanimated.View style={catalogAnimatedStyle}>
+              <View>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
                     <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trending 🔥</Text>
@@ -3477,11 +3474,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
                   {renderProductGrid(curatedMallFeed.trendingItems)}
                 </View>
-              </Reanimated.View>
+              </View>
 
               {/* ── 7. TRENDY PICKS (Horizontal Carousel - Full Screen Width Bleed) ── */}
               {mountStage >= 1 && (
-                <Reanimated.View style={catalogAnimatedStyle}>
+                <View>
                   <View style={[styles.trendySectionWrap, isTablet && { marginHorizontal: -28 }]}>
                     <View style={[styles.trendyHeaderRow, isTablet && { paddingHorizontal: 28 }]}>
                       <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trendy Picks</Text>
@@ -3509,12 +3506,12 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                       ))}
                     </ScrollView>
                   </View>
-                </Reanimated.View>
+                </View>
               )}
 
               {/* ── 8-12. CURATED CATEGORY GROUPS (Staged below the fold for instant open) ── */}
               {mountStage >= 1 && (
-                <Reanimated.View style={catalogAnimatedStyle} onLayout={handleCuratedContainerLayout}>
+                <View onLayout={handleCuratedContainerLayout}>
                   {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Beauty"
@@ -3528,34 +3525,34 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={ambientActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
-                  />
-
-                  {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
-                  <CuratedCategoryGroupSection
-                    sectionTitle="Earn More on Fashion"
-                    brands={dynamicFashionBrands}
-                    essentialsTitle="Fashion Essentials"
-                    essentials={curatedMallFeed.fashionEssentials}
-                    categoryId="Fashion"
-                    previousSectionBg={CATEGORY_STRIPE_THEMES.beauty.productsBg}
-                    isFavorite={isFavorite}
-                    onProductPress={handleProductPress}
-                    onProductHold={handleProductHold}
-                    onToggleWishlist={toggleWishlist}
-                    onProductShare={handleProductShare}
-                    onCategoryPress={handleCategoryPress}
-                    isInView={ambientActive}
-                    onSectionLayout={handleFestLayout}
-                    isTablet={isTablet}
-                    mScale={mScale}
+                    rewardsVersion={rewardsVersion}
                   />
 
                   {mountStage >= 2 && (
                     <>
+                      {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
+                      <CuratedCategoryGroupSection
+                        sectionTitle="Earn More on Fashion"
+                        brands={dynamicFashionBrands}
+                        essentialsTitle="Fashion Essentials"
+                        essentials={curatedMallFeed.fashionEssentials}
+                        categoryId="Fashion"
+                        previousSectionBg={CATEGORY_STRIPE_THEMES.beauty.productsBg}
+                        isFavorite={isFavorite}
+                        onProductPress={handleProductPress}
+                        onProductHold={handleProductHold}
+                        onToggleWishlist={toggleWishlist}
+                        onProductShare={handleProductShare}
+                        onCategoryPress={handleCategoryPress}
+                        onSectionLayout={handleFestLayout}
+                        isTablet={isTablet}
+                        mScale={mScale}
+                        rewardsVersion={rewardsVersion}
+                      />
+
                       {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Bags"
@@ -3570,12 +3567,16 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onToggleWishlist={toggleWishlist}
                         onProductShare={handleProductShare}
                         onCategoryPress={handleCategoryPress}
-                        isInView={ambientActive}
                         onSectionLayout={handleFestLayout}
                         isTablet={isTablet}
                         mScale={mScale}
+                        rewardsVersion={rewardsVersion}
                       />
+                    </>
+                  )}
 
+                  {mountStage >= 3 && (
+                    <>
                       {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Shoeswear"
@@ -3590,10 +3591,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onToggleWishlist={toggleWishlist}
                         onProductShare={handleProductShare}
                         onCategoryPress={handleCategoryPress}
-                        isInView={ambientActive}
                         onSectionLayout={handleFestLayout}
                         isTablet={isTablet}
                         mScale={mScale}
+                        rewardsVersion={rewardsVersion}
                       />
 
                       {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
@@ -3610,12 +3611,16 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onToggleWishlist={toggleWishlist}
                         onProductShare={handleProductShare}
                         onCategoryPress={handleCategoryPress}
-                        isInView={ambientActive}
                         onSectionLayout={handleFestLayout}
                         isTablet={isTablet}
                         mScale={mScale}
+                        rewardsVersion={rewardsVersion}
                       />
+                    </>
+                  )}
 
+                  {mountStage >= 4 && (
+                    <>
                       {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
                       {curatedMallFeed.dedupedDynamicGroups.map((group, gIdx) => {
                         const prevBg = gIdx === 0
@@ -3637,18 +3642,18 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                             onToggleWishlist={toggleWishlist}
                             onProductShare={handleProductShare}
                             onCategoryPress={handleCategoryPress}
-                            isInView={ambientActive}
                             onSectionLayout={handleFestLayout}
                             customTheme={group.theme}
                             customThemeKey={group.themeKey}
                             isTablet={isTablet}
                             mScale={mScale}
+                            rewardsVersion={rewardsVersion}
                           />
                         );
                       })}
                     </>
                   )}
-                </Reanimated.View>
+                </View>
               )}
             </>
           )}
@@ -3656,7 +3661,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           {/* Generous bottom spacing for floating bottom navigation bar */}
           <View style={{ height: deferredSearch.trim().length > 0 ? 6 : 130 }} />
         </ScrollView>
-      </Animated.View>
+      </View>
 
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
       {isSortDropdownVisible && (
@@ -3710,25 +3715,32 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         </View>
       )}
 
-      {/* ── 14. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
-      <ProductHoldPreviewModal
-        visible={isPreviewVisible}
-        product={previewProduct}
-        originLayout={originLayout}
-        onClose={handleClosePreview}
-        isFav={previewProduct ? isFavorite(previewProduct.id) : false}
-        onToggleWishlist={previewProduct ? () => toggleWishlist(previewProduct.id) : undefined}
-        onPressProduct={handleProductPress}
-      />
+      {/* ── 14. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL (mounted lazily) ── */}
+      {isPreviewVisible && previewProduct && (
+        <ProductHoldPreviewModal
+          visible={isPreviewVisible}
+          product={previewProduct}
+          originLayout={originLayout}
+          onClose={handleClosePreview}
+          isFav={isFavorite(previewProduct.id)}
+          onToggleWishlist={() => toggleWishlist(previewProduct.id)}
+          onPressProduct={handleProductPress}
+        />
+      )}
 
-      <MallShareModal
-        visible={!!shareProduct}
-        product={shareProduct}
-        onClose={() => setShareProduct(null)}
-      />
+      {!!shareProduct && (
+        <MallShareModal
+          visible
+          product={shareProduct}
+          onClose={() => setShareProduct(null)}
+        />
+      )}
     </View>
   );
 }
+
+const MallScreen = React.memo(MallScreenInner);
+export default MallScreen;
 
 const styles = StyleSheet.create({
   screenContainer: {

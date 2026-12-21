@@ -15,10 +15,8 @@ import React, { useRef, useState } from 'react';
 import {
   Alert,
   Animated,
-  Dimensions,
   Easing,
   Keyboard,
-  Modal,
   Platform,
   ScrollView,
   StatusBar,
@@ -29,6 +27,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Defs,
@@ -43,10 +42,6 @@ import { useWallet } from '../context/WalletContext';
 
 import { runTryAsync } from '@/utils/tryFlow';
 import { hitSlopFor } from '@/constants/touch';
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
-
 export interface PaymentOptionsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -66,6 +61,8 @@ export default function PaymentOptionsScreen({
   data,
 }: PaymentOptionsScreenProps) {
   const insets = useSafeAreaInsets();
+  const { height: winHeight } = useWindowDimensions();
+  const sweepHeight = Math.min(winHeight || 844, 900);
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 8;
   const bottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
@@ -506,7 +503,7 @@ export default function PaymentOptionsScreen({
 
   const sweepTranslateY = auroraSweepUp.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -SCREEN_HEIGHT * 1.1],
+    outputRange: [0, -sweepHeight * 1.1],
   });
   const sweepScale = auroraSweepUp.interpolate({
     inputRange: [0, 1],

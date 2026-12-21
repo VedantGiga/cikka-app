@@ -3,20 +3,19 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
-  Dimensions,
   Image,
   Keyboard,
   AppState,
   Linking,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   interpolate,
   Easing as REasing,
@@ -494,9 +493,10 @@ export const RazorpayCustomBridge = React.forwardRef<
   };
 
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
   const [kbHeight, setKbHeight] = useState(0);
   const [overlayHeight, setOverlayHeight] = useState(0);
-  const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
+  const slideAnim = useRef(new Animated.Value(screenHeight || 844)).current;
   const cardScrollRef = useRef<ScrollView>(null);
   const cardExpiryRef = useRef<TextInput>(null);
   const cardCvvRef = useRef<TextInput>(null);
@@ -520,7 +520,7 @@ export const RazorpayCustomBridge = React.forwardRef<
 
   useEffect(() => {
     if (challengeVisible) {
-      slideAnim.setValue(Dimensions.get('window').height);
+      slideAnim.setValue(screenHeight || 844);
       Animated.spring(slideAnim, {
         toValue: 0,
         damping: 26,
@@ -982,7 +982,6 @@ export const RazorpayCustomBridge = React.forwardRef<
     );
   }
 
-  const screenHeight = Dimensions.get('window').height;
   // If Android already shrank the window for the keyboard (adjustResize), don't
   // subtract the keyboard a second time — that pushed the sheet's top off-screen.
   const windowResized = kbHeight > 0 && overlayHeight > 0 && overlayHeight < screenHeight - kbHeight / 2;

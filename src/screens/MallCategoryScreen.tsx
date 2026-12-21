@@ -7,18 +7,17 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
   StatusBar,
   Platform,
   Animated,
   ActivityIndicator,
-  Modal,
   Share,
   Vibration,
   Easing,
   FlatList,
   TouchableWithoutFeedback,
 } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { Image } from 'expo-image';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
@@ -42,7 +41,6 @@ import MallShareModal from '@/components/mall/MallShareModal';
 import { buildProductShareMessage } from '@/utils/shareLinks';
 
 import { hitSlopFor } from '@/constants/touch';
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 export interface MallCategoryScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -171,6 +169,7 @@ const MallCategoryProductCard = React.memo(({
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
+  const { width: windowWidth } = useWindowDimensions();
   const sanitizeParam = (val: any): string | undefined => {
     if (val === undefined || val === null) return undefined;
     if (Array.isArray(val)) return sanitizeParam(val[0]);
@@ -232,7 +231,6 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     if (filterBtnRef.current?.measureInWindow) {
       filterBtnRef.current.measureInWindow((x, y, width, height) => {
         if (y !== undefined && height !== undefined && y > 0) {
-          const windowWidth = Dimensions.get('window').width;
           const rightOffset = Math.max(16, windowWidth - (x + width));
           setDropdownCoords({
             top: y + height + 6,

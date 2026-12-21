@@ -1,24 +1,23 @@
 import { attachKycNameFromCard } from '@/api/kyc';
+import { presetArtKey, savePresetArt } from '@/components/card/LifestyleCardArt';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
-import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
-import type { FetchedBillData } from '@/types/billFetch';
-import { fetchBillForNewCard } from '@/services/cardRefetch.service';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
+import { useSafeTimeout } from '@/hooks/useSafeTimeout';
+import { fetchBillForNewCard } from '@/services/cardRefetch.service';
+import type { FetchedBillData } from '@/types/billFetch';
+import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard, ShieldCheck } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Easing,
   Image,
   Keyboard,
@@ -33,15 +32,11 @@ import {
   TouchableOpacity,
   UIManager,
   Vibration,
-  View
+  View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
-const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 export interface OnboardingCardScreenProps {
   onSuccess?: (cardholderName?: string, cardArt?: string) => void;
@@ -60,6 +55,9 @@ export default function OnboardingCardScreen({
   phone,
 }: OnboardingCardScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const cardWidth = Math.min(312, Math.max(244, Math.min(winWidth || 390, 440) - 44));
+  const cardHeight = Math.round(cardWidth / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
   const later = useSafeTimeout();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
   const bottomPadding = Math.max(insets.bottom, 24);
@@ -374,7 +372,7 @@ export default function OnboardingCardScreen({
 
     // Keep the card art on this card so Cikka Pay shows it too.
     if (cardArtRef.current) {
-      savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), cardArtRef.current).catch(() => {});
+      savePresetArt(presetArtKey({ name: selectedBank.name, last4 }), cardArtRef.current).catch(() => { });
     }
     try {
       await addCard({
@@ -484,7 +482,7 @@ export default function OnboardingCardScreen({
       return;
     }
 
-    let phoneToUse =(resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    let phoneToUse = (resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
       try {
         const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
@@ -569,7 +567,7 @@ export default function OnboardingCardScreen({
   // Metallic sheen sweep
   const sheenTranslateX = sheenAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
+    outputRange: [-cardWidth, cardWidth * 1.5],
   });
   const sheenOpacity = sheenAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
@@ -663,6 +661,7 @@ export default function OnboardingCardScreen({
             style={[
               styles.cardStage,
               {
+                height: cardHeight + 14,
                 opacity: cardOpacity,
                 transform: [
                   { scale: cardScale },
@@ -672,7 +671,7 @@ export default function OnboardingCardScreen({
               },
             ]}
           >
-            <View style={[styles.liveCard, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
+            <View style={[styles.liveCard, { width: cardWidth, height: cardHeight }]}>
               {/* Dynamic Bank Gradient Surface */}
               <LinearGradient
                 colors={selectedBank.bgGradient}
@@ -697,17 +696,17 @@ export default function OnboardingCardScreen({
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
                   {(
-                  <View style={styles.cardLogoBox}>
-                    {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
-                      <Image
-                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={styles.cardLogoImg}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
-                    )}
-                  </View>
+                    <View style={styles.cardLogoBox}>
+                      {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
+                        <Image
+                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                          style={styles.cardLogoImg}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
+                      )}
+                    </View>
                   )}
                   <Text style={styles.cardBankName} numberOfLines={1}>
                     {selectedBank.name}
@@ -948,7 +947,7 @@ const styles = StyleSheet.create({
   },
   cardStage: {
     marginVertical: 8,
-    height: CARD_HEIGHT + 14,
+    height: 210,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -29,7 +29,7 @@ export const HomeHeroHeader = React.memo(function HomeHeroHeader({
 }: HomeHeroHeaderProps) {
   return (
     <View style={styles.heroWrap}>
-      <View style={[styles.inner, { paddingTop: topInset + 26 }]}>
+      <View style={[styles.inner, { paddingTop: topInset > 0 ? topInset + 30 : 48 }]}>
         {/* Greeting (Left) & Notification Bell + Profile Icon (Right) */}
         <View style={styles.topBar}>
           <Pressable
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 28,
+    marginBottom: 34,
     paddingHorizontal: 2,
   },
   topBarActions: {

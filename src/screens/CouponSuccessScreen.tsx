@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, Platform } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Animated, Platform } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,7 +11,6 @@ import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal'
 import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 
 import { hitSlopFor } from '@/constants/touch';
-const { height } = Dimensions.get('window');
 
 export interface CouponSuccessScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -20,6 +20,7 @@ export interface CouponSuccessScreenProps {
 
 export default function CouponSuccessScreen({ onNavigate, onBack, data }: CouponSuccessScreenProps) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const mrpValue = parseInt(data?.mrpValue || '1000', 10);
   
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
