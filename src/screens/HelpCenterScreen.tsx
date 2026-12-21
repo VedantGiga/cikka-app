@@ -1318,9 +1318,7 @@ const styles = StyleSheet.create({
   },
   faqDeleteLinkBtn: {
     paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 4,
   },
   faqDeleteLinkText: {
     fontSize: 12,
