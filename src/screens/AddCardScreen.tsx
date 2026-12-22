@@ -372,7 +372,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
     let parsedDueDate: Date | null = null;
-    let dueText = 'No dues';
+    let dueText = 'Due upcoming';
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -427,7 +427,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
           if (numAmt === 0) {
-            dueText = 'No dues';
+            dueText = 'Due upcoming';
           } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
@@ -552,7 +552,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         handleCardFetchError('TIMEOUT');
       }
     }, 28000);
-    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
+    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse, autoFetchConsent: true });
     // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
     if (!safetyTimerRef.current) return;
     // A card is added only with a real bill from the issuer. "ok" without a bill (server cooldown after an
@@ -893,6 +893,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </View>
             ) : null}
 
+            <Text style={{ fontSize: 12, color: '#71717A', textAlign: 'center', marginBottom: 10, lineHeight: 17 }}>
+              By linking, you allow Cikka to fetch this card's bill once every billing cycle and remind you before it is due. You can switch this off anytime.
+            </Text>
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity
               style={[styles.submitCardBtn, (!formComplete) && { opacity: 0.45 }]}

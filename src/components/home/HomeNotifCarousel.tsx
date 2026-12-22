@@ -149,20 +149,20 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
 
 const styles = StyleSheet.create({
   bannerOuter: {
-    marginHorizontal: 20,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    marginHorizontal: 18,
+    borderRadius: 28,
     overflow: 'hidden',
-    shadowColor: '#201a6e',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    shadowColor: '#120c28',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 8,
   },
   bannerGrad: {
-    paddingTop: 12,
-    paddingHorizontal: 14,
-    paddingBottom: 28,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
   },
   viewport: {
     width: '100%',

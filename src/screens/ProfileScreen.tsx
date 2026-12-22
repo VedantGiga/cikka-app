@@ -665,7 +665,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       last: c.last4 || '••••',
       used: c.used || '0',
       balance: c.balance || c.dueAmount || '₹0.00',
-      dueText: c.dueText || 'Due in 4 days',
+      dueText: c.dueText || 'Due upcoming',
       color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
       network: (c.network as any) || 'mastercard',
       cardholder: c.cardholder || (user?.name ? user.name.toUpperCase() : 'CIKKA MEMBER'),

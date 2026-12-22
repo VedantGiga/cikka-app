@@ -79,7 +79,7 @@ export default function PaymentOptionsScreen({
       : Math.round(numBalance * 0.1);
 
   const bankName = data?.cardName || data?.bank || 'HDFC Bank';
-  const dueText = data?.dueText || 'Due in 4 days • 19 Sep 2026';
+  const dueText = data?.dueText || 'Due upcoming';
 
   const { user } = useAuth();
   const { recordCardBillPayment } = useCards();

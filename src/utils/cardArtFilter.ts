@@ -8,6 +8,8 @@
  *  3. Art declares `cardTypes` (default ['credit']) AND detected type is known AND not included -> hidden.
  *  4. `suggestions` (artIds, best first) come first and are flagged `popular`; the rest keep library order.
  *  5. `query` (optional) keeps arts whose name contains every word typed (case-insensitive).
+ *  4b. `subType` (consumer | business, from the card-number lookup): a consumer card never lists business
+ *      designs; a business card lists only business designs when the bank has any (otherwise nothing hidden).
  *  6. `showAll: true` ignores rules 2-3 so the user can always reveal every variant of the bank
  *     (the detected network/type could be wrong). `hiddenCount` = bank arts hidden by 2-3 (query-independent).
  */
@@ -25,6 +27,8 @@ export interface CardArtFilterOptions {
   network?: string | null;
   /** credit | debit | prepaid (any case). Unknown/empty = no type filtering. */
   cardType?: string | null;
+  /** consumer | business (any case). Unknown/empty = no filtering. */
+  subType?: string | null;
   suggestions?: string[];
   query?: string;
   showAll?: boolean;
@@ -46,6 +50,8 @@ export interface CardArtFilterResult<T> {
 
 const up = (v?: string | null) => String(v ?? '').trim().toUpperCase();
 const isKnown = (v: string) => v !== '' && v !== 'UNKNOWN';
+const BUSINESS_ART = /biz|business|corporate|commercial/i;
+const isBusinessArt = (a: { artId: string; name: string }) => BUSINESS_ART.test(a.name) || BUSINESS_ART.test(a.artId);
 
 export function filterCardArts<T extends FilterableArt>(library: readonly T[], opts: CardArtFilterOptions): CardArtFilterResult<T> {
   const bankId = opts.bankId ? String(opts.bankId) : '';
@@ -56,7 +62,11 @@ export function filterCardArts<T extends FilterableArt>(library: readonly T[], o
 
   const net = up(opts.network);
   const type = up(opts.cardType);
+  const sub = up(opts.subType);
+  const bankHasBusiness = bankArts.some(isBusinessArt);
   const visible = (a: T) => {
+    if (sub === 'CONSUMER' && isBusinessArt(a)) return false;
+    if (sub === 'BUSINESS' && bankHasBusiness && !isBusinessArt(a)) return false;
     if (isKnown(net) && a.networks && a.networks.length > 0 && !a.networks.map(up).includes(net)) return false;
     const types = a.cardTypes && a.cardTypes.length > 0 ? a.cardTypes : ['credit'];
     if (isKnown(type) && !types.map(up).includes(type)) return false;

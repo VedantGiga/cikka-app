@@ -1,6 +1,6 @@
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -51,6 +51,7 @@ export interface ProductHoldPreviewModalProps {
   onClose: () => void;
   isFav?: boolean;
   isRewardStore?: boolean;
+  isSpecial?: boolean;
   onToggleWishlist?: () => void;
   onPressProduct?: (product: MallProduct) => void;
   onAddToCart?: (product: MallProduct) => void;
@@ -63,6 +64,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   onClose,
   isFav = false,
   isRewardStore = false,
+  isSpecial = false,
   onToggleWishlist,
   onPressProduct,
 }) => {
@@ -225,7 +227,8 @@ const specsText =
     : 'Premium Quality • Official Cikka Mall';
 
 const isReward = isRewardStore || Boolean((p as any).ptsNum);
-const ciPts = getCIPointsForPrice(p.price, 1);
+const isProductSpecial = isSpecial || Boolean((p as any).isSpecial) || isSpecialSellerProduct(p);
+const ciPts = (p as any).ciPts ?? getCIPointsForPrice(p.price, 1, isProductSpecial);
 const requiredCIPoints = (p as any).ptsNum
   ? Math.round(Number((p as any).ptsNum)).toLocaleString('en-IN')
   : Math.round((p.price || 0) * 6).toLocaleString('en-IN');

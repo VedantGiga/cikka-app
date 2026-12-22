@@ -7,11 +7,6 @@ import {
   billToCardUpdates,
   cardKeyForCard,
   eligibilityToCardUpdates,
-  fetchDueForCard as fetchDueForCardService,
-  FETCH_LOCK_MS,
-  MANUAL_FETCH_COOLDOWN_MS,
-  MAX_MANUAL_FETCHES,
-  type ManualFetchOutcome,
 } from '../services/cardRefetch.service';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
 import { sendLocalCardNotification } from '../services/pushNotifications.service';
@@ -67,11 +62,13 @@ export interface AppCardItem {
   fetchStep?: number;
   /** Last server eligibility (canFetch / reason) for the Fetch Due control. */
   canFetch?: boolean;
-  fetchBlockReason?: 'OK' | 'LOCKED_30_MIN' | 'COOLDOWN' | 'LADDER_EXHAUSTED' | 'DEAD_CARD';
+  fetchBlockReason?: 'OK' | 'CYCLE_LOCKED' | 'NOT_DUE_YET' | 'NO_CONSENT' | 'RETRY_LIMIT' | 'DEAD_CARD';
   isPrimary?: boolean;
   streakCount?: number;
   /** Last confirmed card-bill payment (server). A payment after lastFetchedAt means the fetched bill is paid. */
   lastPaidAt?: string;
+  /** Last bill amount paid by the user for this card (in rupees). */
+  lastPaidAmount?: number;
   /** Set when the app subtracted a bill payment locally (guards against a stale server read). */
   localPaidAt?: string;
 }
@@ -115,8 +112,6 @@ interface CardContextType {
     paidAmount: number
   ) => Promise<void>;
   resetCards: () => Promise<void>;
-  /** "Fetch Due" tap: fetches ONLY this card (reason MANUAL). */
-  fetchDueForCard: (cardId: string) => Promise<ManualFetchOutcome | null>;
   /** Read-only GET card-bills merge (never a Setu fetch). */
   syncServerBills: () => Promise<void>;
 }
@@ -130,14 +125,47 @@ const CardContext = createContext<CardContextType>({
   recordCardBillPayment: async () => null,
   deductCardBalance: async () => { },
   resetCards: async () => { },
-  fetchDueForCard: async () => null,
   syncServerBills: async () => { },
 });
 
-export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthIdx' | 'dueYear' | 'dueDate' | 'dueText'>): {
+export const DUE_UPCOMING_LABEL = 'Due upcoming';
+
+const parseRupees = (v?: string | null): number => {
+  const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+const cardBillAmount = (card: { billAmount?: number; dueAmount?: string; balance?: string }): number => {
+  if (typeof card.billAmount === 'number' && Number.isFinite(card.billAmount)) return Math.max(0, card.billAmount);
+  return Math.max(0, parseRupees(card.dueAmount || card.balance));
+};
+
+/**
+ * Formats the top-right due badge shown on a card face.
+ * Keeps "Due upcoming" intact and strips leading "Due " only from countdown phrases ("Due in 4 days" -> "in 4 days").
+ */
+export function formatCardDueBadgeText(dueText?: string | null): string {
+  const raw = String(dueText || '').trim();
+  if (!raw || /no\s*due|due\s*upcoming/i.test(raw)) return DUE_UPCOMING_LABEL;
+  return raw.replace(/^due\s+(?=in\s)/i, '');
+}
+
+export function computeCardDueInfo(
+  card: Pick<AppCardItem, 'dueDay' | 'dueMonthIdx' | 'dueYear' | 'dueDate' | 'dueText'> &
+    Partial<Pick<AppCardItem, 'billAmount' | 'dueAmount' | 'balance'>>
+): {
   daysRemaining: number;
   dueText: string;
 } {
+  const hasAmountInfo =
+    typeof card.billAmount === 'number' || card.dueAmount !== undefined || card.balance !== undefined;
+  const amount = hasAmountInfo ? cardBillAmount(card) : null;
+
+  // No unpaid dues (first-time card with no bill yet, or previously fetched bill fully paid)
+  if (amount !== null && amount <= 0) {
+    return { daysRemaining: 999, dueText: DUE_UPCOMING_LABEL };
+  }
+
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -150,16 +178,15 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   ) {
     target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
   } else if (card.dueDate) {
-    const parsed = new Date(card.dueDate);
-    if (!Number.isNaN(parsed.getTime())) {
+    const parsed = parseIndianBankDate(card.dueDate);
+    if (parsed && !Number.isNaN(parsed.getTime())) {
       target = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
     }
   }
 
   if (!target) {
-    if (/no\s*due/i.test(card.dueText || '')) return { daysRemaining: 999, dueText: 'No dues' };
-    // Due date not known yet (bill not fetched / biller didn't send one): never invent one.
-    return { daysRemaining: 999, dueText: '' };
+    // No active billing/due date available: show "Due upcoming" (never invent a date)
+    return { daysRemaining: 999, dueText: DUE_UPCOMING_LABEL };
   }
 
   const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
@@ -169,28 +196,32 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   return { daysRemaining: diffDays, dueText: `overdue by ${Math.abs(diffDays)}d` };
 }
 
-const parseRupees = (v?: string | null): number => {
-  const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
-  return Number.isFinite(n) ? n : 0;
-};
-
 export interface CardDueStatus {
   /** Something is owed on this card. */
   hasDues: boolean;
   amount: number;
   /** Days until the due date (negative = overdue); null when the due date isn't known. */
   daysRemaining: number | null;
-  /** "No dues", "Due today", "in 1 day", "in 12 days", "Overdue by 3d", or '' when unknown. */
+  /** "Due upcoming", "Due today", "in 1 day", "in 12 days", or "Overdue by 3d". */
   label: string;
 }
 
 /** What Cikka Pay shows for a card's due: only real bill data, never an invented date. */
 export function getCardDueStatus(
-  card: { dueDay?: number; dueMonthIdx?: number; dueYear?: number; dueDate?: string; dueText?: string; dueAmount?: string; balance?: string }
+  card: {
+    dueDay?: number;
+    dueMonthIdx?: number;
+    dueYear?: number;
+    dueDate?: string;
+    dueText?: string;
+    billAmount?: number;
+    dueAmount?: string;
+    balance?: string;
+  }
 ): CardDueStatus {
-  const amount = parseRupees(card.dueAmount || card.balance);
-  if (amount <= 0 || /no\s*due/i.test(card.dueText || '')) {
-    return { hasDues: false, amount: 0, daysRemaining: null, label: 'No dues' };
+  const amount = cardBillAmount(card);
+  if (amount <= 0) {
+    return { hasDues: false, amount: 0, daysRemaining: null, label: DUE_UPCOMING_LABEL };
   }
   let target: Date | null = null;
   if (typeof card.dueYear === 'number' && typeof card.dueMonthIdx === 'number' && typeof card.dueDay === 'number' && card.dueYear > 2000) {
@@ -198,7 +229,9 @@ export function getCardDueStatus(
   } else if (card.dueDate) {
     target = parseIndianBankDate(card.dueDate);
   }
-  if (!target || Number.isNaN(target.getTime())) return { hasDues: true, amount, daysRemaining: null, label: '' };
+  if (!target || Number.isNaN(target.getTime())) {
+    return { hasDues: true, amount, daysRemaining: null, label: DUE_UPCOMING_LABEL };
+  }
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const t = new Date(target.getFullYear(), target.getMonth(), target.getDate());
@@ -424,7 +457,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 last4: cleanLast4,
                 expiry: expMonth && expYear ? `${expMonth}/${expYear}` : '',
                 cardholder: (bc.cardholderName || user.name || 'CIKKA MEMBER').toUpperCase(),
-                dueText: '',
+                dueText: DUE_UPCOMING_LABEL,
                 balance: '₹0.00',
                 dueAmount: '₹0.00',
                 minDue: '₹0.00',
@@ -471,10 +504,34 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         if (entry.bill) {
           const serverUpdates = billToCardUpdates(entry.bill);
+          const serverAmt = serverUpdates.billAmount ?? 0;
+          const localAmt = cardBillAmount(c);
+          const serverHasNoCycle = serverAmt === 0 && !entry.bill.dueDate && !entry.bill.billDate;
           // A payment we just subtracted locally may not have reached the server cache yet: never go back up.
           const paidRecently = c.localPaidAt && Date.now() - new Date(c.localPaidAt).getTime() < 10 * 60 * 1000;
           const serverPaidAfter = entry.bill.lastPaidAt && c.localPaidAt && new Date(entry.bill.lastPaidAt).getTime() >= new Date(c.localPaidAt).getTime() - 60000;
-          if (paidRecently && !serverPaidAfter && typeof c.billAmount === 'number' && (serverUpdates.billAmount ?? 0) > c.billAmount) {
+          const serverPaidPrevBill = Boolean(
+            entry.bill.lastPaidAt &&
+              (!c.lastFetchedAt || new Date(entry.bill.lastPaidAt).getTime() >= new Date(c.lastFetchedAt).getTime() - 60000)
+          );
+
+          if (localAmt > 0 && serverHasNoCycle && !serverPaidPrevBill) {
+            // End of billing cycle (no active bill date / due date), but previous bill is NOT paid in full yet:
+            // retain the previous bill details and due countdown until the user pays the entire amount.
+            delete serverUpdates.billAmount;
+            delete serverUpdates.minDueAmount;
+            delete serverUpdates.dueAmount;
+            delete serverUpdates.balance;
+            delete serverUpdates.minDue;
+            delete serverUpdates.dueDateIso;
+            delete serverUpdates.dueDate;
+            delete serverUpdates.dueDay;
+            delete serverUpdates.dueMonthIdx;
+            delete serverUpdates.dueYear;
+            delete serverUpdates.billDate;
+            delete serverUpdates.billNumber;
+            delete serverUpdates.dueText;
+          } else if (paidRecently && !serverPaidAfter && typeof c.billAmount === 'number' && serverAmt > c.billAmount) {
             // keep local (lower) amounts, still refresh metadata
             delete serverUpdates.billAmount;
             delete serverUpdates.minDueAmount;
@@ -482,6 +539,15 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
             delete serverUpdates.balance;
             delete serverUpdates.minDue;
             delete serverUpdates.dueText;
+          } else if (serverAmt === 0 && (serverPaidPrevBill || localAmt === 0)) {
+            serverUpdates.dueText = DUE_UPCOMING_LABEL;
+            serverUpdates.dueDate = '';
+            serverUpdates.dueDateIso = undefined;
+            serverUpdates.dueDay = undefined;
+            serverUpdates.dueMonthIdx = undefined;
+            serverUpdates.dueYear = undefined;
+            serverUpdates.billDate = undefined;
+            serverUpdates.billNumber = undefined;
           }
           updates = { ...updates, ...serverUpdates };
         }
@@ -517,55 +583,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!token) billsSyncedForRef.current = null;
   }, [token]);
 
-  const fetchInFlightRef = useRef<Set<string>>(new Set());
-  const fetchDueForCard = async (cardId: string): Promise<ManualFetchOutcome | null> => {
-    const card = cards.find((c) => c.id === cardId);
-    if (!card || !token || fetchInFlightRef.current.has(cardId)) return null;
-    fetchInFlightRef.current.add(cardId);
-    try {
-      const phone = (user?.phone || '').replace(/\D/g, '').slice(-10);
-      const outcome = await fetchDueForCardService(card, phone);
-      let updates = outcome.updates;
-      const shouldAdvanceLadder =
-        outcome.ok || (outcome.code !== 'FETCH_COOLDOWN' && outcome.code !== 'LADDER_EXHAUSTED');
-      if (shouldAdvanceLadder) {
-        const nextCount = (card.fetchCount || 0) + 1;
-        const now = Date.now();
-        if (nextCount >= MAX_MANUAL_FETCHES) {
-          updates = {
-            ...updates,
-            fetchCount: nextCount,
-            canFetch: false,
-            fetchBlockReason: 'LADDER_EXHAUSTED',
-            nextFetchAt: undefined,
-            lockedUntil: undefined,
-            lastFetchedAt: updates.lastFetchedAt || new Date(now).toISOString(),
-          };
-        } else {
-          const cooldownMs =
-            MANUAL_FETCH_COOLDOWN_MS[nextCount - 1] ??
-            MANUAL_FETCH_COOLDOWN_MS[MANUAL_FETCH_COOLDOWN_MS.length - 1];
-          const clientNextIso = new Date(now + cooldownMs).toISOString();
-          const serverNextMs = updates.nextFetchAt ? new Date(updates.nextFetchAt).getTime() : 0;
-          const nextIso = serverNextMs > now + cooldownMs ? updates.nextFetchAt : clientNextIso;
-          updates = {
-            ...updates,
-            fetchCount: nextCount,
-            canFetch: false,
-            fetchBlockReason: 'COOLDOWN',
-            nextFetchAt: nextIso,
-            lockedUntil: undefined,
-            lastFetchedAt: updates.lastFetchedAt || new Date(now).toISOString(),
-          };
-        }
-      }
-      if (Object.keys(updates).length > 0) await updateCard(cardId, updates);
-      return outcome;
-    } finally {
-      fetchInFlightRef.current.delete(cardId);
-    }
-  };
-
   const addCard = async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
     const bankName = newCard.bankName || newCard.name || 'HDFC Bank';
     const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '';
@@ -600,7 +617,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       last4: cleanLast4,
       expiry: newCard.expiry || '',
       cardholder: (newCard.cardholder || 'CIKKA MEMBER').toUpperCase(),
-      dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : '',
+      dueText: newCard.dueText ? formatCardDueBadgeText(newCard.dueText) : DUE_UPCOMING_LABEL,
       balance: newCard.balance || '₹0.00',
       dueAmount: newCard.dueAmount || '₹0.00',
       minDue: newCard.minDue || '₹0.00',
@@ -620,15 +637,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       fullCard.color = '#0d9488';
       fullCard.bankType = 'federal';
     }
+    fullCard.dueText = formatCardDueBadgeText(fullCard.dueText);
     if (fullCard.lastFetchedAt) {
-      // Bill fetched by the add-card flow (reason ADD_CARD): store numerics + start the 30-min lock.
+      // Bill fetched by the add-card flow (reason ADD_CARD): store numerics.
       if (typeof fullCard.billAmount !== 'number') fullCard.billAmount = parseRupees(fullCard.dueAmount);
       if (typeof fullCard.minDueAmount !== 'number') fullCard.minDueAmount = parseRupees(fullCard.minDue);
       if (!fullCard.dueDateIso && typeof fullCard.dueYear === 'number' && typeof fullCard.dueMonthIdx === 'number' && typeof fullCard.dueDay === 'number') {
         fullCard.dueDateIso = `${fullCard.dueYear}-${String(fullCard.dueMonthIdx + 1).padStart(2, '0')}-${String(fullCard.dueDay).padStart(2, '0')}`;
       }
-      if (!fullCard.lockedUntil) fullCard.lockedUntil = new Date(new Date(fullCard.lastFetchedAt).getTime() + FETCH_LOCK_MS).toISOString();
-      if (!fullCard.fetchCount) fullCard.fetchCount = 1;
     }
 
     const isMockCard = (c: AppCardItem) =>
@@ -825,6 +841,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isPartial: nextDue > 0,
       };
 
+      const paidAtIso = new Date().toISOString();
       return {
         ...c,
         dueAmount: formattedDue,
@@ -832,15 +849,30 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         minDue: formattedMinDue,
         billAmount: nextDue,
         minDueAmount: nextMinDue,
-        localPaidAt: new Date().toISOString(),
-        // Reset Fetch Due ladder back to step 0 on payment so user can fetch immediately
-        fetchCount: 0,
-        fetchStep: 0,
-        canFetch: true,
-        fetchBlockReason: undefined,
-        lockedUntil: undefined,
-        nextFetchAt: undefined,
-        ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
+        lastPaidAt: paidAtIso,
+        lastPaidAmount: paidAmt,
+        localPaidAt: paidAtIso,
+        ...(nextDue === 0
+          ? {
+            dueText: DUE_UPCOMING_LABEL,
+            dueDate: '',
+            dueDateIso: undefined,
+            dueDay: undefined,
+            dueMonthIdx: undefined,
+            dueYear: undefined,
+            billDate: undefined,
+            billNumber: undefined,
+          }
+          : {
+            dueText: computeCardDueInfo({
+              dueDay: c.dueDay,
+              dueMonthIdx: c.dueMonthIdx,
+              dueYear: c.dueYear,
+              dueDate: c.dueDate,
+              dueText: c.dueText,
+              billAmount: nextDue,
+            }).dueText,
+          }),
       };
     });
 
@@ -878,7 +910,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       recordCardBillPayment,
       deductCardBalance,
       resetCards,
-      fetchDueForCard,
       syncServerBills,
     }),
     [cards]

@@ -5,6 +5,7 @@ import { HomeQuickCategories } from '@/components/home/HomeQuickCategories';
 import { HomeReferCard } from '@/components/home/HomeReferCard';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -62,6 +63,7 @@ export default function HomeScreen({
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { cards } = useCards();
   const { notifications, unreadCount } = useNotifications();
   const { onScrollHandler, onScrollEndHandler, setForceHideNav } = useNavScrollHandlers();
   const { isTablet, appWidth, appHeight } = useResponsiveLayout();
@@ -176,16 +178,18 @@ export default function HomeScreen({
             greeting={greeting}
             unreadCount={unreadCount}
             scale={contentScale}
+            cards={cards}
             onPressProfile={goProfile}
             onPressNotifications={goNotifications}
           />
-          <View style={styles.carouselLift}>
-            <HomeNotifCarousel
-              slides={slides}
-              isActive={isActive}
-              onPressSlide={handlePressSlide}
-            />
-          </View>
+        </View>
+
+        <View style={styles.carouselLift}>
+          <HomeNotifCarousel
+            slides={slides}
+            isActive={isActive}
+            onPressSlide={handlePressSlide}
+          />
         </View>
 
         {/* Curved White Main Sheet */}
@@ -278,10 +282,16 @@ const styles = StyleSheet.create({
   },
   heroBannerGroup: {
     backgroundColor: '#4d1958',
-    paddingBottom: 14,
+    paddingBottom: 74,
+    zIndex: 1,
+    elevation: 1,
   },
   carouselLift: {
     backgroundColor: 'transparent',
+    marginTop: -74,
+    marginBottom: 14,
+    zIndex: 10,
+    elevation: 10,
   },
   mainSheet: {
     flexGrow: 1,
@@ -295,7 +305,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.05,
     shadowRadius: 16,
-    elevation: 4,
+    elevation: 2,
+    zIndex: 2,
     overflow: 'hidden',
   },
   sheetCornerGlow: {

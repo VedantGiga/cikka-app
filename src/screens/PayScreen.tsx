@@ -74,7 +74,7 @@ import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
 import type { TestCardArt } from '@/utils/cardBin';
 import { lookupCardIin, recordVariantChoice, syncCardNetwork, toAppNetwork, verifyArtUnlock, type CardIinInfo } from '@/api/cardIin';
 import { luhnValid } from '@/utils/cardBin';
-import { bankIdFromName } from '@/constants/cardArtLibrary';
+import { CARD_ART_LIBRARY, bankIdFromName } from '@/constants/cardArtLibrary';
 
 import { runTryAsync } from '@/utils/tryFlow';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -127,7 +127,14 @@ export default function PayScreen({
 
   // Selected Service Billers (Electricity, Loan Repayment, Insurance)
   const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
-  const [recentBillpayHistory, setRecentBillpayHistory] = useState<BillpayHistoryItem[]>([]);
+  const [allBillpayHistory, setAllBillpayHistory] = useState<BillpayHistoryItem[]>([]);
+  const recentBillpayHistory = React.useMemo(
+    () =>
+      allBillpayHistory
+        .filter((item) => item.status === 'SUCCESS' || item.status === 'FAILED')
+        .slice(0, 3),
+    [allBillpayHistory]
+  );
 
   const displayedRecentHistory = React.useMemo(() => {
     if (recentBillpayHistory.length > 0) {
@@ -184,11 +191,7 @@ export default function PayScreen({
   useEffect(() => {
     const loadRecent = () => {
       getBillpayHistory()
-        .then((list) =>
-          setRecentBillpayHistory(
-            list.filter((item) => item.status === 'SUCCESS' || item.status === 'FAILED').slice(0, 3)
-          )
-        )
+        .then((list) => setAllBillpayHistory(Array.isArray(list) ? list : []))
         .catch(() => { });
     };
     loadRecent();
@@ -235,7 +238,7 @@ export default function PayScreen({
     : 1;
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard, fetchDueForCard } = useCards();
+  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard } = useCards();
 
   const resolvedUserName =
     user?.name && user.name.trim()
@@ -467,6 +470,51 @@ export default function PayScreen({
 
   const currentCard = cards[currentCardIdx];
   const currentGlobalCard = globalCards.find((g) => g.id === currentCard?.id);
+  const currentLastPaidAmount = React.useMemo(() => {
+    const localAmt = currentGlobalCard?.lastPaidAmount;
+    const localAt = currentGlobalCard?.localPaidAt || currentGlobalCard?.lastPaidAt;
+    const localTs = localAt ? new Date(localAt).getTime() : 0;
+
+    let historyAmt = 0;
+    let historyTs = 0;
+    if (currentCard && allBillpayHistory.length > 0) {
+      const cleanLast4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+      const cleanBank = String(currentGlobalCard?.bankName || currentCard.name || '').toLowerCase().trim();
+      const bankToken = cleanBank.split(/\s+/)[0] || '';
+      const sameBankCardCount =
+        bankToken.length >= 3
+          ? globalCards.filter((g) =>
+              String(g.bankName || g.name || '').toLowerCase().includes(bankToken)
+            ).length
+          : 0;
+
+      for (const item of allBillpayHistory) {
+        if (item.status !== 'SUCCESS') continue;
+        const cat = String(item.category || '').toLowerCase();
+        if (cat && !/credit|card/.test(cat)) continue;
+        const hay = `${item.billerName || ''} ${item.refId || ''} ${item.paidVia || ''} ${item.mobileNumber || ''}`.toLowerCase();
+        const last4Match = Boolean(cleanLast4 && hay.includes(cleanLast4));
+        const bankMatch =
+          !last4Match &&
+          sameBankCardCount === 1 &&
+          bankToken.length >= 3 &&
+          String(item.billerName || '').toLowerCase().includes(bankToken);
+        if (!last4Match && !bankMatch) continue;
+        const amt = parseFloat(String(item.amountPaid ?? '0').replace(/[₹,\s]/g, ''));
+        if (!Number.isFinite(amt) || amt <= 0) continue;
+        const ts = new Date(item.paidOn || item.createdAt || 0).getTime() || 0;
+        if (ts >= historyTs) {
+          historyTs = ts;
+          historyAmt = amt;
+        }
+      }
+    }
+    if (typeof localAmt === 'number' && localAmt > 0 && localTs >= historyTs) {
+      return localAmt;
+    }
+    if (historyAmt > 0) return historyAmt;
+    return typeof localAmt === 'number' && localAmt > 0 ? localAmt : undefined;
+  }, [currentCard, currentGlobalCard, globalCards, allBillpayHistory]);
   // Card Art is unlocked by a real Razorpay token, or (TEMPORARY) by a Card Art test card.
   const isCurrentCardSaved = isCardTokenized(currentGlobalCard) || !!currentGlobalCard?.testCardArt || !!currentGlobalCard?.artUnlocked;
 
@@ -688,7 +736,19 @@ export default function PayScreen({
       if (da !== db) return da - db;
       return b.due.amount - a.due.amount;
     });
-    return withDues[0] || null;
+    const first = withDues[0];
+    if (!first) return null;
+    // Home summary: everything due across all cards, anchored on the earliest due date.
+    const total = withDues.reduce((sum, x) => sum + x.due.amount, 0);
+    const c: any = first.card;
+    let dateText = '';
+    if (typeof c.dueDay === 'number' && typeof c.dueMonthIdx === 'number') {
+      const d = c.dueDay;
+      const suffix = d % 100 >= 11 && d % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[d % 10] || 'th';
+      const month = new Date(2000, c.dueMonthIdx, 1).toLocaleDateString('en-GB', { month: 'long' });
+      dateText = `${d}${suffix} ${month}`;
+    }
+    return { ...first, total, count: withDues.length, dateText };
   }, [cards]);
 
   const handlePayBill = async (target: CardItem | undefined = currentCard) => {
@@ -973,7 +1033,6 @@ export default function PayScreen({
               artMap={cardArtMap}
               activeCardRef={activeDeckCardRef}
               hideActiveCard={isCardLifted}
-              onFetchDue={fetchDueForCard}
             />
           </Animated.View>
         </Animated.View>
@@ -1056,27 +1115,8 @@ export default function PayScreen({
                 minDue={currentCard?.minDue || '₹0.00'}
                 billNumber={currentCard?.billNumber}
                 last4={currentCard?.last4}
-                onFetchDue={currentCard ? () => fetchDueForCard(currentCard.id) : undefined}
                 fetchCard={currentGlobalCard}
-                onDevAdvance1Day={
-                  __DEV__ && currentGlobalCard
-                    ? () => {
-                        const dayMs = 24 * 60 * 60 * 1000;
-                        const prevFetched = currentGlobalCard.lastFetchedAt
-                          ? new Date(currentGlobalCard.lastFetchedAt).getTime()
-                          : Date.now();
-                        const prevNext = currentGlobalCard.nextFetchAt
-                          ? new Date(currentGlobalCard.nextFetchAt).getTime()
-                          : null;
-                        void updateGlobalCard(currentGlobalCard.id, {
-                          lastFetchedAt: new Date(prevFetched - dayMs).toISOString(),
-                          ...(prevNext !== null
-                            ? { nextFetchAt: new Date(prevNext - dayMs).toISOString() }
-                            : {}),
-                        });
-                      }
-                    : undefined
-                }
+                lastPaidAmount={currentLastPaidAmount}
               />
             </Animated.View>
 
@@ -1149,11 +1189,11 @@ export default function PayScreen({
                   >
                     <View style={styles.quickPayLeft}>
                       <Text style={[styles.quickPayTag, isTablet && { fontSize: Math.round(10.5 * tScale) }]}>
-                        UPCOMING{quickPayCard.due.label ? ` · ${quickPayCard.due.label.toUpperCase()}` : ''}
+                        {quickPayCard.due.label ? `${quickPayCard.due.label.charAt(0).toUpperCase()}${quickPayCard.due.label.slice(1)}` : 'Due upcoming'}{quickPayCard.dateText ? ` (${quickPayCard.dateText})` : ''}
                       </Text>
                       <View style={[styles.quickPayAmountRow, isTablet && { gap: Math.round(8 * tScale) }]}>
-                        <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{quickPayCard.card.dueAmount || quickPayCard.card.balance}</Text>
-                        <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{quickPayCard.card.name} •••• {quickPayCard.card.last4}</Text>
+                        <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{quickPayCard.count > 1 ? `₹${quickPayCard.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (quickPayCard.card.dueAmount || quickPayCard.card.balance)}</Text>
+                        <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{quickPayCard.count > 1 ? `${quickPayCard.count} dues · earliest ${quickPayCard.card.name} •••• ${quickPayCard.card.last4}` : `${quickPayCard.card.name} •••• ${quickPayCard.card.last4}`}</Text>
                       </View>
                     </View>
                     <View
@@ -1487,29 +1527,44 @@ export default function PayScreen({
         />
       ) : null}
       {/* ── Card Art: pick the exact card variant (after tokenisation) ── */}
-      <CardVariantPickerSheet
-        visible={variantSheetVisible}
-        mode={variantMode}
-        bankName={pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name}
-        bankId={cardIin?.bankId || bankIdFromName(pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name)}
-        cardType={cardIin?.type}
-        suggestedArtIds={cardIinSuggestions}
-        network={toAppNetwork(cardIin?.network)?.toUpperCase() || currentGlobalCard?.tokenNetwork}
-        last4={currentCard?.last4}
-        currentArtId={pendingTestCard?.art || currentGlobalCard?.artId}
-        hasCustomArt={!!(currentCard && cardArtMap[currentCard.id])}
-        onChangeVariant={() => setVariantMode('pick')}
-        onAddCard={handleAddCardVariant}
-        onCustomize={() => {
-          setVariantSheetVisible(false);
-          later(() => openCardAtelier(), 80);
-        }}
-        onClose={() => {
-          setVariantSheetVisible(false);
-          setPendingTestCard(null);
-          setCardIin(null);
-        }}
-      />
+      {(() => {
+        const rawIinNetwork =
+          cardIin?.network && cardIin.network !== 'UNKNOWN' ? cardIin.network : undefined;
+        const testArtMeta = pendingTestCard
+          ? CARD_ART_LIBRARY.find((a) => a.artId === pendingTestCard.art)
+          : undefined;
+        const resolvedNetwork =
+          testArtMeta?.networks?.length &&
+          (!rawIinNetwork || (cardIin?.source === 'DEV_MOCK' && !testArtMeta.networks.includes(rawIinNetwork)))
+            ? testArtMeta.networks[0]
+            : rawIinNetwork || currentGlobalCard?.tokenNetwork;
+        return (
+          <CardVariantPickerSheet
+            visible={variantSheetVisible}
+            mode={variantMode}
+            bankName={pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name}
+            bankId={cardIin?.bankId || bankIdFromName(pendingTestCard?.bankName || currentGlobalCard?.bankName || currentCard?.name)}
+            cardType={cardIin?.type}
+            subType={cardIin?.subType}
+            suggestedArtIds={cardIinSuggestions}
+            network={resolvedNetwork}
+            last4={currentCard?.last4}
+            currentArtId={pendingTestCard?.art || currentGlobalCard?.artId}
+            hasCustomArt={!!(currentCard && cardArtMap[currentCard.id])}
+            onChangeVariant={() => setVariantMode('pick')}
+            onAddCard={handleAddCardVariant}
+            onCustomize={() => {
+              setVariantSheetVisible(false);
+              later(() => openCardAtelier(), 80);
+            }}
+            onClose={() => {
+              setVariantSheetVisible(false);
+              setPendingTestCard(null);
+              setCardIin(null);
+            }}
+          />
+        );
+      })()}
       {/* ── Card Art test card added (TEMPORARY, tokenisation skipped) ── */}
       <WalletCardRevealModal
         visible={!!artReveal}

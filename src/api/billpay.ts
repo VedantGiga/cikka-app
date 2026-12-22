@@ -172,6 +172,8 @@ export interface FetchCardBillParams {
   /** `${billerId}:${last4}` */
   cardKey?: string;
   cardId?: string;
+  /** User agreed to automatic once-per-cycle bill fetching for this card. */
+  autoFetchConsent?: boolean;
 }
 
 /** Server-side cached bill for one card (rupees). */
@@ -186,7 +188,7 @@ export interface CardBill {
   lastPaidAt: string | null;
 }
 
-export type CardFetchEligibilityReason = "OK" | "LOCKED_30_MIN" | "COOLDOWN" | "LADDER_EXHAUSTED" | "DEAD_CARD" | null;
+export type CardFetchEligibilityReason = "OK" | "CYCLE_LOCKED" | "NOT_DUE_YET" | "NO_CONSENT" | "RETRY_LIMIT" | "DEAD_CARD" | null;
 
 export interface CardFetchEligibility {
   canFetch: boolean;
@@ -504,4 +506,17 @@ export async function createReceiptPdfDownloadUrl(base64: string, filename?: str
   const base =
     process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ? getActiveBaseUrl() : BBPS_API_BASE_URL;
   return `${base.replace(/\/+$/, '')}/bbps/receipt-pdf/${encodeURIComponent(response.token)}`;
+}
+
+/** Consent for automatic once-per-cycle bill fetch (there is no manual fetch). */
+export async function setCardAutoFetch(cardKey: string, enabled: boolean): Promise<boolean> {
+  try {
+    const res = await bbpsRequest<{ success?: boolean }>('/bbps/card-bills/auto-fetch', {
+      method: 'PATCH',
+      body: JSON.stringify({ cardKey, enabled }),
+    });
+    return !!res?.success;
+  } catch {
+    return false;
+  }
 }

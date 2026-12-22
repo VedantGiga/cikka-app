@@ -1,10 +1,10 @@
 import '@/utils/applyGlobalFont';
 import type { AppCardItem } from '@/context/CardContext';
-import { formatLastFetchedAgo, getCardFetchUi } from '@/services/cardRefetch.service';
+import { daysUntilDue } from '@/services/cardRefetch.service';
+import { parseIndianBankDate } from '@/utils/dateParser';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   StyleSheet,
@@ -15,7 +15,6 @@ import {
 import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
-import { hitSlopFor } from '@/constants/touch';
 interface CikkaPayFlightControlsProps {
   onPayBill: () => void;
   onSchedule?: () => void;
@@ -32,10 +31,34 @@ interface CikkaPayFlightControlsProps {
   minDue?: string;
   billNumber?: string;
   last4?: string;
-  onFetchDue?: () => Promise<any> | void;
   fetchCard?: AppCardItem | null;
-  onDevAdvance1Day?: () => void;
+  lastPaidAmount?: number;
 }
+
+const parseRupeesValue = (raw?: string | number | null): number => {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  const n = parseFloat(String(raw ?? '').replace(/[₹,\s]/g, ''));
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+};
+
+const formatDisplayDueDate = (card?: AppCardItem | null): string => {
+  if (!card) return '';
+  if (card.dueDate && card.dueDate.trim()) return card.dueDate.trim();
+  let d: Date | null = null;
+  if (card.dueDateIso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(card.dueDateIso);
+    if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    else d = parseIndianBankDate(card.dueDateIso);
+  } else if (
+    typeof card.dueYear === 'number' &&
+    typeof card.dueMonthIdx === 'number' &&
+    typeof card.dueDay === 'number'
+  ) {
+    d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+  }
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+};
 
 export function CikkaPayFlightControls({
   onPayBill,
@@ -50,22 +73,9 @@ export function CikkaPayFlightControls({
   minDue,
   billNumber,
   last4,
-  onFetchDue,
   fetchCard,
-  onDevAdvance1Day,
+  lastPaidAmount,
 }: CikkaPayFlightControlsProps) {
-  const [fetchingDue, setFetchingDue] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const fetchUi = fetchCard ? getCardFetchUi(fetchCard, nowMs) : { state: 'eligible' as const };
-  const isExhausted = fetchUi.state === 'exhausted' || fetchUi.state === 'dead';
-  const isCooldown = fetchUi.state === 'cooldown' || fetchUi.state === 'locked';
-  const lastFetchedLabel = formatLastFetchedAgo(fetchCard?.lastFetchedAt, nowMs);
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
   const isCompactTabletHeight = isTablet && winHeight < 860;
@@ -93,6 +103,30 @@ export function CikkaPayFlightControls({
       : last4
         ? `•••• ${last4}`
         : 'Not generated';
+
+  // Status banner above Total Due / Minimum Due:
+  // - Paid (remaining due <= 0): show nothing
+  // - Remaining and past due date: show "Bill overdue"
+  // - Otherwise: show due date and last bill amount paid by the user (when known)
+  const numericDue =
+    typeof fetchCard?.billAmount === 'number'
+      ? Math.max(0, fetchCard.billAmount)
+      : parseRupeesValue(displayTotalDue);
+  const daysLeft = fetchCard ? daysUntilDue(fetchCard) : null;
+  const isPaid = numericDue <= 0;
+  const isOverdue = !isPaid && daysLeft !== null && daysLeft < 0;
+  const dueDateLabel = !isPaid && !isOverdue ? formatDisplayDueDate(fetchCard) : '';
+  const resolvedLastPaid =
+    typeof lastPaidAmount === 'number' && lastPaidAmount > 0
+      ? lastPaidAmount
+      : typeof fetchCard?.lastPaidAmount === 'number' && fetchCard.lastPaidAmount > 0
+        ? fetchCard.lastPaidAmount
+        : 0;
+  const lastPaidLabel =
+    !isPaid && !isOverdue && resolvedLastPaid > 0
+      ? `₹${resolvedLastPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+      : '';
+  const showBillStatus = isOverdue || Boolean(dueDateLabel) || Boolean(lastPaidLabel);
 
   // Fluid fallback entrance animation if progressAnim is not passed
   const slideAnim = useState(() => new Animated.Value(0))[0];
@@ -156,85 +190,50 @@ export function CikkaPayFlightControls({
 
   const effectiveOpacity = progressAnim ? 1 : fadeAnim;
 
-  const handleFetchDuePress = async () => {
-    if (fetchingDue || !onFetchDue || isCooldown || isExhausted) return;
-    setFetchingDue(true);
-    try {
-      await onFetchDue();
-    } finally {
-      setFetchingDue(false);
-      setNowMs(Date.now());
-    }
-  };
-
   return (
     <Animated.View style={[styles.container, { opacity: effectiveOpacity }]}>
-      {/* 0. Fetch Due / Due Cooldown Button + Red Last Fetched Time */}
-      {onFetchDue || lastFetchedLabel ? (
+      {/* 0. Bill Status: nothing when paid, "Bill overdue" when remaining past due date, else due date & last paid amount */}
+      {showBillStatus ? (
         <Animated.View
           style={[
-            styles.fetchDueWrap,
+            styles.billStatusWrap,
             isTablet && { maxWidth: Math.round(480 * tScale) },
             { transform: [{ translateY: dueTranslateY }] },
           ]}
         >
-          {onFetchDue && !isExhausted ? (
-            <TouchableOpacity hitSlop={hitSlopFor(30)}
+          {isOverdue ? (
+            <View
               style={[
-                styles.fetchDuePillBtn,
-                isCooldown && styles.fetchDuePillBtnCooldown,
+                styles.overdueBadge,
                 isTablet && {
-                  height: Math.round(32 * tScale),
-                  paddingHorizontal: Math.round(10 * tScale),
-                  gap: Math.round(6 * tScale),
+                  paddingHorizontal: Math.round(14 * tScale),
+                  paddingVertical: Math.round(6 * tScale),
                 },
               ]}
-              activeOpacity={isCooldown ? 1 : 0.75}
-              disabled={fetchingDue || isCooldown}
-              onPress={handleFetchDuePress}
             >
-              {fetchingDue ? (
-                <ActivityIndicator size="small" color="#0f172a" />
-              ) : (
-                <Svg
-                  width={isTablet ? Math.round(13.5 * tScale) : 13.5}
-                  height={isTablet ? Math.round(13.5 * tScale) : 13.5}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={isCooldown ? '#64748b' : '#0f172a'}
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <Polyline points="23 4 23 10 17 10" />
-                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </Svg>
-              )}
-              <Text
-                style={[
-                  styles.fetchDuePillText,
-                  isCooldown && styles.fetchDuePillTextCooldown,
-                  isTablet && { fontSize: Math.round(13.5 * tScale) },
-                ]}
-              >
-                {fetchingDue ? 'Fetching Due...' : isCooldown ? 'Due Cooldown' : 'Fetch Due'}
+              <Text style={[styles.overdueText, isTablet && { fontSize: Math.round(13 * tScale) }]}>
+                Bill overdue
               </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {lastFetchedLabel ? (
-            __DEV__ && onDevAdvance1Day ? (
-              <TouchableOpacity activeOpacity={0.7} onPress={onDevAdvance1Day}>
-                <Text style={[styles.lastFetchedRedText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-                  {lastFetchedLabel}
+            </View>
+          ) : (
+            <View style={styles.billStatusRow}>
+              {dueDateLabel ? (
+                <Text style={[styles.billStatusText, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>
+                  Due <Text style={styles.billStatusValue}>{dueDateLabel}</Text>
                 </Text>
-              </TouchableOpacity>
-            ) : (
-              <Text style={[styles.lastFetchedRedText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-                {lastFetchedLabel}
-              </Text>
-            )
-          ) : null}
+              ) : null}
+              {dueDateLabel && lastPaidLabel ? (
+                <Text style={[styles.billStatusDot, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>
+                  •
+                </Text>
+              ) : null}
+              {lastPaidLabel ? (
+                <Text style={[styles.billStatusText, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>
+                  Last paid <Text style={styles.billStatusValue}>{lastPaidLabel}</Text>
+                </Text>
+              ) : null}
+            </View>
+          )}
         </Animated.View>
       ) : null}
 
@@ -521,38 +520,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
-  fetchDueWrap: {
+  billStatusWrap: {
     width: '100%',
     maxWidth: 372,
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
   },
-  fetchDuePillBtn: {
-    height: 30,
-    paddingHorizontal: 8,
-    backgroundColor: 'transparent',
+  overdueBadge: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  overdueText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#dc2626',
+    letterSpacing: 0.1,
+  },
+  billStatusRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  fetchDuePillBtnCooldown: {
-    opacity: 0.72,
-  },
-  fetchDuePillText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0f172a',
-    letterSpacing: 0.1,
-  },
-  fetchDuePillTextCooldown: {
-    color: '#64748b',
-  },
-  lastFetchedRedText: {
-    fontSize: 11.5,
+  billStatusText: {
+    fontSize: 12.5,
     fontWeight: '600',
     color: '#64748b',
-    textAlign: 'center',
+  },
+  billStatusValue: {
+    fontWeight: '700',
+    color: '#0f172a',
+    fontVariant: ['tabular-nums'],
+  },
+  billStatusDot: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#94a3b8',
   },
   dueSummaryCard: {
     width: '100%',

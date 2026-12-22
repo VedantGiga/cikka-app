@@ -30,7 +30,7 @@ import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import { CardArtLayer } from '@/components/card/LifestyleCardArt';
 import { useSafeTimeout } from '@/hooks/useSafeTimeout';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getMatchingCardArts, type CardArtVariant } from '@/constants/cardArtLibrary';
+import { bankIdFromName, filterCardArtLibrary, type CardArtVariant } from '@/constants/cardArtLibrary';
 import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 import { resolveCardContrast, textHaloForInk, withAlpha } from '@/utils/cardContrast';
 
@@ -44,12 +44,15 @@ const NETWORK_LABEL: Record<string, string> = {
   RUPAY: 'RuPay',
   AMEX: 'American Express',
   DINERS: 'Diners Club',
+  MAESTRO: 'Maestro',
+  JCB: 'JCB',
+  UNIONPAY: 'UnionPay',
 };
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView);
 
 interface CarouselVariantCardProps {
-  variant: CardArtVariant;
+  variant: CardArtVariant & { popular?: boolean };
   index: number;
   cardW: number;
   cardH: number;
@@ -269,6 +272,8 @@ export interface CardVariantPickerSheetProps {
   bankId?: string | null;
   /** Detected card type from the IIN lookup (credit | debit | prepaid | unknown). */
   cardType?: string | null;
+  /** consumer | business, from the card-number lookup (hides designs of the other kind). */
+  subType?: string | null;
   /** Art ids other users with this card picked most, shown first. */
   suggestedArtIds?: string[];
   last4?: string;
@@ -289,6 +294,7 @@ export function CardVariantPickerSheet({
   network,
   bankId,
   cardType,
+  subType,
   suggestedArtIds,
   last4,
   currentArtId,
@@ -299,16 +305,48 @@ export function CardVariantPickerSheet({
   const insets = useSafeAreaInsets();
   const later = useSafeTimeout();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
-  const allVariants = useMemo(() => getMatchingCardArts(bankName, network), [bankName, network]);
   const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const resolvedBankId = bankId || bankIdFromName(bankName);
+
+  const baseFilter = useMemo(
+    () =>
+      filterCardArtLibrary({
+        bankId: resolvedBankId,
+        network,
+        cardType,
+        subType,
+        suggestions: suggestedArtIds,
+        showAll,
+      }),
+    [resolvedBankId, network, cardType, subType, suggestedArtIds, showAll]
+  );
+
+  const filteredResult = useMemo(
+    () =>
+      filterCardArtLibrary({
+        bankId: resolvedBankId,
+        network,
+        cardType,
+        subType,
+        suggestions: suggestedArtIds,
+        query,
+        showAll,
+      }),
+    [resolvedBankId, network, cardType, subType, suggestedArtIds, query, showAll]
+  );
+
+  const allVariants = baseFilter.variants;
+  const filteredVariants = filteredResult.variants;
+  const hiddenCount = baseFilter.hiddenCount;
+  const bankTotal = baseFilter.bankTotal;
   const [selected, setSelected] = useState<string | undefined>(currentArtId);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const filteredVariants = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allVariants;
-    return allVariants.filter((v) => v.name.toLowerCase().includes(q));
-  }, [allVariants, query]);
+  // Never carry "show all" across cards or sheet re-opens: each card starts with the BIN-filtered view.
+  useEffect(() => {
+    setShowAll(false);
+  }, [visible, resolvedBankId, network, cardType]);
 
   const sheetWidth = Math.min(winWidth - 28, 500);
   const cardW = Math.min(256, Math.round(sheetWidth * 0.64));
@@ -358,16 +396,18 @@ export function CardVariantPickerSheet({
     return () => clearTimeout(t);
   }, [visible, currentArtId, allVariants, snapInterval, sheetY, backdropOpacity, scrollX, winHeight]);
 
-  // Reset carousel to index 0 when search query changes
+  // Reset carousel to index 0 when search query or showAll filter changes
   useEffect(() => {
     if (!visible) return;
-    setActiveIndex(0);
-    scrollX.value = 0;
+    const keptIdx = selected ? filteredVariants.findIndex((v) => v.artId === selected) : -1;
+    const nextIdx = keptIdx >= 0 ? keptIdx : 0;
+    setActiveIndex(nextIdx);
+    scrollX.value = nextIdx * snapInterval;
     if (filteredVariants.length > 0) {
-      setSelected(filteredVariants[0].artId);
+      setSelected(filteredVariants[nextIdx].artId);
     }
-    scrollRef.current?.scrollTo({ x: 0, animated: false });
-  }, [query, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+    scrollRef.current?.scrollTo({ x: nextIdx * snapInterval, animated: false });
+  }, [query, showAll, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateIndexFromScroll = useCallback(
     (idx: number) => {
@@ -639,6 +679,11 @@ export function CardVariantPickerSheet({
                     <Text style={styles.selectedName} numberOfLines={1}>
                       {activeVariant?.name || 'Select a design'}
                     </Text>
+                    {activeVariant?.popular ? (
+                      <View style={styles.popularPill}>
+                        <Text style={styles.popularPillText}>Popular for your card</Text>
+                      </View>
+                    ) : null}
                     <Text style={styles.selectedHint}>
                       {filteredVariants.length > 1
                         ? `${Math.min(activeIndex + 1, filteredVariants.length)} of ${filteredVariants.length} · Swipe or tap to preview`
@@ -687,16 +732,26 @@ export function CardVariantPickerSheet({
               ) : (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>
-                    {query.trim() ? 'No matching designs' : 'No designs yet'}
+                    {query.trim()
+                      ? 'No matching designs'
+                      : hiddenCount > 0
+                        ? `No ${networkLabel || 'matching'} designs found`
+                        : 'No designs yet'}
                   </Text>
                   <Text style={styles.emptyText}>
                     {query.trim()
                       ? `Nothing matched "${query.trim()}". Try a different name.`
-                      : `We don't have ${bankName || 'this bank'}'s card designs yet. You can still style your card your way.`}
+                      : hiddenCount > 0
+                        ? `We have ${bankTotal} ${bankName || 'bank'} designs, but none matched the detected card network/type.`
+                        : `We don't have ${bankName || 'this bank'}'s card designs yet. You can still style your card your way.`}
                   </Text>
                   {query.trim() ? (
                     <TouchableOpacity style={styles.clearFilterBtn} onPress={() => setQuery('')}>
                       <Text style={styles.clearFilterBtnText}>Show all designs</Text>
+                    </TouchableOpacity>
+                  ) : hiddenCount > 0 ? (
+                    <TouchableOpacity style={styles.clearFilterBtn} onPress={() => setShowAll(true)}>
+                      <Text style={styles.clearFilterBtnText}>Show all {bankTotal} designs</Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -831,6 +886,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  filterMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  filterMetaText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  filterMetaLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#7C3AED',
+  },
+  popularPill: {
+    marginTop: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+    backgroundColor: '#F3E8FF',
+  },
+  popularPillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#7C3AED',
   },
   carouselBleed: {
     marginHorizontal: -22,

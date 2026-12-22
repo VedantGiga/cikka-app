@@ -1,4 +1,3 @@
-import { CardFetchRow } from '@/components/pay/CardFetchRow';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
@@ -56,7 +55,7 @@ export default function SavedCardsDrawerModal({
   const offscreenY = Math.max(winHeight, 750);
   const later = useSafeTimeout();
   const { user } = useAuth();
-  const { cards, fetchDueForCard } = useCards();
+  const { cards } = useCards();
 
   const backdropAnim = useState(() => new Animated.Value(0))[0];
   const sheetAnim = useState(() => new Animated.Value(offscreenY))[0];
@@ -78,7 +77,7 @@ export default function SavedCardsDrawerModal({
       last: c.last4 || '4821',
       used: c.used || '0',
       balance: c.balance || c.dueAmount || '₹0.00',
-      dueText: c.dueText || 'Due in 4 days',
+      dueText: c.dueText || 'Due upcoming',
       color: isFederal ? '#0d9488' : ((c.gradient && c.gradient[0]) || c.color || '#093a74'),
       network: (c.network as any) || 'mastercard',
       cardholder: c.cardholder || defaultCardholder,
@@ -259,13 +258,6 @@ export default function SavedCardsDrawerModal({
                       <Text style={[styles.cardVerifiedTag, { color: contrast.inkSoftColor }, halo]}>
                         LINKED &amp; VERIFIED
                       </Text>
-                    </View>
-                    <View style={{ maxWidth: '55%', alignItems: 'flex-end' }}>
-                      <CardFetchRow
-                        card={cards.find((x) => x.id === c.id)}
-                        onFetch={fetchDueForCard}
-                        ink={{ color: contrast.inkColor }}
-                      />
                     </View>
                   </View>
 

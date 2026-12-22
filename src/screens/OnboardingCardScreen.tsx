@@ -266,7 +266,7 @@ export default function OnboardingCardScreen({
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
     let parsedDueDate: Date | null = null;
-    let dueText = 'No dues';
+    let dueText = 'Due upcoming';
 
     const parseIndianBankDate = (dateStr: string): Date | null => {
       if (!dateStr) return null;
@@ -349,7 +349,7 @@ export default function OnboardingCardScreen({
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
           if (numAmt === 0) {
-            dueText = 'No dues';
+            dueText = 'Due upcoming';
           } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
@@ -500,9 +500,9 @@ export default function OnboardingCardScreen({
 
     console.log(`[OnboardingCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
-    // ADD_CARD fetch goes through the counted server path (enforces lock/ladder, logs the Setu call, caches the bill).
+    // ADD_CARD fetch goes through the counted server path (enforces the once-per-cycle rule, logs the Setu call, caches the bill).
     // Fallback deadline already armed at submit (LINKING_DEADLINE_MS).
-    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
+    const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse, autoFetchConsent: true });
     // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
     if (!safetyTimerRef.current) return;
     // A card is added only with a real bill from the issuer. "ok" without a bill (server cooldown after an
@@ -874,7 +874,7 @@ export default function OnboardingCardScreen({
             <View style={styles.safeguardRow}>
               <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
               <Text style={styles.safeguardText}>
-                We only need your bank and last 4 digits. We never ask for your full card number.
+                We only need your bank and last 4 digits. By continuing, you allow Cikka to fetch this card's bill once every billing cycle and remind you before it is due.
               </Text>
             </View>
           </Animated.View>
