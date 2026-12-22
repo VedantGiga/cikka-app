@@ -177,42 +177,55 @@ const renderGenieIcon = (iconName: string) => {
   }
 };
 
-const renderTabIcon = (index: number, color: string, size = 24) => {
+const FRAME_COLOR = '#312E3F';
+
+const renderTabIcon = (index: number, color: string, size = 24, filled = false) => {
   switch (index) {
     case 0:
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
-          <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
-          <Path d="M19 8V4.5h-2.5v2.4" />
+          <Path d="M19 8V4.5h-2.5v2.4" fill={filled ? color : 'none'} />
+          <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" fill={filled ? color : 'none'} />
+          {filled ? (
+            <Path d="M9.5 22V13.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V22" fill="#ffffff" stroke="none" />
+          ) : (
+            <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
+          )}
         </Svg>
       );
     case 1:
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-          <Rect x="2" y="5" width="20" height="14" rx="3" />
-          <Line x1="2" y1="10" x2="22" y2="10" />
-          <Circle cx="6.5" cy="14.5" r="1.5" fill={color} />
-          <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
-          <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
+          <Rect x="2" y="5" width="20" height="14" rx="3" fill={filled ? color : 'none'} />
+          <Line x1="2" y1="10" x2="22" y2="10" stroke={filled ? '#ffffff' : color} />
+          <Circle cx="6.5" cy="14.5" r="1.5" fill={filled ? '#ffffff' : color} stroke="none" />
+          <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" stroke={filled ? '#ffffff' : color} strokeDasharray="1 1" />
+          <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" stroke={filled ? '#ffffff' : color} />
         </Svg>
       );
     case 2:
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M6 8h12l1.5 12H4.5L6 8z" />
           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-          <Circle cx="12" cy="14" r="1.5" fill={color} />
+          <Path d="M6 8h12l1.5 12H4.5L6 8z" fill={filled ? color : 'none'} />
+          <Circle cx="12" cy="14" r="1.5" fill={filled ? '#ffffff' : color} stroke="none" />
         </Svg>
       );
     case 3:
     default:
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-          <Rect x="3" y="8" width="18" height="4" rx="1" />
-          <Path d="M12 8v13" />
-          <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
           <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+          <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" fill={filled ? color : 'none'} />
+          <Rect x="3" y="8" width="18" height="4" rx="1" fill={filled ? color : 'none'} />
+          {filled ? (
+            <>
+              <Line x1="3" y1="12" x2="21" y2="12" stroke="#ffffff" strokeWidth={1.5} />
+              <Path d="M12 7.5v14.5" stroke="#ffffff" strokeWidth={1.8} />
+            </>
+          ) : (
+            <Path d="M12 8v13" />
+          )}
         </Svg>
       );
   }
@@ -385,10 +398,10 @@ const NavTabIconCell = React.memo<NavTabIconCellProps>(({
     <Reanimated.View style={[styles.tabBtnWrap, wrapStyle]} pointerEvents="none">
       <View style={styles.tabBtn}>
         <Reanimated.View style={[styles.iconOverlay, inactiveIconStyle]}>
-          {renderTabIcon(index, '#a19fb0', iconSize)}
+          {renderTabIcon(index, '#a19fb0', iconSize, false)}
         </Reanimated.View>
         <Reanimated.View style={[styles.iconOverlay, activeIconStyle]}>
-          {renderTabIcon(index, '#343142', iconSize)}
+          {renderTabIcon(index, FRAME_COLOR, iconSize, true)}
         </Reanimated.View>
       </View>
     </Reanimated.View>
