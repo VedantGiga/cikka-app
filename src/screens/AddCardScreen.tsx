@@ -555,8 +555,10 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
     // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
     if (!safetyTimerRef.current) return;
-    if (outcome.ok) finishCardAddition(outcome.billData, outcome.extra);
-    else handleCardFetchError(outcome.reason);
+    // A card is added only with a real bill from the issuer. "ok" without a bill (server cooldown after an
+    // earlier failed attempt) is not a success, so it is not added as a bill-less card.
+    if (outcome.ok && outcome.billData) finishCardAddition(outcome.billData, outcome.extra);
+    else handleCardFetchError(outcome.ok ? 'FETCH_COOLDOWN' : outcome.reason);
   };
 
   const handleCardFetchError = (reason?: string) => {

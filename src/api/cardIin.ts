@@ -66,11 +66,11 @@ export async function lookupCardIin(iin: string): Promise<IinLookupResult> {
 }
 
 /** Best effort: records which variant was picked. Never throws, never awaited by the UI. */
-export function recordVariantChoice(iin: string, artId: string): void {
+export function recordVariantChoice(iin: string, artId: string, ticket?: string): void {
   if (!IIN_RE.test(iin) || !artId) return;
   apiRequest('/cards/variant-choice', {
     method: 'POST',
-    body: JSON.stringify({ iin, artId }),
+    body: JSON.stringify({ iin, artId, ...(ticket ? { ticket } : {}) }),
     timeoutMs: 8000,
   }).catch(() => { });
 }
@@ -94,4 +94,23 @@ export function syncCardNetwork(cardId: string, network?: 'visa' | 'mastercard' 
     body: JSON.stringify({ network }),
     timeoutMs: 8000,
   }).catch(() => { });
+}
+
+export type ArtUnlockResult =
+  | { ok: true; bankId: string; network: IinNetwork; allowedArtIds: string[]; ticket: string }
+  | { ok: false; code: string };
+
+/** Card Art unlock without tokenisation. PCI: ONLY the first 6 and last 4 digits are sent, never the full number. */
+export async function verifyArtUnlock(bin6: string, last4: string): Promise<ArtUnlockResult> {
+  try {
+    const res = await apiRequest<any>('/cards/art-unlock/verify', {
+      method: 'POST',
+      body: JSON.stringify({ bin6, last4 }),
+      timeoutMs: 10000,
+    });
+    if (!res?.success) return { ok: false, code: 'FAILED' };
+    return { ok: true, bankId: String(res.bankId), network: (res.network || 'UNKNOWN') as IinNetwork, allowedArtIds: res.allowedArtIds || [], ticket: String(res.ticket) };
+  } catch (err: any) {
+    return { ok: false, code: String(err?.body?.code || err?.code || 'FAILED') };
+  }
 }

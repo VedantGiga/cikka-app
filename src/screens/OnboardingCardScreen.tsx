@@ -505,18 +505,36 @@ export default function OnboardingCardScreen({
     const outcome = await fetchBillForNewCard({ billerId: bankMeta.billerId, last4: cleanLast4, mobileNumber: phoneToUse });
     // The deadline already handled this attempt (error modal / card added without a bill): ignore the late result.
     if (!safetyTimerRef.current) return;
-    if (outcome.ok) finishCardAddition(outcome.billData, outcome.extra);
-    else handleCardFetchError(outcome.reason);
+    // A card is added only with a real bill from the issuer. "ok" without a bill (server cooldown after an
+    // earlier failed attempt) is not a success, so it is not added as a bill-less card.
+    if (outcome.ok && outcome.billData) finishCardAddition(outcome.billData, outcome.extra);
+    else handleCardFetchError(outcome.ok ? 'FETCH_COOLDOWN' : outcome.reason);
   };
 
+  // No fallback: a card is only added when the issuer bill fetch really succeeded (or the issuer says
+  // there is genuinely nothing due). Any other outcome shows the "couldn't find this card" modal and the
+  // user can correct the details or try again. Same behaviour as the Add Card screen.
   const handleCardFetchError = (reason?: string) => {
-    console.warn('[OnboardingCard] Card fetch fallback -> continuing onboarding after animation:', reason);
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
     if (cancelledByUserRef.current) return;
-    finishCardAddition();
+    if (reason && /no.?bill.?due|no.?bills.?due|no.?outstanding|already.?paid|zero.?due|no.?amount.?due/i.test(reason)) {
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
+      return;
+    }
+    console.warn('[OnboardingCard] Card fetch failed, card not added:', reason);
+    hasCompletedLinkingRef.current = false;
+    cardAddedReadyRef.current = false;
+    animationCompletedRef.current = false;
+    pendingCardholderRef.current = undefined;
+    setProxySessionUrl(null);
+    setReflectingModalVisible(false);
+    setIsSubmitting(false);
+    setIsFetchingBill(false);
+    setCardModalType('not_found');
+    setDuplicateModalVisible(true);
   };
 
   const handleCloseReflectingModal = () => {

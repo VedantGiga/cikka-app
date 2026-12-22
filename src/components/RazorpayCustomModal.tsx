@@ -394,6 +394,9 @@ export const RazorpayCustomBridge = React.forwardRef<
   const NativeWebViewComponent = getNativeWebView();
   const webViewRef = useRef<any>(null);
   const bridgeReadyRef = useRef(false);
+  // URL of the page currently shown in the payment WebView (main frame only). A 5xx from anything else on the page
+  // (analytics beacon, font, image) must not abort a payment.
+  const mainFrameUrlRef = useRef('');
   const pendingCreateDataRef = useRef<Record<string, any> | null>(null);
   const webRzpRef = useRef<any>(null);
   const verifyExtraRef = useRef<Record<string, any>>({});
@@ -627,8 +630,11 @@ export const RazorpayCustomBridge = React.forwardRef<
           razorpay_order_id: serverOrderId,
           razorpay_payment_id: resp.razorpay_payment_id,
           razorpay_signature: resp.razorpay_signature,
+          // verifyExtra (last4, amount_paise, save_card, checkout payload...) belongs in the request BODY.
+          // It used to be passed as the 3rd argument (retry options), so the server never received it.
+          ...(verifyExtraRef.current || {}),
         },
-        verifyExtraRef.current
+        { onProcessing: () => setStatusText(PAYMENT_CONFIRMING_MESSAGE) }
       );
       setChallengeVisible(false);
       setVerifying(false);
@@ -1348,6 +1354,7 @@ export const RazorpayCustomBridge = React.forwardRef<
             onMessage={(e: any) => handleBridgeMessage(e.nativeEvent.data)}
             onShouldStartLoadWithRequest={(req: any) => {
               const url = String(req?.url || '');
+              if (req?.isTopFrame !== false && /^https?:/i.test(url)) mainFrameUrlRef.current = url.split('#')[0];
               if (isUpiIntentScheme(url)) {
                 launchUpiAppUrl(url, preferredUpiAppRef.current).then((opened) => {
                   if (opened) markUpiLaunched();
@@ -1379,7 +1386,14 @@ export const RazorpayCustomBridge = React.forwardRef<
             }}
             onHttpError={(e: any) => {
               const code = e?.nativeEvent?.statusCode;
+              const failedUrl = String(e?.nativeEvent?.url || '').split('#')[0];
               if (code && code >= 500) {
+                // Only the page the buyer is looking at can fail the payment; ignore 5xx from background requests.
+                if (mainFrameUrlRef.current && failedUrl && failedUrl !== mainFrameUrlRef.current) {
+                  console.warn('[RazorpayCustomModal] ignoring HTTP', code, 'from sub-resource', failedUrl.slice(0, 120));
+                  return;
+                }
+                console.warn('[RazorpayCustomModal] bank page HTTP', code, failedUrl.slice(0, 160));
                 setChallengeVisible(false);
                 setVerifying(false);
                 setCardFormMode(false);

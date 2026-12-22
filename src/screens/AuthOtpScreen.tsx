@@ -1,6 +1,7 @@
 import { CikkaToastAlert } from '@/components/CikkaComponents';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
+import { useSmsOtpAutofill, logSmsRetrieverHash } from '../hooks/useSmsOtpAutofill';
 import {
   ActivityIndicator,
   Animated,
@@ -38,6 +39,16 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
 
   // OTP input starts empty so user enters their code
   const [otp, setOtp] = useState<string>('');
+
+  // Android: fill the code from the SMS automatically (SMS Retriever; no SMS permission needed).
+  const [resendCount, setResendCount] = useState(0);
+  useSmsOtpAutofill((code) => {
+    setOtp(code);
+    inputRef.current?.focus();
+  }, true, 6, resendCount);
+  useEffect(() => {
+    if (__DEV__) logSmsRetrieverHash();
+  }, []);
 
   // 2 minutes countdown logic (120 seconds)
   const [countdown, setCountdown] = useState(120);
@@ -106,6 +117,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
 
   const handleResend = () => {
     setCountdown(120); // Reset to 2 minutes
+    setResendCount((n) => n + 1);
     setCanResend(false);
     setOtp('');
     setToastMsg('New verification code sent.');
@@ -187,7 +199,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                 </>
               ) : (
                 <>
-                  We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
+                  We've sent a 6-digit code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
                 </>
               )}
             </Text>

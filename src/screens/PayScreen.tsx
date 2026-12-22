@@ -72,7 +72,8 @@ import { getCardDueStatus, isCardTokenized, normalizeCardNetwork, useCards } fro
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import type { RazorpayOrderInfo } from '@/services/razorpayCheckout';
 import type { TestCardArt } from '@/utils/cardBin';
-import { recordVariantChoice, syncCardNetwork, toAppNetwork, type CardIinInfo } from '@/api/cardIin';
+import { lookupCardIin, recordVariantChoice, syncCardNetwork, toAppNetwork, verifyArtUnlock, type CardIinInfo } from '@/api/cardIin';
+import { luhnValid } from '@/utils/cardBin';
 import { bankIdFromName } from '@/constants/cardArtLibrary';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -467,7 +468,7 @@ export default function PayScreen({
   const currentCard = cards[currentCardIdx];
   const currentGlobalCard = globalCards.find((g) => g.id === currentCard?.id);
   // Card Art is unlocked by a real Razorpay token, or (TEMPORARY) by a Card Art test card.
-  const isCurrentCardSaved = isCardTokenized(currentGlobalCard) || !!currentGlobalCard?.testCardArt;
+  const isCurrentCardSaved = isCardTokenized(currentGlobalCard) || !!currentGlobalCard?.testCardArt || !!currentGlobalCard?.artUnlocked;
 
   // ── Save Card for 1-Tap Payments (Razorpay tokenisation) & Card Art ──
   const [saveSheetVisible, setSaveSheetVisible] = useState(false);
@@ -550,63 +551,43 @@ export default function PayScreen({
   const handleCardArtRef = useRef(handleCardArt);
   handleCardArtRef.current = handleCardArt;
 
-  const handleSaveCardContinue = async () => {
-    if (!currentCard) return;
-    if (!cardFormBridgeRef.current || !rzpKeyId) {
-      setSaveError(null);
-      setSaveBusy(true);
-      const key = rzpKeyId || (await fetchRzpKey());
-      if (key && key !== rzpKeyId) setRzpKeyId(key);
-      const ready = key ? await waitForCardForm() : false;
-      setSaveBusy(false);
-      if (!ready) {
-        setSaveError(
-          key
-            ? 'Could not open the card form. Please try again.'
-            : 'Could not reach Cikka payments. Check your internet connection and try again.'
-        );
-        return;
-      }
-    }
-    if (!cardFormBridgeRef.current) return;
-    const last4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
-    tokenizeCardRef.current = { id: currentCard.id, last4 };
-    setCardIin(null);
-    setSaveSheetVisible(false);
-    setForceHideNav(true);
-    cardFormBridgeRef.current.openCardForm({
-      amountRupees: 1,
-      submitLabel: 'Save card',
-      title: 'Add card details',
-      lockedBank: { name: currentGlobalCard?.bankName || currentCard.name || 'Card', last4 },
-      forceSaveCard: true,
-      email: (user as any)?.email || '',
-      contact: user?.phone || '',
-      defaultName: (currentCard.cardholder || user?.name || '').toUpperCase(),
-      verifyExtra: { last4 },
-      onTestCard: handleTestCardArt,
-      onIinInfo: (iin) => setCardIin(iin),
-      onRequestOrder: async (): Promise<RazorpayOrderInfo> => {
-        const res = await apiRequest<{
-          success: boolean;
-          order_id: string;
-          key_id: string;
-          amount: number;
-          currency?: string;
-          customer_id?: string | null;
-          error?: string;
-        }>('/cards/tokenize/order', { method: 'POST', body: JSON.stringify({ last4, consent: true }) });
-        if (!res?.success || !res.order_id) throw new Error(res?.error || 'Could not save the card. Please try again.');
-        return {
-          order_id: res.order_id,
-          key_id: res.key_id,
-          amount: res.amount,
-          currency: res.currency || 'INR',
-          customer_id: res.customer_id || null,
-        };
-      },
-    });
+  /** Card Art unlock: no payment, no bank page. Only first 6 + last 4 digits go to our server. */
+  const ART_UNLOCK_ERRORS: Record<string, string> = {
+    BILL_NOT_VERIFIED: 'Fetch this card\u2019s bill once first, then unlock Card Art.',
+    BIN_MISMATCH: 'This number does not match the card you unlocked earlier.',
+    NOT_CREDIT_CARD: 'Card Art is available for credit cards only.',
+    BANK_MISMATCH: 'This number does not belong to the bank of this card.',
+    BANK_UNSUPPORTED: 'Card Art is not available for this bank yet.',
+    IIN_NOT_FOUND: 'We could not recognise this card number.',
+    IIN_UNAVAILABLE: 'Card lookup is unavailable right now. Please try again.',
   };
+  const handleSaveCardContinue = async (cardNumber: string) => {
+    if (!currentCard) return;
+    const digits = String(cardNumber || '').replace(/\D/g, '');
+    const last4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+    setSaveError(null);
+    if (digits.length < 13 || !luhnValid(digits)) return setSaveError('Enter a valid card number.');
+    if (digits.slice(-4) !== last4) return setSaveError(`This number does not end in ${last4}.`);
+    setSaveBusy(true);
+    const bin6 = digits.slice(0, 6);
+    const res = await verifyArtUnlock(bin6, digits.slice(-4)); // the full number is dropped right after this line
+    if (!res.ok) {
+      setSaveBusy(false);
+      return setSaveError(ART_UNLOCK_ERRORS[res.code] || 'Could not unlock Card Art. Please try again.');
+    }
+    const info = await lookupCardIin(bin6);
+    setSaveBusy(false);
+    tokenizeCardRef.current = { id: currentCard.id, last4 };
+    artTicketRef.current = res.ticket;
+    setCardIin(info.status === 'ok' ? info.info : null);
+    const net = toAppNetwork(res.network);
+    await updateGlobalCard(currentCard.id, { artUnlocked: true, ...(net ? { network: net, tokenNetwork: net.toUpperCase() } : {}) });
+    syncCardNetwork(currentCard.id, net);
+    setSaveSheetVisible(false);
+    setVariantMode('pick');
+    setVariantSheetVisible(true);
+  };
+  const artTicketRef = useRef<string | null>(null);
 
   const handleTokenizeSuccess = async (result: { rawResponse?: any }) => {
     const target = tokenizeCardRef.current;
@@ -651,7 +632,7 @@ export default function PayScreen({
     if (!currentCard) return;
     const pending = pendingTestCard;
     const iin = cardIinRef.current;
-    if (iin?.iin) recordVariantChoice(iin.iin, artId); // fire-and-forget
+    if (iin?.iin) recordVariantChoice(iin.iin, artId, artTicketRef.current || undefined); // fire-and-forget
     await updateGlobalCard(currentCard.id, pending ? { artId, testCardArt: true } : { artId });
     clearCustomArt(currentCard.id);
     setVariantSheetVisible(false);
@@ -1491,7 +1472,7 @@ export default function PayScreen({
         last4={currentCard?.last4}
         busy={saveBusy}
         error={saveError}
-        onContinue={handleSaveCardContinue}
+        onContinue={(n) => { void handleSaveCardContinue(n); }}
         onClose={() => setSaveSheetVisible(false)}
       />
       {rzpKeyId ? (

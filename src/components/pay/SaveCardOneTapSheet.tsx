@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, TouchableOpacity, TextInput, TouchableWithoutFeedback, View } from 'react-native';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Polyline } from 'react-native-svg';
 import { UnlockCardArt3D, preloadUnlockCardArt } from './UnlockCardArt3D';
@@ -18,7 +18,7 @@ export interface SaveCardOneTapSheetProps {
   busy?: boolean;
   error?: string | null;
   /** Called only after the consent box is ticked. */
-  onContinue: () => void;
+  onContinue: (cardNumber: string) => void;
   onClose: () => void;
 }
 
@@ -26,7 +26,7 @@ export interface SaveCardOneTapSheetProps {
 export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onContinue, onClose }: SaveCardOneTapSheetProps) {
   const insets = useSafeAreaInsets();
   const { height: winHeight } = useWindowDimensions();
-  const [consent, setConsent] = useState(false);
+  const [number, setNumber] = useState('');
   // Slide is one UI-thread translate (no opacity on the big card: fading a shadowed view makes Android
   // redraw it off-screen every frame). The card is cached as a texture while it moves, and the art
   // only starts animating once the card has arrived, so just one thing moves at a time.
@@ -58,7 +58,7 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));
 
   useEffect(() => {
-    if (visible) setConsent(false);
+    if (visible) setNumber('');
   }, [visible]);
 
   const close = () => {
@@ -94,38 +94,34 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
 
           <Text style={styles.title}>Unlock Card Art</Text>
           <Text style={styles.desc}>
-            Add your card details once to see designs for your{' '}
+            Enter your card number to see designs for your{' '}
             <Text style={styles.descStrong}>{bankName || 'card'}</Text>
             {last4 ? <Text> ending <Text style={styles.descStrong}>{last4}</Text></Text> : null}.
           </Text>
 
-          <TouchableOpacity
-            style={styles.consentRow}
-            activeOpacity={0.8}
-            onPress={() => setConsent((v) => !v)}
-            disabled={busy}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: consent }}
-          >
-            <View style={[styles.checkbox, consent && styles.checkboxOn]}>
-              {consent ? (
-                <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="20 6 9 17 4 12" />
-                </Svg>
-              ) : null}
-            </View>
-            <Text style={styles.consentText}>Securely save this card as per RBI guidelines</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.fine}>₹1 is charged to verify your card and refunded instantly.</Text>
+          <TextInput
+            style={styles.numberInput}
+            value={number}
+            onChangeText={(t) => setNumber(t.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim())}
+            placeholder="Card number"
+            placeholderTextColor="#94a3b8"
+            keyboardType="number-pad"
+            maxLength={23}
+            editable={!busy}
+            autoComplete="off"
+            importantForAutofill="no"
+            textContentType="none"
+            secureTextEntry={false}
+          />
+          <Text style={styles.fine}>Only the first 6 and last 4 digits are checked. Nothing is charged and the full number is never stored.</Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.actions}>
             <TouchableOpacity
-              style={[styles.confirmBtn, (!consent || busy) && styles.confirmBtnDisabled]}
+              style={[styles.confirmBtn, (number.replace(/\D/g, '').length < 13 || busy) && styles.confirmBtnDisabled]}
               activeOpacity={0.88}
-              disabled={!consent || busy}
-              onPress={onContinue}
+              disabled={number.replace(/\D/g, '').length < 13 || busy}
+              onPress={() => { const n = number; setNumber(''); onContinue(n); }}
             >
               {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.confirmBtnText}>Continue</Text>}
             </TouchableOpacity>
@@ -161,6 +157,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '800', color: '#0f172a', letterSpacing: -0.3, marginBottom: 8, textAlign: 'center' },
   desc: { fontSize: 14, color: '#4b5563', lineHeight: 20, textAlign: 'center', fontWeight: '500' },
   descStrong: { fontWeight: '800', color: '#111827' },
+  numberInput: { alignSelf: 'stretch', marginTop: 20, height: 50, borderRadius: 14, borderWidth: 1.5, borderColor: '#e2e8f0', paddingHorizontal: 14, fontSize: 17, fontWeight: '700', color: '#0f172a', letterSpacing: 1.5 },
   consentRow: { flexDirection: 'row', gap: 10, marginTop: 20, alignItems: 'center', alignSelf: 'stretch' },
   checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
   checkboxOn: { backgroundColor: '#09090b', borderColor: '#09090b' },

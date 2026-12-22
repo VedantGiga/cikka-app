@@ -48,6 +48,8 @@ export interface AppCardItem {
   tokenNetwork?: string;
   /** TEMPORARY: Card Art was unlocked with a test card number (tokenisation skipped, no Razorpay token). */
   testCardArt?: boolean;
+  /** Card Art unlocked via server-verified first-6 + last-4 (no tokenisation). */
+  artUnlocked?: boolean;
   // ── Cached Setu bill (numeric source of truth; dueAmount/minDue/dueDate strings above are derived) ──
   billAmount?: number;
   /** Numeric minimum due (the `minDue` string above is its formatted form). */
