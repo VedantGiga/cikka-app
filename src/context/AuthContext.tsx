@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setTestCardAccountPhone } from '../utils/testCardAccess';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client';
 import { SecurityService } from '../services/security.service';
@@ -46,6 +47,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [offerNotApplicablePending, setOfferNotApplicablePending] = useState(false);
+  // Card-art test cards are enabled only while one of the allow-listed test accounts is signed in.
+  useEffect(() => {
+    setTestCardAccountPhone(user?.phone);
+  }, [user?.phone]);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
   const tokenRef = useRef<string | null>(token);

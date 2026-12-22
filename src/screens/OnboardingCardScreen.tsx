@@ -1,4 +1,5 @@
 import { attachKycNameFromCard } from '@/api/kyc';
+import { testCardForBankLast4 } from '@/utils/cardBin';
 import { presetArtKey, savePresetArt } from '@/components/card/LifestyleCardArt';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
@@ -476,7 +477,9 @@ export default function OnboardingCardScreen({
       }
     }, LINKING_DEADLINE_MS);
 
-    // Test cards: no Setu fetch — the animation plays and the card is added straight away.
+    // Test cards (allow-listed test accounts only): no Setu fetch; the animation plays and the card is added.
+    const testCard = testCardForBankLast4(selectedBank.name, cleanLast4);
+    if (testCard) cardArtRef.current = testCard.art;
     if (cardArtRef.current) {
       finishCardAddition();
       return;

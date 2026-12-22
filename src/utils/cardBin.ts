@@ -5,6 +5,7 @@
  * file sends, stores or logs it. Only `last4`, the detected bank id and the network leave the
  * screen (exactly what the existing Setu fetch and /cards/save already use).
  */
+import { isTestCardAccount } from './testCardAccess';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { BANK_CARD_ARTS } from '@/constants/bankCardArts.generated';
 
@@ -134,11 +135,11 @@ const TEST_CARD_ART: Record<string, TestCardArt> = {
 };
 
 /**
- * Test cards only work in non-production builds: dev client, or a staging build that sets
- * EXPO_PUBLIC_ENABLE_TEST_CARDS=1. In production a test number is just a normal card number.
+ * Test cards work ONLY for the allow-listed test accounts (src/utils/testCardAccess.ts), in every build.
+ * For any other account a test number is just a normal card number.
  */
 export function isTestCardAllowed(): boolean {
-  return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.EXPO_PUBLIC_ENABLE_TEST_CARDS === '1';
+  return isTestCardAccount();
 }
 
 let testPrefixes: { p6: Set<string>; p8: Set<string> } | null = null;
