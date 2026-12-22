@@ -3,7 +3,7 @@ import { CARD_ART_THUMBS } from '@/constants/cardArtThumbs.generated';
 import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
 import { CardArtMap, getPalette } from '@/constants/cardAtelier';
-import { type AppCardItem } from '@/context/CardContext';
+import { formatCardDueBadgeText, type AppCardItem } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
 import { cardArtForSavedCard } from '@/utils/cardBin';
 import {
@@ -68,8 +68,6 @@ interface CikkaPayDeck3DProps {
   activeCardRef?: React.Ref<View>;
   /** Hide the active card (while it is "lifted" into another screen). */
   hideActiveCard?: boolean;
-  /** Fetch Due tap handler (fetches only that card). */
-  onFetchDue?: (cardId: string) => Promise<any>;
 }
 
 // Sizing: Crisp card deck with clean separation and side peek matching reference image
@@ -115,10 +113,6 @@ export interface CikkaPayCardFaceProps {
     hasSplitBrightZone: boolean;
     presetArt?: string;
   }) => React.ReactNode;
-  /** When set, the face shows a Fetch Due button (if eligible). Without it only the status text shows. */
-  onFetchDue?: (cardId: string) => Promise<any>;
-  /** Show the bill-status row (updated ago / chips) on the face. */
-  showFetchRow?: boolean;
 }
 
 /**
@@ -135,9 +129,7 @@ export function CikkaPayCardFace({
   isTablet = false,
   tScale = 1,
   hideBalance = false,
-  onFetchDue,
   renderOverlay,
-  showFetchRow = false,
 }: CikkaPayCardFaceProps) {
   const cardGradientColors = resolveBankGradient(card);
   const art = artMap?.[card.id];
@@ -251,16 +243,26 @@ export function CikkaPayCardFace({
                 styles.cardNameText,
                 titleInk,
                 isTablet && {
-                  fontSize: Math.round(12.5 * tScale),
-                  maxWidth: Math.round(170 * tScale),
+                  fontSize: Math.round(11.5 * tScale),
+                  letterSpacing: 0.7,
                 },
               ]}
               numberOfLines={1}
+              ellipsizeMode="tail"
             >
-              {card.name.toUpperCase()}
+              {/kotak\s+mahindra/i.test(card.name || '')
+                ? 'KOTAK MAHINDRA'
+                : String(card.name || '').toUpperCase()}
             </Text>
-            <Text style={[styles.dueTagText, dueTagInk, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-              {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
+            <Text
+              style={[
+                styles.dueTagText,
+                dueTagInk,
+                isTablet && { fontSize: Math.round(11.5 * tScale) },
+              ]}
+              numberOfLines={1}
+            >
+              {formatCardDueBadgeText(card.dueText)}
             </Text>
           </View>
 
@@ -297,7 +299,6 @@ export function CikkaPayDeck3D({
   defaultRegisteredNumber,
   onDragStart,
   onDragEnd,
-  onFetchDue,
 }: CikkaPayDeck3DProps) {
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
@@ -515,11 +516,9 @@ export function CikkaPayDeck3D({
     };
   };
 
-  const renderCardContent = (card: CardItem, isCenter = false, hideBalance = false) => (
+  const renderCardContent = (card: CardItem, _isCenter = false, hideBalance = false) => (
     <CikkaPayCardFace
       card={card}
-      showFetchRow
-      onFetchDue={isCenter ? onFetchDue : undefined}
       artMap={artMap}
       presetArtMap={presetArtMap}
       cardW={cardW}
@@ -872,7 +871,7 @@ return (
                       <View style={styles.cardBackCol}>
                         <Text style={[styles.cardBackLabel, backInkFor(card).label, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
                         <Text style={[styles.cardBackMeta, backInkFor(card).meta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
-                          {card.dueDate || card.dueText || '—'}
+                          {card.dueDate || (card.dueText && !/due\s*upcoming|no\s*due/i.test(card.dueText) ? card.dueText : '—')}
                         </Text>
                       </View>
                       <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
@@ -974,19 +973,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   cardNameText: {
-    fontSize: 12.5,
+    flexShrink: 1,
+    fontSize: 11.5,
     fontWeight: '800',
     color: 'rgba(255, 255, 255, 0.95)',
-    letterSpacing: 1.2,
-    maxWidth: 170,
+    letterSpacing: 0.7,
   },
   dueTagText: {
-    fontSize: 12,
+    flexShrink: 0,
+    fontSize: 11.5,
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.95)',
-    letterSpacing: 0.3,
+    letterSpacing: 0.1,
   },
   cardBalanceWrap: {
     marginVertical: 2,

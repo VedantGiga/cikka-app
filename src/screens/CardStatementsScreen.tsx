@@ -1,4 +1,3 @@
-import { formatLastFetchedAgo } from '@/services/cardRefetch.service';
 import { getBillpayHistory, BillpayHistoryItem } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { loadPresetArtMap } from '@/components/card/LifestyleCardArt';
@@ -140,7 +139,7 @@ export default function CardStatementsScreen({
     typeof matchedCard?.billAmount === 'number'
       ? `₹${matchedCard.billAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : matchedCard?.dueAmount || matchedCard?.balance || String(data?.dueAmount || '₹0.00');
-  const dueText = matchedCard?.dueText || String(data?.dueText || 'No dues');
+  const dueText = matchedCard?.dueText || String(data?.dueText || 'Due upcoming');
   const minDue = matchedCard?.minDue && matchedCard.minDue !== '₹0.00' ? matchedCard.minDue : '—';
   const dueDateLabel = matchedCard?.dueDate || '—';
   const cardId = matchedCard?.id || paramCardId;
@@ -454,11 +453,6 @@ export default function CardStatementsScreen({
             />
           </View>
         </View>
-        {matchedCard?.lastFetchedAt ? (
-          <Text style={styles.lastFetchedText}>
-            {formatLastFetchedAgo(matchedCard.lastFetchedAt)}
-          </Text>
-        ) : null}
 
         {/* Summary Bento Row */}
         <View style={styles.bentoRow}>
@@ -701,13 +695,6 @@ const styles = StyleSheet.create({
   },
   folioFooterBlock: {
     gap: 10,
-  },
-  lastFetchedText: {
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-    marginTop: 10,
   },
   folioTopRow: {
     flexDirection: 'row',

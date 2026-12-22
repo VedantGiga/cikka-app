@@ -266,7 +266,7 @@ export default function OnboardingCardScreen({
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
     let parsedDueDate: Date | null = null;
-    let dueText = 'No dues';
+    let dueText = 'Due upcoming';
 
     const parseIndianBankDate = (dateStr: string): Date | null => {
       if (!dateStr) return null;
@@ -349,7 +349,7 @@ export default function OnboardingCardScreen({
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
           if (numAmt === 0) {
-            dueText = 'No dues';
+            dueText = 'Due upcoming';
           } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {

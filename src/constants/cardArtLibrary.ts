@@ -20,6 +20,7 @@ export interface CardArtVariant {
   bankId: string;
   name: string;
   networks?: string[];
+  cardTypes?: string[];
 }
 
 const RAW_ART_LIBRARY: CardArtVariant[] = [
@@ -64,19 +65,28 @@ export const CARD_ART_LIBRARY: CardArtVariant[] = RAW_ART_LIBRARY.map((v) =>
 
 const BANK_ALIASES: Record<string, string[]> = {
   hdfc: ['hdfc'],
-  icici: ['icici'],
-  axis: ['axis'],
-  sbi: ['sbi', 'state bank'],
-  kotak: ['kotak'],
-  federal: ['federal'],
-  idfc: ['idfc'],
-  rbl: ['rbl', 'ratnakar'],
-  bob: ['bob', 'bank of baroda', 'baroda'],
-  yes: ['yes bank'],
+  icici: ['icici', 'icic'],
+  axis: ['axis', 'utib'],
+  sbi: ['sbi', 'state bank', 'sbin', 'sbic'],
+  kotak: ['kotak', 'kkbk'],
+  federal: ['federal', 'fdrl'],
+  idfc: ['idfc', 'idfb'],
+  rbl: ['rbl', 'ratnakar', 'ratn'],
+  bob: ['bob', 'bank of baroda', 'baroda', 'barb', 'bobc'],
+  yes: ['yes bank', 'yesb'],
   hsbc: ['hsbc'],
-  indusind: ['indusind'],
-  canara: ['canara'],
-  pnb: ['punjab national'],
+  indusind: ['indusind', 'indb'],
+  canara: ['canara', 'cnrb'],
+  pnb: ['punjab national', 'punb'],
+  au: ['au small', 'au bank', 'aubl'],
+  union: ['union bank', 'ubin'],
+  indian: ['indian bank', 'idib'],
+  iob: ['indian overseas', 'ioba'],
+  csb_one: ['catholic syrian', 'csbk'],
+  boi: ['bank of india', 'bkid'],
+  idbi: ['idbi', 'ibkl'],
+  bandhan: ['bandhan', 'bdbl'],
+  dbs: ['dbs', 'dbss'],
 };
 
 /** Cikka bank id from a bank / issuer name (e.g. Razorpay issuer "HDFC" or "HDFC Bank"). */
