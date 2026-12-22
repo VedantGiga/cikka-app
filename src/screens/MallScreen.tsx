@@ -476,7 +476,7 @@ const MemoizedMallProductCard = React.memo(({
           { backgroundColor: cardBg, borderWidth: 0, borderColor: 'transparent', shadowOpacity: 0, elevation: 0 },
         ]}
         onPress={() => onPress(product, isSpecial ? '#DBEAFE' : '#ffffff')}
-        onHold={(origin) => onHold(product, origin)}
+        onHold={(origin) => onHold({ ...product, isSpecial, ciPts } as any, origin)}
       >
         <View
           style={[
@@ -583,7 +583,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
           },
         ]}
         onPress={() => onPress(item as any, bgColor)}
-        onHold={(origin) => onHold(item as any, origin)}
+        onHold={(origin) => onHold({ ...(item as any), isSpecial: true, ciPts: rewardPts }, origin)}
       >
         <View
           style={[

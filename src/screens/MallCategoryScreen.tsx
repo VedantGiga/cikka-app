@@ -102,7 +102,7 @@ const MallCategoryProductCard = React.memo(({
           isSpecial ? styles.specialCardContainer : styles.normalCardContainer,
         ]}
         onPress={() => onPress(item)}
-        onHold={(origin) => onHold(item, origin)}
+        onHold={(origin) => onHold({ ...item, isSpecial, ciPts } as any, origin)}
       >
         {/* Card Image Container */}
         <View style={styles.cardImageWrap}>
@@ -834,6 +834,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         originLayout={originLayout}
         onClose={handleClosePreview}
         isFav={previewProduct ? isFavorite(previewProduct.id) : false}
+        isSpecial={isSpecialCategory}
         onToggleWishlist={previewProduct ? () => toggleWishlist(previewProduct.id) : undefined}
         onPressProduct={handleProductPress}
       />

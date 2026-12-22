@@ -1,6 +1,7 @@
+import type { AppCardItem } from '@/context/CardContext';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -14,6 +15,7 @@ export interface HomeHeroHeaderProps {
   greeting: string;
   unreadCount: number;
   scale?: number;
+  cards?: AppCardItem[];
   onPressProfile: () => void;
   onPressNotifications: () => void;
 }
@@ -24,9 +26,29 @@ export const HomeHeroHeader = React.memo(function HomeHeroHeader({
   greeting,
   unreadCount,
   scale = 1,
+  cards = [],
   onPressProfile,
   onPressNotifications,
 }: HomeHeroHeaderProps) {
+  const activeCard = cards[0];
+
+  const { dueText, dueDate, amountText } = useMemo(() => {
+    if (!activeCard) {
+      return {
+        dueText: 'No dues',
+        dueDate: '',
+        amountText: '₹0.00',
+      };
+    }
+    const rawDue = activeCard.dueText || 'No dues';
+    const rawDate = activeCard.dueDate ? `(${activeCard.dueDate})` : '';
+    const rawAmt = activeCard.dueAmount || activeCard.balance || '₹0.00';
+    return {
+      dueText: rawDue,
+      dueDate: rawDate,
+      amountText: rawAmt.startsWith('₹') ? rawAmt : `₹${rawAmt}`,
+    };
+  }, [activeCard]);
   return (
     <View style={styles.heroWrap}>
       <View style={[styles.inner, { paddingTop: topInset > 0 ? topInset + 30 : 48 }]}>
@@ -101,17 +123,31 @@ export const HomeHeroHeader = React.memo(function HomeHeroHeader({
         {/* Promo Hero Row */}
         <View style={styles.heroRow}>
           <View style={styles.leftCopy}>
+            <View style={styles.dueRow}>
+              <Text
+                style={[styles.dueLabel, scale !== 1 && { fontSize: Math.round(13.5 * scale) }]}
+                numberOfLines={1}
+              >
+                {dueText}
+              </Text>
+              {dueDate ? (
+                <Text
+                  style={[styles.dueDate, scale !== 1 && { fontSize: Math.round(13 * scale) }]}
+                  numberOfLines={1}
+                >
+                  {dueDate}
+                </Text>
+              ) : null}
+            </View>
             <Text
               style={[
-                styles.heroTitle,
-                scale !== 1 && { fontSize: Math.round(18 * scale), lineHeight: Math.round(22.5 * scale) },
+                styles.dueAmount,
+                scale !== 1 && { fontSize: Math.round(30 * scale), lineHeight: Math.round(34 * scale) },
               ]}
-              numberOfLines={2}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
-              {'The most rewarding card\nexperience ever'}
-            </Text>
-            <Text style={[styles.heroSub, scale !== 1 && { fontSize: Math.round(12.5 * scale) }]}>
-              Built for the cards &amp; rewards
+              {amountText}
             </Text>
           </View>
 
@@ -250,20 +286,35 @@ const styles = StyleSheet.create({
     paddingRight: 6,
     paddingBottom: 12,
   },
-  heroTitle: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 22.5,
-    letterSpacing: -0.3,
-    color: '#ffffff',
-    marginBottom: 5,
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginBottom: 4,
   },
-  heroSub: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 12.5,
-    fontWeight: '400',
-    color: 'rgba(255, 255, 255, 0.72)',
+  dueLabel: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#fb923c',
+    letterSpacing: -0.15,
+  },
+  dueDate: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: -0.15,
+  },
+  dueAmount: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 30,
+    fontWeight: '700',
+    lineHeight: 34,
+    letterSpacing: -1.1,
+    color: '#ffffff',
+    fontVariant: ['tabular-nums'],
   },
   phoneWrap: {
     position: 'relative',
