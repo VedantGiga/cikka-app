@@ -4459,8 +4459,9 @@ const styles = StyleSheet.create({
   },
   cardInfoWrap: {
     backgroundColor: '#EDF3F9',
+    marginTop: -1,
     paddingHorizontal: 13,
-    paddingTop: 11,
+    paddingTop: 12,
     paddingBottom: 14,
   },
   cardBrandRow: {
@@ -4995,7 +4996,7 @@ const styles = StyleSheet.create({
   /* ── 9. DISCOUNT & CURATED BADGES ── */
   discountBadge: {
     position: 'absolute',
-    bottom: 0,
+    bottom: -1,
     alignSelf: 'center',
     width: 132,
     height: 24,
