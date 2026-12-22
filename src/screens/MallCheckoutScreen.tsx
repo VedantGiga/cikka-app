@@ -651,6 +651,28 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const { cards: walletCards, addCard: addCardToWallet, recordCardPurchase } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
+  const welcomePhone10 = useMemo(() => {
+    const trimmed = String(welcomePhone).trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if ((trimmed.startsWith('+91') || digits.length === 12) && digits.startsWith('91')) {
+      return digits.slice(2, 12);
+    }
+    if (digits.length === 11 && digits.startsWith('0')) {
+      return digits.slice(1, 11);
+    }
+    return digits.slice(0, 10);
+  }, [welcomePhone]);
+  const normalizePhoneInput = (raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if ((trimmed.startsWith('+91') || digits.length === 12) && digits.startsWith('91')) {
+      return digits.slice(2, 12);
+    }
+    if (digits.length === 11 && digits.startsWith('0')) {
+      return digits.slice(1, 11);
+    }
+    return digits.slice(0, 10);
+  };
   const userEmail = user?.email || 'customer@cikka.club';
 
   // ── DYNAMIC ADDRESSES STATE (Connected to Profile & Saved Delivery Addresses) ──
@@ -710,7 +732,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // New address form fields (prefilled with profile name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
-  const [addrFormPhone, setAddrFormPhone] = useState(welcomePhone);
+  const [addrFormPhone, setAddrFormPhone] = useState(welcomePhone10);
   const [flatNo, setFlatNo] = useState('');
   const [street, setStreet] = useState('');
   const [landmark, setLandmark] = useState('');
@@ -765,10 +787,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     if (panName) {
       setAddrFormName((prev) => (!prev ? panName : prev));
     }
-    if (welcomePhone) {
-      setAddrFormPhone((prev) => (!prev ? welcomePhone : prev));
+    if (welcomePhone10) {
+      setAddrFormPhone((prev) => (!prev ? welcomePhone10 : prev));
     }
-  }, [panName, welcomePhone]);
+  }, [panName, welcomePhone10]);
 
   // ── SAVED CARDS (Synced directly with Cikka Pay CardContext, enriched with Razorpay tokens) ──
   const [backendCards, setBackendCards] = useState<CardItem[]>([]);
@@ -1460,7 +1482,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     const resolvedName = addrFormName.trim() || panName || 'User';
-    const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
+    const resolvedPhone = normalizePhoneInput(addrFormPhone) || welcomePhone10 || '';
     const cleanPincode = pincode.trim();
     const cleanCity = city.trim();
     const cleanState = addrState.trim();
@@ -3688,17 +3710,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       </View>
                       <View style={styles.addrIconInputWrap}>
                         <CikkaIcon name="Phone" size={15} color="#64748b" />
+                        <View style={styles.addrPhonePrefixPill}>
+                          <Text style={styles.addrPhonePrefixText}>+91</Text>
+                        </View>
                         <TextInput
                           ref={addrPhoneRef}
                           style={styles.addrInnerInput}
-                          placeholder={welcomePhone ? `+91 ${welcomePhone}` : 'Mobile Number'}
+                          placeholder={welcomePhone10 || '10-digit mobile number'}
                           placeholderTextColor="#94a3b8"
                           keyboardType="phone-pad"
                           value={addrFormPhone}
-                          onChangeText={(t) => setAddrFormPhone(t.replace(/\D/g, '').slice(0, 10))}
+                          onChangeText={(t) => setAddrFormPhone(normalizePhoneInput(t))}
                           autoCorrect={false}
                           spellCheck={false}
-                          maxLength={10}
+                          textContentType="telephoneNumber"
+                          autoComplete="tel"
                           returnKeyType="next"
                           onSubmitEditing={() => addrFlatRef.current?.focus()}
                         />

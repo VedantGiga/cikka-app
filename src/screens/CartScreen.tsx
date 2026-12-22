@@ -302,11 +302,6 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
                 <View style={styles.delOptionRightGroup}>
                   <Text style={styles.freeBadge}>FREE</Text>
-                  {deliveryOption === 'standard' && (
-                    <View style={styles.delRadioCircleActive}>
-                      <View style={styles.delRadioInnerDot} />
-                    </View>
-                  )}
                 </View>
               </TouchableOpacity>
 
@@ -875,32 +870,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  delRadioCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.8,
-    borderColor: '#cbd5e1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-  },
-  delRadioCircleActive: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderColor: '#7c3aed',
-    borderWidth: 1.8,
-    backgroundColor: '#7c3aed',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  delRadioInnerDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#ffffff',
   },
   cashbackBadge: {
     paddingHorizontal: 8,
