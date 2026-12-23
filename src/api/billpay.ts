@@ -266,6 +266,24 @@ export interface SaveBillpayReceiptInput {
   paidVia?: string;
   receiptUrl?: string;
   mobileNumber?: string;
+  /**
+   * True only for rows read from Setu's own transactions list (explicit status + real transaction id).
+   * Anything else (the success-page scraper, retries) is stored as PENDING: the server, fed by Setu's
+   * webhook, is the only source that can confirm a payment.
+   */
+  verified?: boolean;
+}
+
+/** A transaction id must never be a phone number (the page scraper sometimes grabs the number below the label). */
+export function cleanTxnId(raw?: string | null, mobile?: string | null): string | null {
+  const v = String(raw ?? '').trim();
+  if (!v || v === '—') return null;
+  const digits = v.replace(/\D/g, '');
+  const mob = String(mobile ?? '').replace(/\D/g, '').slice(-10);
+  if (/^\+?(91)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, ''))) return null; // looks like a mobile number
+  if (mob.length === 10 && digits.endsWith(mob)) return null;
+  if (v.length < 6) return null;
+  return v;
 }
 
 const receiptDayKey = (raw?: string | null): string => {
@@ -301,7 +319,13 @@ async function readLocalReceipts(): Promise<BillpayHistoryItem[]> {
       } else if (item?.status === 'SUCCESS' && /initiat|pending/.test(err)) {
         item = { ...item, status: 'PENDING' as BillpayStatus };
       }
-      if (item.status !== 'SUCCESS' && item.status !== 'FAILED') continue;
+      if (item.status !== 'SUCCESS' && item.status !== 'FAILED' && item.status !== 'PENDING') continue;
+      // Receipts saved by older app versions: a SUCCESS that has no real transaction id was never confirmed.
+      if (item.status === 'SUCCESS' && !cleanTxnId(item.bbpsTxnId, item.mobileNumber)) {
+        item = { ...item, status: 'PENDING' as BillpayStatus, bbpsTxnId: null };
+      } else if (item.bbpsTxnId && !cleanTxnId(item.bbpsTxnId, item.mobileNumber)) {
+        item = { ...item, bbpsTxnId: null };
+      }
       const sig = item.bbpsTxnId ? `txn:${item.bbpsTxnId}` : receiptSignature(item);
       if (seenSigs.has(sig)) continue;
       seenSigs.add(sig);
@@ -356,11 +380,13 @@ async function upsertLocalReceipt(item: BillpayHistoryItem): Promise<void> {
  */
 export async function saveBillpayReceipt(input: SaveBillpayReceiptInput): Promise<BillpayHistoryItem> {
   const nowIso = new Date().toISOString();
-  const status: BillpayStatus = input.status || 'SUCCESS';
+  const txnId = cleanTxnId(input.bbpsTxnId, input.mobileNumber);
+  // Only Setu's own list (verified) may say SUCCESS. A failure is always trusted; everything else waits for the server.
+  const status: BillpayStatus = input.status === 'FAILED' ? 'FAILED' : input.verified && txnId && input.status === 'SUCCESS' ? 'SUCCESS' : 'PENDING';
   const localFallback: BillpayHistoryItem = {
-    id: input.bbpsTxnId ? `local_${input.bbpsTxnId}` : `local_${status}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: txnId ? `local_${txnId}` : `local_${status}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     setuOrderId: null,
-    bbpsTxnId: input.bbpsTxnId || null,
+    bbpsTxnId: txnId,
     refId: null,
     billerId: input.billerId || null,
     billerName: input.billerName || null,
@@ -381,29 +407,9 @@ export async function saveBillpayReceipt(input: SaveBillpayReceiptInput): Promis
     receiptUrl: input.receiptUrl || null,
   };
 
+  // The backend has no POST /bbps/history: payment records are written only by Setu's webhook, and the
+  // history list is read from there. This local copy only bridges the few seconds until the webhook lands.
   await upsertLocalReceipt(localFallback);
-
-  try {
-    const response = await bbpsRequest<{
-      success: boolean;
-      payment?: BillpayHistoryItem;
-      rewards?: BbpsRewardSummary | null;
-    }>('/bbps/history', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    if (response?.success && response.payment) {
-      const merged: BillpayHistoryItem = {
-        ...response.payment,
-        rewards: response.rewards ?? response.payment.rewards ?? null,
-      };
-      await upsertLocalReceipt(merged);
-      return merged;
-    }
-  } catch (err) {
-    console.warn('[Billpay] Could not sync receipt to backend (kept locally):', err);
-  }
-
   return localFallback;
 }
 
@@ -420,30 +426,31 @@ export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {
   const local = await readLocalReceipts();
   if (local.length === 0) return remote;
 
-  const seenTxnIds = new Set(remote.map((r) => r.bbpsTxnId).filter(Boolean));
-  const seenIds = new Set(remote.map((r) => r.id));
-  const seenSigs = new Set(remote.map((r) => receiptSignature(r)));
-  const merged: BillpayHistoryItem[] = [];
-  const pushUnique = (item: BillpayHistoryItem) => {
-    const sig = item.bbpsTxnId ? `txn:${item.bbpsTxnId}` : receiptSignature(item);
-    if (merged.some((m) => m.id === item.id || (m.bbpsTxnId && m.bbpsTxnId === item.bbpsTxnId) || (!item.bbpsTxnId && receiptSignature(m) === sig))) {
-      return;
-    }
-    merged.push(item);
-  };
-  for (const r of remote) pushUnique(r);
+  // The server (Setu webhook) is the truth. A local receipt is shown only while the server has no matching
+  // payment yet, and always as PENDING ("confirming") unless Setu's own list verified it. After 30 minutes an
+  // unmatched local receipt is dropped: the server never recorded it, so it must not look like a payment.
+  const LOCAL_GRACE_MS = 30 * 60 * 1000;
+  const MATCH_WINDOW_MS = 60 * 60 * 1000;
+  const amt2 = (r: Partial<BillpayHistoryItem>) => parseFloat(String(r.amountPaid ?? r.billAmount ?? '0')).toFixed(2);
+  const when = (r: Partial<BillpayHistoryItem>) => parseFlexibleDate(r.paidOn, r.createdAt)?.getTime() || 0;
+  const serverMatches = (item: BillpayHistoryItem) =>
+    remote.some(
+      (r) =>
+        r.id === item.id ||
+        (item.bbpsTxnId && r.bbpsTxnId && r.bbpsTxnId === item.bbpsTxnId) ||
+        (amt2(r) === amt2(item) && Math.abs(when(r) - when(item)) <= MATCH_WINDOW_MS)
+    );
+  const now = Date.now();
+  const extra: BillpayHistoryItem[] = [];
   for (const item of local) {
-    if (seenIds.has(item.id)) continue;
-    if (item.bbpsTxnId && seenTxnIds.has(item.bbpsTxnId)) continue;
-    if (!item.bbpsTxnId && seenSigs.has(receiptSignature(item))) continue;
-    pushUnique(item);
+    if (serverMatches(item)) continue;
+    const age = now - (when(item) || now);
+    if (item.status === 'PENDING' && age > LOCAL_GRACE_MS) continue;
+    if (item.status === 'SUCCESS' && !item.bbpsTxnId) continue;
+    if (extra.some((e) => e.id === item.id || (item.bbpsTxnId && e.bbpsTxnId === item.bbpsTxnId))) continue;
+    extra.push(item);
   }
-
-  return merged.sort((a, b) => {
-    const tA = parseFlexibleDate(a.paidOn, a.createdAt)?.getTime() || 0;
-    const tB = parseFlexibleDate(b.paidOn, b.createdAt)?.getTime() || 0;
-    return tB - tA;
-  });
+  return [...remote, ...extra].sort((a, b) => when(b) - when(a));
 }
 
 /** GET /bbps/history/:id — one of the caller's bill payments, or null if not found. */

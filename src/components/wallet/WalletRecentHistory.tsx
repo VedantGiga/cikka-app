@@ -69,9 +69,6 @@ export const WalletRecentHistory = React.memo(function WalletRecentHistory({
           accessibilityLabel="See all history"
         >
           <Text style={[styles.seeAllText, { color: accent }]}>See all</Text>
-          <View style={[styles.countBadge, { backgroundColor: accent }]}>
-            <Text style={styles.countText}>{Math.min(20, totalCount)}</Text>
-          </View>
           <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
             <Polyline points="9 18 15 12 9 6" stroke={accent} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>

@@ -62,69 +62,6 @@ export interface MyCouponsScreenProps {
   data?: any;
 }
 
-const DEV_MOCK_VOUCHERS: UserVoucherItem[] = [
-  {
-    id: 'mock-amazon-1',
-    brandTitle: 'Amazon',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg',
-    cardNumber: 'AMZN-9284-7712-3019',
-    cardPin: '4829',
-    denomination: 500,
-    validTill: '2026-12-23',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'mock-airbnb-1',
-    brandTitle: 'Airbnb',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/6/69/Airbnb_Logo_B%C3%A9lo.svg',
-    cardNumber: 'ABNB-4410-8832-1190',
-    cardPin: '9104',
-    denomination: 1500,
-    validTill: '2026-12-24',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'mock-mcdonalds-1',
-    brandTitle: 'McDonalds',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/3/36/McDonald%27s_Golden_Arches.svg',
-    cardNumber: 'MCDP-7721-5530-8812',
-    cardPin: '3321',
-    denomination: 250,
-    validTill: '2026-12-23',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'mock-starbucks-1',
-    brandTitle: 'Starbucks',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/d/d3/Starbucks_Corporation_Logo_2011.svg',
-    cardNumber: 'SBUX-6620-1194-7743',
-    cardPin: '7741',
-    denomination: 300,
-    validTill: '2026-12-23',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'mock-kfc-1',
-    brandTitle: 'KFC',
-    brandLogo: 'https://cdn.worldvectorlogo.com/logos/kfc-4.svg',
-    cardNumber: 'KFCI-1129-9940-3821',
-    cardPin: '5512',
-    denomination: 400,
-    validTill: '2026-12-24',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'mock-nike-1',
-    brandTitle: 'Nike',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Logo_NIKE.svg',
-    cardNumber: 'NIKE-5541-2290-6618',
-    cardPin: '8820',
-    denomination: 1000,
-    validTill: '2026-12-22',
-    status: 'ACTIVE',
-  },
-];
-
 export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -214,16 +151,11 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
       }>(`/user/vouchers${queryParam}`);
 
       if (res && res.success && Array.isArray(res.vouchers)) {
-        setVouchers(res.vouchers.length > 0 ? res.vouchers : (__DEV__ ? DEV_MOCK_VOUCHERS : []));
-      } else if (__DEV__) {
-        setVouchers(DEV_MOCK_VOUCHERS);
+        setVouchers(res.vouchers);
       }
     }, async (err: any) => {
       console.warn('[MyCouponsScreen] Fetch notice:', err.message);
       setLoadError(true);
-      if (__DEV__) {
-        setVouchers(DEV_MOCK_VOUCHERS);
-      }
     }, async () => {
       setLoading(false);
     });

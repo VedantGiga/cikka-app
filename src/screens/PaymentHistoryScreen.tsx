@@ -22,7 +22,7 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { BANK_IMAGE_MAP, BILLER_IMAGE_MAP, getBankOrBillerLogo } from '@/constants/billerLogos';
 export { getBankOrBillerLogo, BILLER_IMAGE_MAP };
-import { BillpayHistoryItem, BillpayStatus, getBillpayHistory, getBillpayPayment } from '@/api/billpay';
+import { BillpayHistoryItem, BillpayStatus, cleanTxnId, getBillpayHistory, getBillpayPayment } from '@/api/billpay';
 import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTransactionsSync';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
@@ -145,7 +145,7 @@ const toPaymentTransaction = (item: BillpayHistoryItem, cikkaTxId?: string): Pay
     status: BILLPAY_STATUS_LABEL[item.status] || 'Pending',
     ...billpayIcon(category),
     paymentMethod: 'UPI',
-    referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
+    referenceId: cleanTxnId(item.bbpsTxnId, item.mobileNumber) || cleanTxnId(item.refId, item.mobileNumber) || cleanTxnId(item.setuOrderId, item.mobileNumber) || '—',
     monthGroup: !d
       ? 'RECENT'
       : d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
@@ -501,7 +501,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
 
   const getTxDisputeRef = (tx?: PaymentTransaction | null): string => {
     if (!tx) return '';
-    return (tx.billpay?.bbpsTxnId || tx.billpay?.refId || tx.referenceId || '').trim();
+    return (cleanTxnId(tx.billpay?.bbpsTxnId, tx.billpay?.mobileNumber) || cleanTxnId(tx.billpay?.refId, tx.billpay?.mobileNumber) || (tx.referenceId !== '—' ? tx.referenceId : '') || '').trim();
   };
 
   const openSetu = (redirectTo: 'transactions' | 'disputes', transactionRef?: string) => {
@@ -962,7 +962,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               {selectedTx.billpay ? (
                 <View style={styles.receiptDetailsBox}>
                   {[
-                    ['Transaction ID', selectedTx.billpay.bbpsTxnId || selectedTx.billpay.refId || selectedTx.billpay.setuOrderId || '—'],
+                    ['Transaction ID', selectedTx.referenceId || '—'],
                     ['Date & Time', selectedTx.dateStr],
                     ['Category', selectedTx.category],
                     ['Bill amount', selectedTx.billpay.billAmount ? formatInr(selectedTx.billpay.billAmount) : null],

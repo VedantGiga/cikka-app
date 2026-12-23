@@ -217,6 +217,13 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     );
   }, [cartItems]);
 
+  // CI Points one cart line earns: same formula as the total below, so the lines always add up to it.
+  const ciPtsForItem = (item: any): number => {
+    const prod: any = item.product || item;
+    const itemSpecial = Boolean(prod?.isSpecialSeller || isSpecialSellerProduct(prod) || isSpecialSellerBrand(prod?.brand));
+    return Number(String(getCIPointsForPrice(Number(prod?.price ?? 0), item.qty, itemSpecial)).replace(/,/g, '')) || 0;
+  };
+
   const ciPtsEarned = React.useMemo(() => {
     const totalPts = cartItems.reduce((sum, item) => {
       const prod: any = item.product || item;
@@ -346,13 +353,21 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     <View style={styles.itemBottomRow}>
                       {(() => {
                         const serverTotal = lineTotalFor(item);
-                        return serverTotal !== null ? (
-                          <Text style={styles.itemPrice}>{formatRupees(serverTotal)}</Text>
-                        ) : (
-                          // Listed price while the server price loads (label only, never charged)
-                          <Text style={[styles.itemPrice, { opacity: 0.45 }]}>
-                            {formatRupees((item.product.price || 0) * item.qty)}
-                          </Text>
+                        const pts = ciPtsForItem(item);
+                        return (
+                          <View style={styles.itemPriceCol}>
+                            {serverTotal !== null ? (
+                              <Text style={styles.itemPrice}>{formatRupees(serverTotal)}</Text>
+                            ) : (
+                              // Listed price while the server price loads (label only, never charged)
+                              <Text style={[styles.itemPrice, { opacity: 0.45 }]}>
+                                {formatRupees((item.product.price || 0) * item.qty)}
+                              </Text>
+                            )}
+                            {pts > 0 ? (
+                              <Text style={styles.itemCiInline} numberOfLines={1}>+{pts.toLocaleString('en-IN')} CI</Text>
+                            ) : null}
+                          </View>
                         );
                       })()}
 
@@ -961,6 +976,18 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     color: '#0f172a',
+  },
+  itemPriceCol: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 7,
+  },
+  itemCiInline: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#7c3aed',
+    letterSpacing: 0.1,
   },
   itemBottomRow: {
     flexDirection: 'row',

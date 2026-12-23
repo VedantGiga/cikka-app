@@ -126,10 +126,6 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
               <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
               <Text style={styles.cardMetaVal}>{cardholder || 'CIKKA MEMBER'}</Text>
             </View>
-            <View style={{ alignItems: 'center' }}>
-              <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-              <Text style={styles.cardMetaVal}>{expiry || '••/••'}</Text>
-            </View>
           </View>
         </View>
       </View>

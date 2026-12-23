@@ -761,7 +761,11 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
             <TouchableOpacity
               style={styles.issueBtn}
               activeOpacity={0.75}
-              onPress={() => setIsHelpDrawerOpen(true)}
+              onPress={() => {
+                // Setu's own "Report an issue" (Dispute Center), pre-filled with this payment's reference.
+                const ref = String(partnerTxnId || '').replace(/\s/g, '');
+                onNavigate?.('bill-pay', { redirectTo: 'disputes', title: 'Dispute Center', ...(ref ? { transactionRef: ref } : {}) });
+              }}
             >
               <Text style={styles.issueBtnText}>Having an issue?</Text>
             </TouchableOpacity>

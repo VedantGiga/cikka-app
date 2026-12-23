@@ -3336,7 +3336,12 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                 </View>
               )}
             </View>
-          ) : (
+          ) : null}
+
+          {/* The home sections stay mounted while a sort is active (just hidden), so going back to
+              Popularity is instant instead of re-mounting the hero carousel and every section. */}
+          {deferredSearch.trim().length > 0 ? null : (
+            <View style={sortBy !== 'popularity' ? { display: 'none' } : undefined}>
             <>
               {/* ── 2 & 3. UNIFIED LAVENDER UPPER SHOWCASE (Hero Banner + Categories) ── */}
               <View
@@ -3424,16 +3429,6 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                               {cat.label}
                             </Text>
 
-                            {/* Subtle Offer Subtext */}
-                            <Text
-                              style={[
-                                styles.categoryPillDiscount,
-                                isTablet && { fontSize: Math.round(10 * mScale) },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {cat.discount.replace(' REWARDS', '')}
-                            </Text>
                           </TouchableOpacity>
                         );
                       })}
@@ -3677,6 +3672,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                 </View>
               )}
             </>
+            </View>
           )}
 
           {/* Generous bottom spacing for floating bottom navigation bar */}

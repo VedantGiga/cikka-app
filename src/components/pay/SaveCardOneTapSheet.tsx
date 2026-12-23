@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '800', color: '#0f172a', letterSpacing: -0.3, marginBottom: 8, textAlign: 'center' },
   desc: { fontSize: 14, color: '#4b5563', lineHeight: 20, textAlign: 'center', fontWeight: '500' },
   descStrong: { fontWeight: '800', color: '#111827' },
-  numberInput: { alignSelf: 'stretch', marginTop: 20, height: 50, borderRadius: 14, borderWidth: 1.5, borderColor: '#e2e8f0', paddingHorizontal: 14, fontSize: 17, fontWeight: '700', color: '#0f172a', letterSpacing: 1.5 },
+  numberInput: { alignSelf: 'stretch', marginTop: 20, height: 50, borderRadius: 14, borderWidth: 1.5, borderColor: '#e2e8f0', paddingHorizontal: 14, fontSize: 16, fontWeight: '400', color: '#0f172a', letterSpacing: 1 },
   consentRow: { flexDirection: 'row', gap: 10, marginTop: 20, alignItems: 'center', alignSelf: 'stretch' },
   checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
   checkboxOn: { backgroundColor: '#09090b', borderColor: '#09090b' },

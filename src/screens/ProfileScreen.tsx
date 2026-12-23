@@ -1463,7 +1463,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     statementsSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(statementsSlideAnim, {
       toValue: 0,
-      duration: 320,
+      duration: 160,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
@@ -1477,7 +1477,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
     Animated.timing(statementsSlideAnim, {
       toValue: SCREEN_WIDTH,
-      duration: 260,
+      duration: 130,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
@@ -1497,7 +1497,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     historySlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(historySlideAnim, {
       toValue: 0,
-      duration: 320,
+      duration: 160,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
@@ -1506,7 +1506,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const closeHistoryPage = useCallback(() => {
     Animated.timing(historySlideAnim, {
       toValue: SCREEN_WIDTH,
-      duration: 260,
+      duration: 130,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
@@ -1523,7 +1523,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     supportSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(supportSlideAnim, {
       toValue: 0,
-      duration: 320,
+      duration: 160,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
@@ -1532,7 +1532,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const closeSupportPage = useCallback(() => {
     Animated.timing(supportSlideAnim, {
       toValue: SCREEN_WIDTH,
-      duration: 260,
+      duration: 130,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
@@ -1554,7 +1554,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     addressesSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(addressesSlideAnim, {
       toValue: 0,
-      duration: 320,
+      duration: 160,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
@@ -1563,7 +1563,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const closeAddressesPage = useCallback(() => {
     Animated.timing(addressesSlideAnim, {
       toValue: SCREEN_WIDTH,
-      duration: 260,
+      duration: 130,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
@@ -1577,7 +1577,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     addAddressSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(addAddressSlideAnim, {
       toValue: 0,
-      duration: 280,
+      duration: 160,
       easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
@@ -1589,7 +1589,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     Keyboard.dismiss();
     Animated.timing(addAddressSlideAnim, {
       toValue: SCREEN_WIDTH,
-      duration: 240,
+      duration: 130,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
@@ -4396,12 +4396,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {isAddressesPageOpen && (
         <Animated.View
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             StyleSheet.absoluteFill,
             {
               backgroundColor: '#F8FAFC',
               zIndex: 75,
-              transform: [{ translateX: addressesSlideAnim }],
+              opacity: addressesSlideAnim.interpolate({ inputRange: [0, SCREEN_WIDTH], outputRange: [1, 0], extrapolate: 'clamp' }),
             },
           ]}
         >
@@ -4421,12 +4423,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {addAddressFormData && (
         <Animated.View
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             StyleSheet.absoluteFill,
             {
               backgroundColor: '#FFFFFF',
               zIndex: 85,
-              transform: [{ translateX: addAddressSlideAnim }],
+              opacity: addAddressSlideAnim.interpolate({ inputRange: [0, SCREEN_WIDTH], outputRange: [1, 0], extrapolate: 'clamp' }),
             },
           ]}
         >
@@ -4443,12 +4447,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {isSupportPageOpen && (
         <Animated.View
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             StyleSheet.absoluteFill,
             {
               backgroundColor: '#F8FAFC',
               zIndex: 75,
-              transform: [{ translateX: supportSlideAnim }],
+              opacity: supportSlideAnim.interpolate({ inputRange: [0, SCREEN_WIDTH], outputRange: [1, 0], extrapolate: 'clamp' }),
             },
           ]}
         >
@@ -4602,12 +4608,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {isHistoryPageOpen && (
         <Animated.View
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             StyleSheet.absoluteFill,
             {
               backgroundColor: '#ffffff',
               zIndex: 60,
-              transform: [{ translateX: historySlideAnim }],
+              opacity: historySlideAnim.interpolate({ inputRange: [0, SCREEN_WIDTH], outputRange: [1, 0], extrapolate: 'clamp' }),
             },
           ]}
         >
@@ -4626,19 +4634,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {(isStatementsPageOpen || (data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay'))) && (
         <Animated.View
+          needsOffscreenAlphaCompositing
+          renderToHardwareTextureAndroid
           style={[
             StyleSheet.absoluteFill,
             {
               backgroundColor: '#F3F3F6',
               zIndex: 60,
-              transform: [
-                {
-                  translateX:
-                    data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') && !isStatementsPageOpen
-                      ? 0
-                      : statementsSlideAnim,
-                },
-              ],
+              opacity:
+                data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') && !isStatementsPageOpen
+                  ? 1
+                  : statementsSlideAnim.interpolate({ inputRange: [0, SCREEN_WIDTH], outputRange: [1, 0], extrapolate: 'clamp' }),
             },
           ]}
         >

@@ -12,6 +12,7 @@ import {
   verifyAlternatePhoneOtp,
 } from '@/api/profileCompletion';
 import '@/utils/applyGlobalFont';
+import PartyPoppers from '@/components/common/PartyPoppers';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -257,8 +258,10 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   }, []);
 
   // Refresh whenever the screen comes back into view (e.g. after adding an address).
+  const [focusCount, setFocusCount] = useState(0);
   useFocusEffect(
     useCallback(() => {
+      setFocusCount((n) => n + 1);
       load();
     }, [load])
   );
@@ -375,6 +378,13 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   const stepsDone = steps.filter(Boolean).length;
   const pct = steps.length ? stepsDone / steps.length : 0;
   const allRequiredDone = Boolean(status?.profileComplete || status?.bonus.credited || (steps.length > 0 && stepsDone === steps.length));
+
+  // Party poppers: every time the screen is viewed with a completed profile.
+  const [partyKey, setPartyKey] = useState(0);
+  const statusReady = status != null;
+  useEffect(() => {
+    if (statusReady && allRequiredDone && focusCount > 0) setPartyKey((k) => k + 1);
+  }, [statusReady, allRequiredDone, focusCount]);
 
   const cashRupees = Number(status?.bonus?.cashRupees || 0);
   const ciPoints = Number(status?.bonus?.ciPoints || 0);
@@ -681,6 +691,7 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
             </View>
           </ScrollView>
       )}
+      <PartyPoppers playKey={partyKey} />
     </View>
   );
 }

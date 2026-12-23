@@ -311,7 +311,6 @@ const StackCard = React.memo(function StackCard({
   const titleInk = card.ink ? contrast.topLeftInk : contrast.inkColor;
   const subInk = withAlpha(titleInk, contrast.isLight ? 0.74 : 0.78);
   const numberInk = card.bottomLeftInk ?? contrast.bottomLeftInk;
-  const expiryInk = withAlpha(card.bottomRightInk ?? contrast.bottomRightInk, 0.82);
   const hasArtOverlay = Boolean(card.artId);
 
   return (
@@ -388,17 +387,6 @@ const StackCard = React.memo(function StackCard({
             >
               •••• •••• •••• {card.last4}
             </Text>
-            {card.expiry ? (
-              <Text
-                style={[
-                  styles.cardExpiry,
-                  { color: expiryInk, fontSize: 11 * unit },
-                  hasArtOverlay ? textHaloForInk(card.bottomRightInk ?? contrast.bottomRightInk) : null,
-                ]}
-              >
-                EXP {card.expiry}
-              </Text>
-            ) : null}
           </View>
         ) : null}
       </View>

@@ -293,9 +293,6 @@ export default function MallCategoriesScreen({
                 <Text style={styles.cardTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                   {cat.label}
                 </Text>
-                <Text style={styles.cardOffer} numberOfLines={1}>
-                  {cat.discount.replace(/\s*REWARDS/i, '')}
-                </Text>
               </TouchableOpacity>
             ))}
           </View>

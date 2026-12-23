@@ -381,7 +381,6 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(0, 4);
   const displayLast4 = cleanLast4 ? cleanLast4.padEnd(4, '•').slice(0, 4) : '••••';
   const displayCardholder = cardholder ? cardholder.toUpperCase() : 'CIKKA MEMBER';
-  const displayExpiry = expiry || '••/••';
 
   const unitW = Math.min(screenWidth || 390, 440);
   const isTablet = Math.min(screenWidth, screenHeight) >= 560;
@@ -523,11 +522,6 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
                   <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]} numberOfLines={1}>
                     {displayCardholder}
                   </Text>
-                </View>
-
-                <View style={styles.cardMetaBlockCenter}>
-                  <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>EXPIRES</Text>
-                  <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{displayExpiry}</Text>
                 </View>
               </View>
 

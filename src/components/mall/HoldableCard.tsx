@@ -27,7 +27,8 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   containerStyle,
   onPress,
   onHold,
-  delayLongPress = 170,
+  // A normal tap can last 200-300ms; 170ms made slower taps open the hold preview instead of the product.
+  delayLongPress = 380,
 }) => {
   const containerRef = useRef<View>(null);
   const scale = useSharedValue(1);

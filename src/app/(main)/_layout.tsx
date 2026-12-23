@@ -133,7 +133,25 @@ export default function MainLayout() {
           animationDuration: isWeb ? 0 : 120,
         }}
       />
-      <Stack.Screen name="notifications" />
+      <Stack.Screen
+        name="my-coupons"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
+        }}
+      />
+      <Stack.Screen
+        name="notifications"
+        options={{
+          // Quick fade with the previous screen kept mounted underneath: closing never flashes black.
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
+        }}
+      />
       <Stack.Screen 
         name="orders" 
         options={{
@@ -240,36 +258,51 @@ export default function MainLayout() {
       <Stack.Screen
         name="statements"
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
           contentStyle: { backgroundColor: '#06060A', flex: 1 },
         }}
       />
       <Stack.Screen
         name="card-statements"
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
           contentStyle: { backgroundColor: '#F7F7FA', flex: 1 },
         }}
       />
       <Stack.Screen
         name="complete-profile"
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          // Same quick fade as payment-history: the Profile tab stays mounted underneath, so closing never flashes black.
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
           contentStyle: { backgroundColor: '#f8fafc', flex: 1 },
         }}
       />
       <Stack.Screen
         name="security-settings"
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
           contentStyle: { backgroundColor: '#000000', flex: 1 },
         }}
       />
       <Stack.Screen
         name="add-address"
         options={{
-          animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'slide_from_right' : 'fade'),
-          animationDuration: isWeb ? 0 : 200,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          freezeOnBlur: false,
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />

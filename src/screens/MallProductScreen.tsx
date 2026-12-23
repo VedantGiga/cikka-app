@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   BackHandler,
+  InteractionManager,
   Platform,
   Pressable,
   ScrollView,
@@ -80,6 +81,17 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const { isFavorite, toggleWishlist } = useWishlist();
   const { addToCart, cartCount, isInCart } = useCart();
+  // The page opens with the hero, price and buttons first; the long reviews / trust / recommendations part
+  // mounts right after the open animation, so a tap on a product feels instant.
+  const [showLowerSections, setShowLowerSections] = useState(false);
+  useEffect(() => {
+    const h = InteractionManager.runAfterInteractions(() => setShowLowerSections(true));
+    const t = setTimeout(() => setShowLowerSections(true), 700);
+    return () => {
+      h.cancel();
+      clearTimeout(t);
+    };
+  }, []);
   const [justAdded, setJustAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
   // One-time profile boost (paid by the backend on the next Mall / Pay earn): show it if still unused.
@@ -1192,6 +1204,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   </View>
                 )}
 
+                {showLowerSections ? (<>
                 {/* 6. 🛡️ Trust & Verification Badges */}
                 <View style={styles.trustBadgesGrid}>
                   <View style={styles.trustBadgeItem}>
@@ -1482,6 +1495,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     </ScrollView>
                   </View>
                 </View>
+                </>) : null}
 
                 <View style={{ height: 60 + safeBottomPadding }} />
               </View>

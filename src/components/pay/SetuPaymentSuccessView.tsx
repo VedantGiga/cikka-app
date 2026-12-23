@@ -32,7 +32,22 @@ export interface SetuPaymentSuccessData {
 export interface SetuPaymentSuccessViewProps {
   data: SetuPaymentSuccessData;
   onDone: () => void;
+  /** Rewards this payment earned (from the server's decision). Shows the "Collect Rewards" button. */
+  reward?: { cashback: number; ciPoints: number } | null;
+  /** Still waiting for the server's reward decision (shows a quiet "Checking rewards…" line). */
+  rewardChecking?: boolean;
+  onCollectRewards?: () => void;
 }
+
+const CONFETTI_DOTS = [
+  { x: 33, y: 10, r: 5, c: '#F59E0B' },
+  { x: 24, y: 38, r: 3.5, c: '#3B82F6' },
+  { x: 28, y: 70, r: 3, c: '#EC4899' },
+  { x: 63, y: 6, r: 3, c: '#EF4444' },
+  { x: 69, y: 34, r: 4.5, c: '#14B8A6' },
+  { x: 66, y: 74, r: 3.5, c: '#F59E0B' },
+  { x: 74, y: 56, r: 2.5, c: '#8B5CF6' },
+];
 
 function formatSuccessAmount(raw: string): string {
   const num = parseFloat(String(raw || '0').replace(/,/g, ''));
@@ -43,7 +58,7 @@ function formatSuccessAmount(raw: string): string {
   return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ data, onDone }) => {
+export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ data, onDone, reward, rewardChecking, onCollectRewards }) => {
   const insets = useSafeAreaInsets();
   const receiptShotRef = useRef<ViewShot>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -164,6 +179,12 @@ export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ 
         {/* Animated Checkmark + Receipt Card (captured for Download Receipt) */}
         <ViewShot ref={receiptShotRef} options={{ format: 'png', quality: 1 }} style={styles.captureWrap}>
           <View style={styles.checkArea}>
+            {/* Celebration dots around the check (like Setu's own success page) */}
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: checkOpacity }]}>
+              {CONFETTI_DOTS.map((d, i) => (
+                <View key={i} style={{ position: 'absolute', left: `${d.x}%`, top: `${d.y}%`, width: d.r * 2, height: d.r * 2, borderRadius: d.r, backgroundColor: d.c }} />
+              ))}
+            </Animated.View>
             <Animated.View
               style={[
                 styles.pulseRing,
@@ -286,10 +307,30 @@ export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ 
         </Animated.View>
       </ScrollView>
 
-      <View style={styles.footerBar}>
-        <TouchableOpacity style={styles.doneBtn} activeOpacity={0.85} onPress={onDone}>
-          <Text style={styles.doneBtnText}>Done</Text>
-        </TouchableOpacity>
+      <View style={[styles.footerBar, { paddingBottom: Math.max(insets.bottom + 10, 18) }]}>
+        {reward && (reward.ciPoints > 0 || reward.cashback > 0) ? (
+          <>
+            <TouchableOpacity style={styles.collectBtn} activeOpacity={0.88} onPress={onCollectRewards}>
+              <Text style={styles.collectBtnText}>Collect Rewards</Text>
+              <Text style={styles.collectBtnSub}>
+                {[
+                  reward.cashback > 0 ? `₹${reward.cashback.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '',
+                  reward.ciPoints > 0 ? `${reward.ciPoints.toLocaleString('en-IN')} CI Points` : '',
+                ].filter(Boolean).join('  ·  ')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.doneLink} activeOpacity={0.7} onPress={onDone}>
+              <Text style={styles.doneLinkText}>Done</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            {rewardChecking ? <Text style={styles.checkingText}>Checking your rewards…</Text> : null}
+            <TouchableOpacity style={styles.doneBtn} activeOpacity={0.85} onPress={onDone}>
+              <Text style={styles.doneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </View>
     </View>
   );
@@ -482,6 +523,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  collectBtn: {
+    borderRadius: 16,
+    paddingVertical: 12,
+    backgroundColor: '#6D28D9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#6D28D9',
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  collectBtnText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.1 },
+  collectBtnSub: { marginTop: 2, fontSize: 12.5, fontWeight: '600', color: 'rgba(255,255,255,0.82)' },
+  doneLink: { alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
+  doneLinkText: { fontSize: 14.5, fontWeight: '700', color: '#475569' },
+  checkingText: { textAlign: 'center', fontSize: 12.5, fontWeight: '500', color: '#94A3B8', marginBottom: 10 },
 });
 
 export default SetuPaymentSuccessView;

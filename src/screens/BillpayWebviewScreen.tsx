@@ -24,7 +24,7 @@ import {
   buildSetuSuccessObserverScript,
   buildSetuTransactionsScraperScript,
 } from '@/utils/setuProxyScript';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -2005,6 +2005,7 @@ export function BillpayWebviewScreen({
     amountPaid: number;
   } | null>(null);
   const [showRewardReveal, setShowRewardReveal] = useState(false);
+  const [rewardChecking, setRewardChecking] = useState(false);
   const [hideBottomNavForSetuState, setHideBottomNavForSetuState] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [sessionNonce, setSessionNonce] = useState(0);
@@ -2453,8 +2454,26 @@ export function BillpayWebviewScreen({
     return 12.5;
   }, [screenWidth]);
 
+  // Once the payment succeeded there is no way back into Setu's pages: the user can only collect rewards
+  // (when they earned any) and then lands on Cikka Pay.
+  const paymentDone = webhookSuccess != null;
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !paymentDone } as any);
+  }, [navigation, paymentDone]);
+
+  const finishToCikkaPay = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    notifyBillpayClosed();
+    refreshWallet().catch(() => { });
+    if (onNavigate) onNavigate('pay');
+    else onClose();
+  }, [onNavigate, onClose, refreshWallet]);
+
   // Android hardware back: go back inside Setu's screens first, then close.
   const handleBack = useCallback(() => {
+    if (paymentDone) return true; // payment is final: back is disabled
     if (activeNavTab !== 'bills') {
       handleTabPress('bills');
       return true;
@@ -2465,7 +2484,7 @@ export function BillpayWebviewScreen({
     }
     close();
     return true;
-  }, [activeNavTab, handleTabPress, state.kind, isWeb, close]);
+  }, [paymentDone, activeNavTab, handleTabPress, state.kind, isWeb, close]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', handleBack);
@@ -2500,6 +2519,9 @@ export function BillpayWebviewScreen({
 
     setIsPreparingQR(false);
     setQrProxyError(null);
+    // Replace Setu's own success page with ours (minimal receipt + Collect Rewards).
+    setPaymentFailure(null);
+    setWebhookSuccess(p);
 
     const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
     const catStr = String(p.category || setuCategory || 'Bill Payment');
@@ -2510,6 +2532,7 @@ export function BillpayWebviewScreen({
     const rewardSessionId = sessionIdRef.current;
     const rewardBillerName = p.billerName || targetBankName || title;
     if (rewardSessionId && paidNum > 0) {
+      setRewardChecking(true);
       (async () => {
         let popupShown = false;
         const showRewardPopup = (cashback: number, ciPoints: number) => {
@@ -2535,7 +2558,7 @@ export function BillpayWebviewScreen({
 
         // Setu's webhook decides: success unlocks the hold, failure/refund removes it.
         const startedAt = Date.now();
-        while (Date.now() - startedAt < 15000) {
+        while (Date.now() - startedAt < 90000) {
           try {
             const pay = await getBillpayStatusBySession(rewardSessionId);
             if (pay && pay.status !== 'PENDING') {
@@ -2547,7 +2570,7 @@ export function BillpayWebviewScreen({
           await new Promise((r) => setTimeout(r, 1000));
         }
         refreshWallet().catch(() => { });
-      })();
+      })().finally(() => setRewardChecking(false));
     }
     if (paidNum > 0 && isCreditCardPayment) {
       deductCardBalance(
@@ -2710,7 +2733,7 @@ export function BillpayWebviewScreen({
                   category: tx.category || 'Bill Payment',
                   amountPaid: Number(tx.amountPaid),
                   billAmount: Number(tx.amountPaid),
-                  status: tx.status || 'SUCCESS',
+                  status: tx.status || 'PENDING',
                   errorCode: tx.errorCode || undefined,
                   errorMessage: tx.errorMessage || undefined,
                   paidOn: tx.paidOn || undefined,
@@ -3149,10 +3172,16 @@ export function BillpayWebviewScreen({
       )}
       {webhookSuccess && !showRewardReveal && (
         <View style={StyleSheet.absoluteFill}>
-          <SetuPaymentSuccessView data={webhookSuccess} onDone={close} />
+          <SetuPaymentSuccessView
+            data={webhookSuccess}
+            onDone={finishToCikkaPay}
+            reward={pendingBillReward ? { cashback: pendingBillReward.cashbackAmount, ciPoints: pendingBillReward.ciPoints } : null}
+            rewardChecking={rewardChecking && !pendingBillReward}
+            onCollectRewards={() => setShowRewardReveal(true)}
+          />
         </View>
       )}
-      {pendingBillReward && !showRewardReveal && (
+      {pendingBillReward && !showRewardReveal && !webhookSuccess && (
         <View
           style={[
             styles.exploreRewardsBar,
@@ -3173,10 +3202,10 @@ export function BillpayWebviewScreen({
           <RewardRevealView
             cashbackAmount={pendingBillReward.cashbackAmount}
             ciPoints={pendingBillReward.ciPoints}
-            ctaLabel="Explore Rewards Store →"
+            ctaLabel="Back to Cikka Pay →"
             statusLabel="Payment successful"
-            onBack={close}
-            onContinue={() => {
+            onContinue={finishToCikkaPay}
+            onOpenRewardStore={() => {
               if (closedRef.current) return;
               closedRef.current = true;
               notifyBillpayClosed();
@@ -3188,7 +3217,7 @@ export function BillpayWebviewScreen({
                   source: 'setu-bbps-reward',
                 });
               } else {
-                onClose?.();
+                onClose();
               }
             }}
           />

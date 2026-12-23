@@ -100,9 +100,7 @@ export function CikkaPayFlightControls({
   const displayBillNumber =
     resolvedBillNumber && resolvedBillNumber.trim()
       ? resolvedBillNumber.trim()
-      : last4
-        ? `•••• ${last4}`
-        : 'Not generated';
+      : '—'; // only a bill number returned by Setu is shown; never a placeholder
 
   // Status banner above Total Due / Minimum Due:
   // - Paid (remaining due <= 0): show nothing

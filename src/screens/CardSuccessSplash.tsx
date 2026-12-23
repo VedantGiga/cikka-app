@@ -92,7 +92,6 @@ export default function CardSuccessSplash({
     'CIKKA MEMBER'
   ).toUpperCase();
   const last4 = card?.last4 || activeCard?.last4 || '••••';
-  const expiry = card?.expiry || activeCard?.expiry || '••/••';
   const bankName = card?.bankName || activeCard?.name || activeCard?.bankName || 'HDFC Bank';
   const bankId = (card?.bankId || activeCard?.bankType || 'hdfc').toLowerCase();
   const bankLogoSource = card?.logoSource || BANK_IMAGE_MAP[bankId];
@@ -690,29 +689,6 @@ export default function CardSuccessSplash({
                   numberOfLines={1}
                 >
                   {cardholderName}
-                </Text>
-              </View>
-
-              <View style={styles.cardMetaBlock}>
-                <Text
-                  style={[
-                    styles.cardMetaLabel,
-                    isTablet && styles.cardMetaLabelTablet,
-                    { color: withAlpha(faceContrast.bottomRightInk, 0.68) },
-                    faceHalo,
-                  ]}
-                >
-                  VALID THRU
-                </Text>
-                <Text
-                  style={[
-                    styles.cardMetaValue,
-                    isTablet && styles.cardMetaValueTablet,
-                    { color: faceContrast.bottomRightInk },
-                    faceHalo,
-                  ]}
-                >
-                  {expiry}
                 </Text>
               </View>
 

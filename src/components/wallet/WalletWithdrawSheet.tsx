@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -89,10 +90,37 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
   const [isFocused, setIsFocused] = useState(false);
 
   const slideY = useSharedValue(520);
+  const keyboardHeight = useSharedValue(0);
   const backdropOpacity = useSharedValue(0);
   const ringScale = useSharedValue(0.4);
   const ringOpacity = useSharedValue(0);
   const tickOffset = useSharedValue(24);
+
+  useEffect(() => {
+    if (!visible) {
+      keyboardHeight.value = 0;
+      return;
+    }
+    const openEase = Easing.bezier(0.22, 1, 0.36, 1);
+    const show = (e: any) => {
+      const h = Math.max(0, Math.round(e?.endCoordinates?.height || 0));
+      keyboardHeight.value = withTiming(h, {
+        duration: Platform.OS === 'ios' ? Math.round(e?.duration || 250) : 200,
+        easing: openEase,
+      });
+    };
+    const hide = (e: any) => {
+      keyboardHeight.value = withTiming(0, {
+        duration: Platform.OS === 'ios' ? Math.round(e?.duration || 220) : 180,
+        easing: openEase,
+      });
+    };
+    const subs =
+      Platform.OS === 'ios'
+        ? [Keyboard.addListener('keyboardWillShow', show), Keyboard.addListener('keyboardWillHide', hide)]
+        : [Keyboard.addListener('keyboardDidShow', show), Keyboard.addListener('keyboardDidHide', hide)];
+    return () => subs.forEach((s) => s.remove());
+  }, [visible, keyboardHeight]);
 
   useEffect(() => {
     if (visible) {
@@ -117,6 +145,7 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
   }, [receipt, ringScale, ringOpacity, tickOffset]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.value }));
+  const modalRootStyle = useAnimatedStyle(() => ({ paddingBottom: keyboardHeight.value }));
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: slideY.value }] }));
   const ringAnimStyle = useAnimatedStyle(() => ({
     opacity: ringOpacity.value,
@@ -191,232 +220,241 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="none" onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.gestureRoot}>
-        <KeyboardAvoidingView
-          style={styles.modalRoot}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-        <Animated.View style={[styles.backdrop, backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onClose} />
+          <Animated.View style={[styles.modalRoot, modalRootStyle]}>
+            <Animated.View style={[styles.backdrop, backdropStyle]} />
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => {
+                Keyboard.dismiss();
+                if (!busy) onClose();
+              }}
+            />
 
-        <Animated.View
-          style={[
-            styles.sheet,
-            sheetStyle,
-            { paddingBottom: Math.max(26, insets.bottom + 14) },
-          ]}
-        >
-          <View style={styles.handle} />
-
-          {receipt ? (
-            /* ── Receipt View ── */
-            <View style={styles.successWrap}>
-              <Animated.View style={[styles.successRing, ringAnimStyle]}>
-                <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-                  <AnimatedPolyline
-                    points="20 6 9 17 4 12"
-                    stroke="#ffffff"
-                    strokeWidth={2.6}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={24}
-                    animatedProps={tickAnimatedProps}
-                  />
-                </Svg>
-              </Animated.View>
-              <Text style={styles.successKicker}>Withdrawal successful</Text>
-              <Text style={styles.successTitle}>{receipt.amountLabel}</Text>
-              <Text style={styles.successSub}>{receipt.subLabel}</Text>
-
-              <View style={styles.receiptBox}>
-                <View style={styles.rcRow}>
-                  <Text style={styles.rcLabel}>To</Text>
-                  <Text style={styles.rcValue}>Main Account •••• {accountLast4}</Text>
-                </View>
-                <DashedDivider />
-                <View style={styles.rcRow}>
-                  <Text style={styles.rcLabel}>Reference</Text>
-                  <Text style={styles.rcValue}>{receipt.reference}</Text>
-                </View>
-                <DashedDivider />
-                <View style={styles.rcRow}>
-                  <Text style={styles.rcLabel}>Date &amp; time</Text>
-                  <Text style={styles.rcValue}>{receipt.timestamp}</Text>
-                </View>
-                <DashedDivider />
-                <View style={styles.rcRow}>
-                  <Text style={styles.rcLabel}>Wallet balance</Text>
-                  <Text style={styles.rcValue}>{receipt.remainingLabel}</Text>
-                </View>
-              </View>
-
-              <View style={styles.successActions}>
-                <Pressable
-                  onPress={() => {
-                    onClose();
-                    onOpenHistory();
-                  }}
-                  style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressedFade]}
-                >
-                  <Text style={styles.ghostBtnText}>History</Text>
-                </Pressable>
-                <Pressable
-                  onPress={onClose}
-                  style={({ pressed }) => [styles.confirmBtn, styles.doneBtn, pressed && styles.pressedFade]}
-                >
-                  <Text style={styles.confirmBtnText}>Done</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            /* ── Form View ── */
-            <View>
-              <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>
-                  {isCashback ? 'Withdraw Cashback' : 'Withdraw CI Points'}
-                </Text>
-                <Pressable
-                  onPress={busy ? undefined : onClose}
-                  hitSlop={10}
-                  style={styles.closeBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                >
-                  <Text style={styles.closeText}>×</Text>
-                </Pressable>
-              </View>
-
-              <Text style={styles.limitText}>
-                Available balance{' '}
-                <Text style={styles.limitBold}>{formatAmt(availableBalance)}</Text>
-              </Text>
-
-              <View
-                style={[
-                  styles.inputBox,
-                  (isFocused || hasVal) && !isInvalid && styles.inputBoxFocused,
-                  isInvalid && styles.inputBoxError,
-                ]}
+            <Animated.View
+              style={[
+                styles.sheet,
+                sheetStyle,
+                { paddingBottom: Math.max(26, insets.bottom + 14) },
+              ]}
+            >
+              <View style={styles.handle} />
+              <ScrollView
+                bounces={false}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
               >
-                <Text style={styles.inputUnit}>{unit}</Text>
-                <TextInput
-                  value={amountText}
-                  onChangeText={onChangeAmount}
-                  onFocus={() => setIsFocused(true)}
-                  onBlur={() => setIsFocused(false)}
-                  keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
-                  placeholder="0"
-                  placeholderTextColor="#c2c6d4"
-                  style={styles.amountInput}
-                  editable={!busy}
-                />
-                <Pressable
-                  onPress={() => onSelectPreset(availableBalance)}
-                  disabled={availableBalance <= 0 || busy}
-                  style={({ pressed }) => [styles.maxBtn, pressed && styles.pressedFade]}
-                >
-                  <Text style={styles.maxBtnText}>MAX</Text>
-                </Pressable>
-              </View>
 
-              <Text style={[styles.helperText, isInvalid && styles.helperError]}>
-                {helperText}
-              </Text>
+                {receipt ? (
+                  /* ── Receipt View ── */
+                  <View style={styles.successWrap}>
+                    <Animated.View style={[styles.successRing, ringAnimStyle]}>
+                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+                        <AnimatedPolyline
+                          points="20 6 9 17 4 12"
+                          stroke="#ffffff"
+                          strokeWidth={2.6}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeDasharray={24}
+                          animatedProps={tickAnimatedProps}
+                        />
+                      </Svg>
+                    </Animated.View>
+                    <Text style={styles.successKicker}>Withdrawal successful</Text>
+                    <Text style={styles.successTitle}>{receipt.amountLabel}</Text>
+                    <Text style={styles.successSub}>{receipt.subLabel}</Text>
 
-              {/* Graphite Range Slider */}
-              <GestureDetector gesture={sliderGesture}>
-                <View
-                  style={styles.sliderTouchArea}
-                  onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-                >
-                  <View style={styles.sliderTrack}>
-                    <View style={[styles.sliderFill, { width: `${fillRatio * 100}%` }]} />
+                    <View style={styles.receiptBox}>
+                      <View style={styles.rcRow}>
+                        <Text style={styles.rcLabel}>To</Text>
+                        <Text style={styles.rcValue}>Main Account •••• {accountLast4}</Text>
+                      </View>
+                      <DashedDivider />
+                      <View style={styles.rcRow}>
+                        <Text style={styles.rcLabel}>Reference</Text>
+                        <Text style={styles.rcValue}>{receipt.reference}</Text>
+                      </View>
+                      <DashedDivider />
+                      <View style={styles.rcRow}>
+                        <Text style={styles.rcLabel}>Date &amp; time</Text>
+                        <Text style={styles.rcValue}>{receipt.timestamp}</Text>
+                      </View>
+                      <DashedDivider />
+                      <View style={styles.rcRow}>
+                        <Text style={styles.rcLabel}>Wallet balance</Text>
+                        <Text style={styles.rcValue}>{receipt.remainingLabel}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.successActions}>
+                      <Pressable
+                        onPress={() => {
+                          onClose();
+                          onOpenHistory();
+                        }}
+                        style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressedFade]}
+                      >
+                        <Text style={styles.ghostBtnText}>History</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={onClose}
+                        style={({ pressed }) => [styles.confirmBtn, styles.doneBtn, pressed && styles.pressedFade]}
+                      >
+                        <Text style={styles.confirmBtnText}>Done</Text>
+                      </Pressable>
+                    </View>
                   </View>
-                  <View
-                    style={[
-                      styles.sliderThumb,
-                      { left: Math.max(0, Math.min(Math.max(0, trackWidth - 22), fillRatio * trackWidth - 11)) },
-                    ]}
-                  />
-                </View>
-              </GestureDetector>
+                ) : (
+                  /* ── Form View ── */
+                  <View>
+                    <View style={styles.sheetHeader}>
+                      <Text style={styles.sheetTitle}>
+                        {isCashback ? 'Withdraw Cashback' : 'Withdraw CI Points'}
+                      </Text>
+                      <Pressable
+                        onPress={busy ? undefined : onClose}
+                        hitSlop={10}
+                        style={styles.closeBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Close"
+                      >
+                        <Text style={styles.closeText}>×</Text>
+                      </Pressable>
+                    </View>
 
-              {/* 4 Preset Chips */}
-              <View style={styles.presetsRow}>
-                {presets.map((p, idx) => {
-                  const selected = hasVal && Math.abs(parsedVal - p.value) < (allowDecimals ? 0.01 : 1) && p.value > 0;
-                  return (
-                    <Pressable
-                      key={`${idx}-${p.label}`}
-                      disabled={p.disabled || busy}
-                      onPress={() => onSelectPreset(p.value)}
+                    <Text style={styles.limitText}>
+                      Available balance{' '}
+                      <Text style={styles.limitBold}>{formatAmt(availableBalance)}</Text>
+                    </Text>
+
+                    <View
                       style={[
-                        styles.chip,
-                        selected && styles.chipSelected,
-                        (p.disabled || busy) && styles.chipDisabled,
+                        styles.inputBox,
+                        (isFocused || hasVal) && !isInvalid && styles.inputBoxFocused,
+                        isInvalid && styles.inputBoxError,
                       ]}
                     >
-                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                        {p.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {/* Destination Account Card */}
-              <View style={styles.destBox}>
-                <View style={styles.destLeft}>
-                  <View style={styles.destIcon}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                      <Path
-                        d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"
-                        stroke="#ffffff"
-                        strokeWidth={2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                      <Text style={styles.inputUnit}>{unit}</Text>
+                      <TextInput
+                        value={amountText}
+                        onChangeText={onChangeAmount}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => setIsFocused(false)}
+                        keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
+                        placeholder="0"
+                        placeholderTextColor="#c2c6d4"
+                        style={styles.amountInput}
+                        editable={!busy}
                       />
-                    </Svg>
-                  </View>
-                  <View>
-                    <Text style={styles.destTitle}>Main Account •••• {accountLast4}</Text>
-                    <Text style={styles.destSub}>Direct transfer from Rewards Wallet</Text>
-                  </View>
-                </View>
-                <View style={styles.destPill}>
-                  <View style={styles.destDot} />
-                  <Text style={styles.destPillText}>Instant</Text>
-                </View>
-              </View>
+                      <Pressable
+                        onPress={() => onSelectPreset(availableBalance)}
+                        disabled={availableBalance <= 0 || busy}
+                        style={({ pressed }) => [styles.maxBtn, pressed && styles.pressedFade]}
+                      >
+                        <Text style={styles.maxBtnText}>MAX</Text>
+                      </Pressable>
+                    </View>
 
-              <Pressable
-                disabled={!canSubmit}
-                onPress={onConfirm}
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  !canSubmit && styles.confirmBtnDisabled,
-                  pressed && canSubmit && styles.pressedFade,
-                ]}
-              >
-                {busy ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.confirmBtnText}>{ctaLabel}</Text>
+                    <Text style={[styles.helperText, isInvalid && styles.helperError]}>
+                      {helperText}
+                    </Text>
+
+                    {/* Graphite Range Slider */}
+                    <GestureDetector gesture={sliderGesture}>
+                      <View
+                        style={styles.sliderTouchArea}
+                        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+                      >
+                        <View style={styles.sliderTrack}>
+                          <View style={[styles.sliderFill, { width: `${fillRatio * 100}%` }]} />
+                        </View>
+                        <View
+                          style={[
+                            styles.sliderThumb,
+                            { left: Math.max(0, Math.min(Math.max(0, trackWidth - 22), fillRatio * trackWidth - 11)) },
+                          ]}
+                        />
+                      </View>
+                    </GestureDetector>
+
+                    {/* 4 Preset Chips */}
+                    <View style={styles.presetsRow}>
+                      {presets.map((p, idx) => {
+                        const selected = hasVal && Math.abs(parsedVal - p.value) < (allowDecimals ? 0.01 : 1) && p.value > 0;
+                        return (
+                          <Pressable
+                            key={`${idx}-${p.label}`}
+                            disabled={p.disabled || busy}
+                            onPress={() => onSelectPreset(p.value)}
+                            style={[
+                              styles.chip,
+                              selected && styles.chipSelected,
+                              (p.disabled || busy) && styles.chipDisabled,
+                            ]}
+                          >
+                            <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                              {p.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {/* Destination Account Card */}
+                    <View style={styles.destBox}>
+                      <View style={styles.destLeft}>
+                        <View style={styles.destIcon}>
+                          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                            <Path
+                              d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"
+                              stroke="#ffffff"
+                              strokeWidth={2}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </Svg>
+                        </View>
+                        <View>
+                          <Text style={styles.destTitle}>Main Account •••• {accountLast4}</Text>
+                          <Text style={styles.destSub}>Direct transfer from Rewards Wallet</Text>
+                        </View>
+                      </View>
+                      <View style={styles.destPill}>
+                        <View style={styles.destDot} />
+                        <Text style={styles.destPillText}>Instant</Text>
+                      </View>
+                    </View>
+
+                    <Pressable
+                      disabled={!canSubmit}
+                      onPress={onConfirm}
+                      style={({ pressed }) => [
+                        styles.confirmBtn,
+                        !canSubmit && styles.confirmBtnDisabled,
+                        pressed && canSubmit && styles.pressedFade,
+                      ]}
+                    >
+                      {busy ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <Text style={styles.confirmBtnText}>{ctaLabel}</Text>
+                      )}
+                    </Pressable>
+
+                    <View style={styles.footRow}>
+                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                        <Rect x="4" y="11" width="16" height="10" rx="2" stroke="#9a9ba6" strokeWidth={2.2} />
+                        <Path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="#9a9ba6" strokeWidth={2.2} strokeLinecap="round" />
+                      </Svg>
+                      <Text style={styles.footText}>Secure withdrawal to your linked account</Text>
+                    </View>
+                  </View>
                 )}
-              </Pressable>
-
-              <View style={styles.footRow}>
-                <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
-                  <Rect x="4" y="11" width="16" height="10" rx="2" stroke="#9a9ba6" strokeWidth={2.2} />
-                  <Path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="#9a9ba6" strokeWidth={2.2} strokeLinecap="round" />
-                </Svg>
-                <Text style={styles.footText}>Secure withdrawal to your linked account</Text>
-              </View>
-            </View>
-          )}
-        </Animated.View>
-        </KeyboardAvoidingView>
-      </GestureHandlerRootView>
-    </Modal>
+              </ScrollView>
+            </Animated.View>
+      </Animated.View>
+    </GestureHandlerRootView>
+    </Modal >
   );
 });
 
@@ -436,6 +474,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
+    maxHeight: '92%',
     paddingTop: 12,
     paddingHorizontal: 22,
     shadowColor: '#000',

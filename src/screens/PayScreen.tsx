@@ -954,16 +954,6 @@ export default function PayScreen({
             <View style={styles.headerLeft}>
               <View style={[styles.titleRow, isTablet && { gap: Math.round(8 * tScale) }]}>
                 <Text style={[styles.headerTitleText, isTablet && { fontSize: Math.round(26 * tScale) }]}>Cikka Pay</Text>
-                <View
-                  style={[
-                    styles.purpleDot,
-                    isTablet && {
-                      width: Math.round(9 * tScale),
-                      height: Math.round(9 * tScale),
-                      borderRadius: Math.round(4.5 * tScale),
-                    },
-                  ]}
-                />
               </View>
               <Text style={[styles.cardsCountText, isTablet && { fontSize: Math.round(13.5 * tScale), marginTop: 4 }]}>
                 Your Cards ({cards.length})

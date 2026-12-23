@@ -201,6 +201,59 @@ export function WalletHistorySheet({
 
   const isCashback = tab === 'cashback';
 
+  type TxView = { key: string; kind: 'in' | 'out' | 'hold'; title: string; meta: string; amount: string };
+  const groups = useMemo(() => {
+    const fmtAmt = (delta: number) => {
+      const abs = Math.abs(delta);
+      return tab === 'cashback'
+        ? `${delta >= 0 ? '+' : '-'}₹${(abs / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+        : `${delta >= 0 ? '+' : '-'}${Math.floor(abs).toLocaleString('en-IN')} CI`;
+    };
+    const timeOf = (iso?: string) => {
+      const d = iso ? new Date(iso) : null;
+      return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+    };
+    const dayLabel = (iso?: string) => {
+      const d = iso ? new Date(iso) : null;
+      if (!d || Number.isNaN(d.getTime())) return 'Recent';
+      const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+      const diff = Math.round((start(new Date()) - start(d)) / 86400000);
+      if (diff === 0) return 'Today';
+      if (diff === 1) return 'Yesterday';
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    };
+    const out: { label: string; items: TxView[] }[] = [];
+    if (filter !== 'out' && holds.length) {
+      out.push({
+        label: 'Pending',
+        items: holds.map((h) => ({
+          key: `hold_${h.id}`,
+          kind: 'hold' as const,
+          title: h.label || 'Pending reward',
+          meta: 'Releases once confirmed',
+          amount: fmtAmt(tab === 'cashback' ? Number(h.cash_paise || 0) : Number(h.points || 0)),
+        })),
+      });
+    }
+    filteredRows.forEach((item, idx) => {
+      const delta = deltaFor(item, tab);
+      const isIn = delta >= 0;
+      const isWithdraw = /^WITHDRAW_TO_MAIN/i.test(item.tx_type || '');
+      const fmt = formatLedgerEntry(item.description, item.tx_type, isIn);
+      const label = dayLabel(item.created_at);
+      let g = out.find((x) => x.label === label);
+      if (!g) { g = { label, items: [] }; out.push(g); }
+      g.items.push({
+        key: item.id || String(idx),
+        kind: isIn ? 'in' : 'out',
+        title: isWithdraw ? 'Withdrawn to Main Account' : fmt.title || 'Wallet Reward',
+        meta: timeOf(item.created_at),
+        amount: fmtAmt(delta),
+      });
+    });
+    return out;
+  }, [filteredRows, holds, filter, tab]);
+
   return (
     <Modal visible={modalMounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={[hpStyles.screen, pageAnimStyle]}>
@@ -244,14 +297,7 @@ export function WalletHistorySheet({
                 <Polyline points="15 18 9 12 15 6" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
             </Pressable>
-            <View>
-              <Text style={hpStyles.title}>
-                {isCashback ? 'Cashback History' : 'CI Points History'}
-              </Text>
-              <Text style={hpStyles.sub}>
-                Showing {filteredRows.length} of last 20 rewards
-              </Text>
-            </View>
+            <Text style={hpStyles.title}>{isCashback ? 'Cashback' : 'CI Points'}</Text>
           </View>
 
           <View style={hpStyles.filtersRow}>
@@ -276,7 +322,7 @@ export function WalletHistorySheet({
           </View>
         </View>
 
-        {/* Scrollable White Card Body */}
+        {/* Minimal grouped list */}
         <ScrollView
           style={hpStyles.scroll}
           contentContainerStyle={[hpStyles.scrollContent, { paddingBottom: Math.max(24, insets.bottom + 18) }]}
@@ -284,86 +330,48 @@ export function WalletHistorySheet({
         >
           {loading && rows.length === 0 ? (
             <ActivityIndicator color={isCashback ? '#0f8a5f' : '#4e50e3'} style={{ marginTop: 40 }} />
+          ) : groups.length === 0 ? (
+            <View style={hpStyles.emptyWrap}>
+              <Text style={hpStyles.emptyTitle}>Nothing here yet</Text>
+              <Text style={hpStyles.emptyText}>
+                {filter === 'all' ? 'Your rewards will show up here.' : 'No entries in this filter.'}
+              </Text>
+            </View>
           ) : (
-            <View style={hpStyles.card}>
-              {holds.map((h) => {
-                const holdAmt = isCashback
-                  ? `+₹${(Number(h.cash_paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-                  : `+${Math.floor(Number(h.points || 0)).toLocaleString('en-IN')} CI`;
-                return (
-                  <View key={`hold_${h.id}`} style={hpStyles.txItem}>
-                    <View style={hpStyles.txLeft}>
-                      <View style={[hpStyles.txIcon, hpStyles.txIconHold]}>
-                        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
-                          <Line x1="17" y1="7" x2="7" y2="17" stroke="#b45309" strokeWidth={2.4} strokeLinecap="round" />
-                          <Polyline points="17 17 7 17 7 7" stroke="#b45309" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+            groups.map((g) => (
+              <View key={g.label} style={hpStyles.group}>
+                <Text style={hpStyles.groupLabel}>{g.label}</Text>
+                <View style={hpStyles.groupCard}>
+                  {g.items.map((t, idx) => (
+                    <View key={t.key} style={[hpStyles.txItem, idx === g.items.length - 1 && hpStyles.txItemLast]}>
+                      <View style={[hpStyles.txDot, t.kind === 'in' ? hpStyles.dotIn : t.kind === 'hold' ? hpStyles.dotHold : hpStyles.dotOut]}>
+                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                          {t.kind === 'out' ? (
+                            <>
+                              <Line x1="7" y1="17" x2="17" y2="7" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" />
+                              <Polyline points="7 7 17 7 17 17" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                            </>
+                          ) : (
+                            <>
+                              <Line x1="17" y1="7" x2="7" y2="17" stroke={t.kind === 'hold' ? '#b45309' : '#15803d'} strokeWidth={2.4} strokeLinecap="round" />
+                              <Polyline points="17 17 7 17 7 7" stroke={t.kind === 'hold' ? '#b45309' : '#15803d'} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                            </>
+                          )}
                         </Svg>
                       </View>
                       <View style={hpStyles.txInfo}>
-                        <Text style={hpStyles.txTitle} numberOfLines={1}>
-                          {h.label || 'Pending reward'}
-                        </Text>
-                        <Text style={hpStyles.txMeta} numberOfLines={1}>
-                          On hold · {formatHistoryDate(h.created_at)}
-                        </Text>
+                        <Text style={hpStyles.txTitle} numberOfLines={1}>{t.title}</Text>
+                        <Text style={hpStyles.txMeta} numberOfLines={1}>{t.meta}</Text>
                       </View>
-                    </View>
-                    <Text style={[hpStyles.txAmount, hpStyles.txAmountHold]}>{holdAmt}</Text>
-                  </View>
-                );
-              })}
-
-              {filteredRows.length === 0 && holds.length === 0 ? (
-                <View style={hpStyles.emptyWrap}>
-                  <Text style={hpStyles.emptyText}>No rewards in this filter</Text>
-                </View>
-              ) : (
-                filteredRows.map((item, idx) => {
-                  const delta = deltaFor(item, tab);
-                  const isIn = delta >= 0;
-                  const isWithdraw = /^WITHDRAW_TO_MAIN/i.test(item.tx_type || '');
-                  const fmt = formatLedgerEntry(item.description, item.tx_type, isIn);
-                  const label = isWithdraw ? 'Withdrawn to Main Account' : fmt.title || 'Wallet Reward';
-                  const abs = isCashback ? Math.abs(delta) / 100 : Math.abs(delta);
-                  const signed = isCashback
-                    ? `${isIn ? '+' : '-'}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-                    : `${isIn ? '+' : '-'}${Math.floor(abs).toLocaleString('en-IN')} CI`;
-                  const isLast = idx === filteredRows.length - 1;
-                  return (
-                    <View key={item.id || String(idx)} style={[hpStyles.txItem, isLast && hpStyles.txItemLast]}>
-                      <View style={hpStyles.txLeft}>
-                        <View style={[hpStyles.txIcon, isIn ? hpStyles.txIconIn : hpStyles.txIconOut]}>
-                          {isIn ? (
-                            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
-                              <Line x1="17" y1="7" x2="7" y2="17" stroke="#15803d" strokeWidth={2.4} strokeLinecap="round" />
-                              <Polyline points="17 17 7 17 7 7" stroke="#15803d" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-                            </Svg>
-                          ) : (
-                            <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
-                              <Line x1="7" y1="17" x2="17" y2="7" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" />
-                              <Polyline points="7 7 17 7 17 17" stroke="#16161d" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-                            </Svg>
-                          )}
-                        </View>
-                        <View style={hpStyles.txInfo}>
-                          <Text style={hpStyles.txTitle} numberOfLines={1}>
-                            {label}
-                          </Text>
-                          <Text style={hpStyles.txMeta} numberOfLines={1}>
-                            {formatHistoryDate(item.created_at)}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={[hpStyles.txAmount, isIn ? hpStyles.txAmountIn : hpStyles.txAmountOut]}>
-                        {signed}
+                      <Text style={[hpStyles.txAmount, t.kind === 'in' ? hpStyles.txAmountIn : t.kind === 'hold' ? hpStyles.txAmountHold : hpStyles.txAmountOut]}>
+                        {t.amount}
                       </Text>
                     </View>
-                  );
-                })
-              )}
-            </View>
+                  ))}
+                </View>
+              </View>
+            ))
           )}
-          <Text style={hpStyles.countNote}>Displays up to the last 20 wallet rewards</Text>
         </ScrollView>
       </Animated.View>
     </Modal>
@@ -441,102 +449,68 @@ const hpStyles = StyleSheet.create({
   scrollContent: {
     padding: 16,
   },
-  card: {
+  group: { marginBottom: 18 },
+  groupLabel: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 11.5,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: '#9a9eae',
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  groupCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#ececf0',
+    borderRadius: 20,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 4,
+    shadowColor: '#10121a',
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
   },
   txItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f1f4',
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#ececf0',
   },
-  txItemLast: {
-    borderBottomWidth: 0,
-  },
-  txLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    flex: 1,
-    minWidth: 0,
-  },
-  txIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  txIconIn: {
-    backgroundColor: '#ecf7f0',
-  },
-  txIconOut: {
-    backgroundColor: '#f1f1f4',
-  },
-  txIconHold: {
-    backgroundColor: '#fef3c7',
-  },
-  txInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
+  txItemLast: { borderBottomWidth: 0 },
+  txDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  dotIn: { backgroundColor: '#ecf7f0' },
+  dotOut: { backgroundColor: '#f1f1f4' },
+  dotHold: { backgroundColor: '#fef3c7' },
+  txInfo: { flex: 1, minWidth: 0 },
   txTitle: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '600',
     color: '#141620',
     letterSpacing: -0.15,
   },
   txMeta: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: '#848899',
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: '#9a9eae',
     marginTop: 2,
   },
   txAmount: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
     flexShrink: 0,
   },
-  txAmountIn: {
-    color: '#15803d',
-  },
-  txAmountOut: {
-    color: '#16161d',
-  },
-  txAmountHold: {
-    color: '#b45309',
-  },
-  emptyWrap: {
-    paddingVertical: 28,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    color: '#848899',
-  },
-  countNote: {
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
-    fontSize: 11.5,
-    color: '#8b8fa0',
-    paddingTop: 14,
-    paddingBottom: 8,
-  },
+  txAmountIn: { color: '#15803d' },
+  txAmountOut: { color: '#16161d' },
+  txAmountHold: { color: '#b45309' },
+  emptyWrap: { paddingVertical: 64, paddingHorizontal: 24, alignItems: 'center' },
+  emptyTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: '#141620' },
+  emptyText: { fontFamily: 'Inter_400Regular', fontSize: 13, color: '#9a9eae', marginTop: 4, textAlign: 'center' },
   pressedFade: {
     opacity: 0.78,
   },
