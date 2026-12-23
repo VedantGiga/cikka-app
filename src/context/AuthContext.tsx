@@ -42,6 +42,19 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const sanitizeProfileForStorage = (u: any) => {
+  if (!u || typeof u !== 'object') return u;
+  // Android AsyncStorage SQLite CursorWindow has a ~2MB row limit; strip large base64 data URIs
+  // from the persisted auth profile so multiGet never throws and logs the user out.
+  if (typeof u.profilePic === 'string' && u.profilePic.startsWith('data:') && u.profilePic.length > 400_000) {
+    return { ...u, profilePic: null };
+  }
+  return u;
+};
+
+const persistAuthProfile = (u: any) =>
+  AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(sanitizeProfileForStorage(u))).catch(() => {});
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -63,19 +76,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async function loadStorage() {
       return await runTryAsync(async () => {
         const savedToken = await getAuthToken();
-        const savedUser = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        let savedUser: string | null = null;
+        try {
+          savedUser = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        } catch (storageErr) {
+          console.warn('[AuthContext] Clearing unreadable profile cache:', storageErr);
+          await AsyncStorage.removeItem(AUTH_STORAGE_KEYS.PROFILE).catch(() => {});
+        }
 
-        if (savedToken && savedUser) {
+        if (savedToken) {
           if (savedToken === 'dev-bypass-jwt-token' || savedToken === 'dev-local-jwt-token') {
             await Promise.allSettled([
               SecurityService.clearSecurity(),
               clearUserSessionStorage(),
             ]);
           } else {
-            const parsed = JSON.parse(savedUser);
             setToken(savedToken);
             setAuthToken(savedToken);
-            setUser(parsed);
+            if (savedUser) {
+              try {
+                const parsed = JSON.parse(savedUser);
+                setUser(parsed);
+              } catch {
+                await AsyncStorage.removeItem(AUTH_STORAGE_KEYS.PROFILE).catch(() => {});
+              }
+            }
           }
         }
       }, async (e) => {
@@ -143,7 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(res.user);
 
       await saveAuthToken(res.token);
-      await AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(res.user));
+      await persistAuthProfile(res.user);
     }
     return res;
   }, []);
@@ -151,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateUserProfile = useCallback(async (updates: Partial<User>) => {
     setUser((prev) => {
       const updated = prev ? { ...prev, ...updates } : ({ id: 'user-me', phone: '', ...updates } as User);
-      AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(updated)).catch(() => { });
+      persistAuthProfile(updated);
       return updated;
     });
 
@@ -165,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res?.user) {
           setUser((prev) => {
             const merged = { ...(prev || {}), ...res.user } as User;
-            AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(merged)).catch(() => { });
+            persistAuthProfile(merged);
             return merged;
           });
         }
@@ -184,7 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser((prev) => {
           if (!prev) return prev;
           const merged = { ...prev, ...res.user } as User;
-          AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(merged)).catch(() => { });
+          persistAuthProfile(merged);
           return merged;
         });
       }

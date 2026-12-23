@@ -5,20 +5,17 @@ import { useHomeOffers } from '@/hooks/useHomeOffers';
 import { HomeQuickCategories } from '@/components/home/HomeQuickCategories';
 import { HomeReferCard } from '@/components/home/HomeReferCard';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
-import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
-import { copyToClipboard } from '@/utils/clipboard';
 import { setAndroidNavBarLight } from '@/utils/navigationBar';
-import { buildReferralInviteUrl, buildReferralShareMessage } from '@/utils/shareLinks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -53,7 +50,6 @@ export default function HomeScreen({
   const { isTablet, appWidth, appHeight } = useResponsiveLayout();
 
   const [greeting, setGreeting] = useState(getTimeGreeting);
-  const [referModalVisible, setReferModalVisible] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
 
   const userStorageKey = user?.id
@@ -84,12 +80,6 @@ export default function HomeScreen({
       alive = false;
     };
   }, [userStorageKey, user?.profilePic, isActive]);
-
-  const referralCode = useMemo(
-    () => String((user as any)?.referralCode || '').trim().toUpperCase(),
-    [(user as any)?.referralCode]
-  );
-  const referralInviteUrl = useMemo(() => buildReferralInviteUrl(referralCode), [referralCode]);
 
   // Sync Android nav bar & refresh time greeting only while Home is active
   useEffect(() => {
@@ -134,28 +124,7 @@ export default function HomeScreen({
   const goWallet = useCallback(() => onNavigate?.('wallet'), [onNavigate]);
   const goAddCard = useCallback(() => onNavigate?.('add-card-screen'), [onNavigate]);
   const goHistory = useCallback(() => onNavigate?.('payment-history'), [onNavigate]);
-  const goRefer = useCallback(() => setReferModalVisible(true), []);
-  const handleCloseRefer = useCallback(() => setReferModalVisible(false), []);
-  const handleOpenReferTerms = useCallback(() => {
-    setReferModalVisible(false);
-    onNavigate?.('referral-terms');
-  }, [onNavigate]);
-  const handleCopyReferInvite = useCallback(() => {
-    if (!referralCode) return;
-    void copyToClipboard(referralInviteUrl);
-  }, [referralCode, referralInviteUrl]);
-  const handleShareRefer = useCallback(async () => {
-    if (!referralCode) return;
-    try {
-      const { message } = buildReferralShareMessage(referralCode);
-      await Share.share({
-        message,
-        ...(Platform.OS === 'ios' ? { url: referralInviteUrl } : {}),
-      });
-    } catch {
-      void copyToClipboard(referralInviteUrl);
-    }
-  }, [referralCode, referralInviteUrl]);
+  const goRefer = useCallback(() => onNavigate?.('referral-terms'), [onNavigate]);
   const handlePressSlide = useCallback(
     (slide: HomeNotifSlide) => {
       onNavigate?.(slide.screen || 'notifications', slide.data);
@@ -275,15 +244,6 @@ export default function HomeScreen({
           </View>
         </View>
       </ScrollView>
-
-      <ReferralInviteModal
-        visible={referModalVisible}
-        referralCode={referralCode || '••••••'}
-        onClose={handleCloseRefer}
-        onCopyInvite={handleCopyReferInvite}
-        onShare={handleShareRefer}
-        onOpenTerms={handleOpenReferTerms}
-      />
 
       {showBottomNav ? (
         <FloatingBottomNav

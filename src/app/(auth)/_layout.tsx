@@ -51,13 +51,6 @@ export default function AuthLayout() {
           gestureEnabled: false,
         }}
       />
-      <Stack.Screen
-        name="verify"
-        options={{
-          animation: 'fade',
-          gestureEnabled: false,
-        }}
-      />
     </Stack>
   );
 }

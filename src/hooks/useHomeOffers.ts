@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '@/api/client';
 import { getBillpayHistory } from '@/api/billpay';
+import { getProfileCompletion, type ProfileCompletionStatus } from '@/api/profileCompletion';
 import { rupeesToCiPoints } from '@/constants/rewards';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
@@ -54,6 +56,7 @@ export function useHomeOffers(isActive: boolean) {
   const points = Math.max(0, Number(wallet?.mainCiPoints ?? 0));
 
   const [hasPaid, setHasPaid] = useState<boolean | null>(null);
+  const [profileStatus, setProfileStatus] = useState<ProfileCompletionStatus | null>(null);
   const [rawCatalog, setCatalog] = useState<CatalogOffer[]>([]);
   // Never advertise anything cheaper than the first rung of the ladder.
   const catalog = useMemo(() => rawCatalog.filter((o) => o.points >= OFFER_LADDER_START), [rawCatalog]);
@@ -117,7 +120,13 @@ export function useHomeOffers(isActive: boolean) {
         setHasPaid((prev) => (prev === true ? true : false));
       }
 
-      // 2) Brands the user has already redeemed (offer used => disappears).
+      // 2) Profile completion status (hide once complete).
+      try {
+        const pc = await getProfileCompletion();
+        if (pc) setProfileStatus(pc);
+      } catch { /* keep previous */ }
+
+      // 3) Brands the user has already redeemed (offer used => disappears).
       try {
         const res: any = await apiRequest(`/user/vouchers${user?.phone ? `?phone=${encodeURIComponent(user.phone)}` : ''}`);
         const vouchers: any[] = Array.isArray(res?.vouchers) ? res.vouchers : [];
@@ -144,6 +153,12 @@ export function useHomeOffers(isActive: boolean) {
   useEffect(() => {
     if (isActive) refresh();
   }, [isActive, refresh]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isActive) refresh();
+    }, [isActive, refresh])
+  );
 
   // Pick / rotate the two offers for the current 12h slot.
   useEffect(() => {
@@ -235,6 +250,26 @@ export function useHomeOffers(isActive: boolean) {
         screen: 'pay',
       });
     }
+    if (!profileStatus || !profileStatus.profileComplete) {
+      const ciPts = profileStatus ? Number(profileStatus.bonus?.ciPoints || 0) : 300;
+      const cashRs = profileStatus ? Number(profileStatus.bonus?.cashRupees || 0) : 50;
+      const boostLabel = profileStatus
+        ? (profileStatus.boost?.displayLabel || profileStatus.boost?.label || '')
+        : 'Up to 2X';
+      const rewardParts: string[] = [];
+      if (ciPts > 0) rewardParts.push(`${fmt(ciPts)} CI Points`);
+      if (cashRs > 0) rewardParts.push(`₹${fmt(cashRs)}`);
+      const titleText = rewardParts.length > 0 ? `Earn ${rewardParts.join(' + ')}` : 'Complete your profile';
+      const metaText = boostLabel
+        ? `Complete your profile · ${boostLabel} boost`
+        : 'Complete your profile to unlock rewards';
+      out.push({
+        id: 'complete-profile-offer',
+        title: titleText,
+        meta: metaText,
+        screen: 'complete-profile',
+      });
+    }
     const byId = new Map(catalog.map((o) => [o.id, o]));
     for (const id of slot?.ids || []) {
       const o = byId.get(id);
@@ -253,7 +288,7 @@ export function useHomeOffers(isActive: boolean) {
       });
     }
     return out;
-  }, [hasPaid, catalog, slot, usedBrandIds, points]);
+  }, [hasPaid, profileStatus, catalog, slot, usedBrandIds, points]);
 
   return slides;
 }

@@ -74,6 +74,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
   const [imageRatio, setImageRatio] = useState<number>(() => getDefaultRatio(product));
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [galleryReady, setGalleryReady] = useState(false);
   const isClosingRef = useRef(false);
   const pendingCallbackRef = useRef<(() => void) | null>(null);
   const imageScrollRef = useRef<ScrollView | null>(null);
@@ -98,10 +99,12 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   useEffect(() => {
     if (visible && product) {
       isClosingRef.current = false;
-      setActiveProduct(product);
-      setModalMode('preview');
-      setActiveImageIdx(0);
-      setImageRatio(getDefaultRatio(product));
+      setActiveProduct((prev) => (prev?.id === product.id ? prev : product));
+      setModalMode((prev) => (prev === 'preview' ? prev : 'preview'));
+      setActiveImageIdx((prev) => (prev === 0 ? prev : 0));
+      const nextRatio = getDefaultRatio(product);
+      setImageRatio((prev) => (prev === nextRatio ? prev : nextRatio));
+      setGalleryReady(false);
 
       // Smooth 60fps Peek & Pop spring started on the frame after Modal mount
       previewScale.value = 0.90;
@@ -113,12 +116,13 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
         backdropOpacity.value = withTiming(1, { duration: 170, easing: Easing.out(Easing.cubic) });
         previewOpacity.value = withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) });
         previewScale.value = withSpring(1, { damping: 22, stiffness: 320, mass: 0.72 });
+        React.startTransition(() => setGalleryReady(true));
       });
       return () => cancelAnimationFrame(raf);
     }
   }, [visible, product]);
 
-const p = activeProduct || product;
+const p = product || activeProduct;
 const productImages = useMemo(() => {
   if (!p) return [];
   const list: string[] = [];
@@ -307,7 +311,7 @@ const requiredCIPoints = (p as any).ptsNum
                     onMomentumScrollEnd={handleImageScroll}
                     style={{ width: cardWidth, height: dynamicImageHeight }}
                   >
-                    {productImages.map((uri, idx) => (
+                    {(galleryReady ? productImages : productImages.slice(0, 1)).map((uri, idx) => (
                       <Pressable accessibilityLabel="Open product"
                         key={`${uri}-${idx}`}
                         onPress={handleOpenProduct}

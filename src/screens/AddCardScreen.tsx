@@ -230,6 +230,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const hideSub = Keyboard.addListener(hideEvent, () => {
       isKeyboardOpenRef.current = false;
       setKeyboardHeight(0);
+      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+      animateSheetExpansion(false);
       if (closePendingRef.current) {
         finishClose();
       }
@@ -756,27 +758,24 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 180 },
+            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 28 },
           ]}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={!isDraggingSheet}
-          bounces={true}
+          scrollEnabled={keyboardHeight > 0 && !isDraggingSheet}
+          bounces={keyboardHeight > 0}
           overScrollMode="never"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
           <View style={styles.addCardTabContainer}>
             {/* Pull handle indicator matching Screens.html (.sheet-pull-handle) */}
-            <View
-              style={styles.sheetPullPillWrap}
-              {...dragPanResponder.panHandlers}
-            >
+            <View style={styles.sheetPullPillWrap}>
               <View style={styles.sheetPullPill} />
             </View>
 
             {/* Header: Card Credentials + Close 'X' button */}
             <View style={styles.addCardHeaderBar}>
-              <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
                 <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
               </View>

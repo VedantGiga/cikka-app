@@ -4,12 +4,10 @@ import type { MallProduct } from '@/screens/MallScreen';
 import '@/utils/applyGlobalFont';
 import { copyToClipboard } from '@/utils/clipboard';
 import { buildProductShareMessage, CIKKA_WEB_ORIGIN } from '@/utils/shareLinks';
-import { BlurView } from 'expo-blur';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Easing,
+  BackHandler,
   Image,
   Linking,
   Platform,
@@ -20,6 +18,13 @@ import {
   Vibration,
   View,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, {
@@ -44,6 +49,8 @@ export interface MallShareModalProps {
   onClose: () => void;
   isRewardStore?: boolean;
   isDirectContent?: boolean;
+  /** Render as an in-tree overlay instead of a native Modal (instant open/close with zero Dialog lag). */
+  inTree?: boolean;
 }
 
 export function MallShareModal({
@@ -52,86 +59,107 @@ export function MallShareModal({
   onClose,
   isRewardStore = false,
   isDirectContent = false,
+  inTree = false,
 }: MallShareModalProps) {
   const [activeTab, setActiveTab] = useState<'link' | 'qr'>('link');
   const [copied, setCopied] = useState(false);
   const [sharingPass, setSharingPass] = useState(false);
+  const [shotReady, setShotReady] = useState(false);
   const later = useSafeTimeout();
   const shareCardCanvasRef = useRef<any>(null);
+  const isClosingRef = useRef(false);
 
-  const slideAnim = useState(() => new Animated.Value(280))[0];
-  const scaleAnim = useState(() => new Animated.Value(0.96))[0];
-  const opacityAnim = useState(() => new Animated.Value(0))[0];
+  const slideY = useSharedValue(64);
+  const scaleSV = useSharedValue(0.94);
+  const opacitySV = useSharedValue(0);
+  const backdropSV = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
+      isClosingRef.current = false;
       setActiveTab('link');
       setCopied(false);
       setSharingPass(false);
+      setShotReady(false);
       if (productImage) {
         Image.prefetch(productImage).catch(() => { });
       }
 
       if (isDirectContent) {
-        slideAnim.setValue(0);
-        scaleAnim.setValue(1);
-        opacityAnim.setValue(1);
+        slideY.value = 0;
+        scaleSV.value = 1;
+        opacitySV.value = 1;
+        backdropSV.value = 1;
+        setShotReady(true);
         return;
       }
 
-      slideAnim.setValue(280);
-      scaleAnim.setValue(0.96);
-      opacityAnim.setValue(0);
+      slideY.value = 24;
+      scaleSV.value = 0.96;
+      opacitySV.value = 0;
+      backdropSV.value = 0;
 
-      requestAnimationFrame(() => {
-        Animated.parallel([
-          Animated.spring(slideAnim, {
-            toValue: 0,
-            damping: 24,
-            mass: 0.8,
-            stiffness: 260,
-            useNativeDriver: true,
-          }),
-          Animated.spring(scaleAnim, {
-            toValue: 1,
-            damping: 24,
-            mass: 0.8,
-            stiffness: 260,
-            useNativeDriver: true,
-          }),
-          Animated.timing(opacityAnim, {
-            toValue: 1,
-            duration: 160,
-            useNativeDriver: true,
-          }),
-        ]).start();
+      const raf = requestAnimationFrame(() => {
+        backdropSV.value = withTiming(1, {
+          duration: 130,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+        opacitySV.value = withTiming(1, {
+          duration: 140,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+        slideY.value = withTiming(0, {
+          duration: 170,
+          easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+        });
+        scaleSV.value = withTiming(
+          1,
+          {
+            duration: 170,
+            easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+          },
+        );
       });
+      return () => cancelAnimationFrame(raf);
     }
-  }, [visible]);
+  }, [visible, isDirectContent, slideY, scaleSV, opacitySV, backdropSV]);
+
+  useEffect(() => {
+    if (!inTree || !visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inTree, visible]);
+
+  const finishClose = () => {
+    onClose();
+  };
 
   const handleClose = () => {
-    Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: 280,
-        duration: 160,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(scaleAnim, {
-        toValue: 0.96,
-        duration: 160,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 0,
-        duration: 160,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    if (isDirectContent) {
       onClose();
+      return;
+    }
+    // Fade + small slide only (cheap, GPU friendly). The card must be fully transparent before it unmounts.
+    backdropSV.value = withTiming(0, { duration: 130, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
+    opacitySV.value = withTiming(0, { duration: 110, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
+    slideY.value = withTiming(16, { duration: 130, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) }, (finished) => {
+      if (finished) runOnJS(finishClose)();
     });
   };
+
+  const cardAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: opacitySV.value,
+    transform: [{ translateY: slideY.value }, { scale: scaleSV.value }],
+  }));
+
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: backdropSV.value,
+  }));
 
   if (!visible && !product) return null;
   if (!product) return null;
@@ -237,6 +265,9 @@ export function MallShareModal({
   const shareToInstagram = async () => {
     setSharingPass(true);
     return await runTryAsync(async () => {
+      // The heavy off-screen card is only built now (not while the sheet opens), then given time to lay out.
+      setShotReady(true);
+      await new Promise((r) => setTimeout(r, 400));
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
@@ -295,15 +326,14 @@ export function MallShareModal({
   };
 
   const renderCardContent = () => (
-    <Animated.View
+    <Reanimated.View
       style={[
         styles.shareCard,
-        {
-          opacity: opacityAnim,
-          transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
-        },
+        cardAnimatedStyle,
       ]}
       pointerEvents="box-none"
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
     >
       {/* Top Header */}
       <View style={styles.headerRow}>
@@ -543,7 +573,7 @@ export function MallShareModal({
           </View>
         )
       }
-    </Animated.View >
+    </Reanimated.View >
   );
 
   /**
@@ -551,89 +581,103 @@ export function MallShareModal({
    * Minimal text, luxury editorial typography, hero image, CI Coin logo & QR Code.
    */
   const renderAestheticShareCard = () => (
-          <View style={styles.offscreenCapture} pointerEvents="none" collapsable={false}>
-            <ViewShot
-              ref={shareCardCanvasRef}
-              options={{ format: 'png', quality: 1.0 }}
-              style={[
-                styles.aestheticShotCanvas,
-                isRewardStore && styles.aestheticShotCanvasReward,
-              ]}
-            >
-              {/* Luxury Top Header */}
-              <View style={styles.shotHeader}>
-                <View style={styles.shotHeaderTagWrap}>
-                  <View style={[styles.shotHeaderDot, isRewardStore && styles.shotHeaderDotReward]} />
-                  <Text style={[styles.shotHeaderTag, isRewardStore && styles.shotHeaderTagReward]}>
-                    {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
-                  </Text>
-                </View>
-
-                  <View style={styles.shotCikkaBrandWrap}>
-                    <Image
-                      source={CIKKA_LOGO_IMAGE}
-                      style={styles.shotCikkaLogo}
-                      resizeMode="contain"
-                    />
-                    <Text style={[styles.shotCikkaText, isRewardStore && styles.shotCikkaTextReward]}>CIKKA</Text>
-                  </View>
-                </View>
-
-                {/* Hero Product Image */}
-                <View style={[styles.shotImageWrap, isRewardStore && styles.shotImageWrapReward]}>
-                  <Image
-                    source={{ uri: productImage }}
-                    style={styles.shotImage}
-                    resizeMode="cover"
-                  />
-                </View>
-
-                {/* Product Details Section - Minimal & Aesthetic */}
-                <View style={styles.shotBody}>
-                  <View style={styles.shotBrandRow}>
-                    <Text style={[styles.shotBrandText, isRewardStore && styles.shotBrandTextReward]} numberOfLines={1}>
-                      {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
-                    </Text>
-                    <View style={styles.shotRatingWrap}>
-                      <Text style={styles.shotStar}>★</Text>
-                      <Text style={[styles.shotRatingScore, isRewardStore && styles.shotRatingScoreReward]}>
-                        {product.rating ? product.rating.toFixed(1) : '4.9'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={[styles.shotTitleText, isRewardStore && styles.shotTitleTextReward]} numberOfLines={2}>
-                    {product.title}
-                  </Text>
-
-                  <Text style={[styles.shotSubtitleText, isRewardStore && styles.shotSubtitleTextReward]} numberOfLines={1}>
-                    {product.specs?.join(' • ') || (isRewardStore ? 'Official Reward Catalog • Zero Cash' : 'Premium Quality • Official Cikka Mall')}
-                  </Text>
-
-                  {/* Price & Reward Row */}
-                  <View style={styles.shotPriceRow}>
-                    <View>
-                      <Text style={[styles.shotPriceLabel, isRewardStore && styles.shotPriceLabelReward]}>
-                        {isRewardStore ? 'REWARD PRICE' : 'EXCLUSIVE PRICE'}
-                      </Text>
-                      <Text style={[styles.shotPriceValue, isRewardStore && styles.shotPriceValueReward]}>
-                        {isRewardStore ? rewardPtsDisplay : `₹${product.price.toLocaleString('en-IN')}`}
-                      </Text>
-                    </View>
-
-                    <View style={[styles.shotRewardPill, isRewardStore && styles.shotRewardPillReward]}>
-                      <Image
-                        source={CI_COIN_IMAGE}
-                        style={styles.shotCoinIcon}
-                        resizeMode="contain"
-                      />
-                      <Text style={[styles.shotRewardPillText, isRewardStore && styles.shotRewardPillTextReward]}>
-                        {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
-                      </Text>
-                    </View>
-                  </View>
+    <View style={styles.offscreenCapture} pointerEvents="none" collapsable={false}>
+      <ViewShot
+        ref={shareCardCanvasRef}
+        options={{ format: 'png', quality: 1.0 }}
+        style={[
+          styles.aestheticShotCanvas,
+          isRewardStore && styles.aestheticShotCanvasReward,
+        ]}
+      >
+        {/* Luxury Top Header */}
+        <View style={styles.shotHeader}>
+          <View style={styles.shotHeaderTagWrap}>
+            <View style={[styles.shotHeaderDot, isRewardStore && styles.shotHeaderDotReward]} />
+            <Text style={[styles.shotHeaderTag, isRewardStore && styles.shotHeaderTagReward]}>
+              {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
+            </Text>
           </View>
+
+          <View style={styles.shotCikkaBrandWrap}>
+            <Image
+              source={CIKKA_LOGO_IMAGE}
+              style={styles.shotCikkaLogo}
+              resizeMode="contain"
+            />
+            <Text style={[styles.shotCikkaText, isRewardStore && styles.shotCikkaTextReward]}>CIKKA</Text>
+          </View>
+        </View>
+
+        {/* Hero Product Image */}
+        <View style={[styles.shotImageWrap, isRewardStore && styles.shotImageWrapReward]}>
+          <Image
+            source={{ uri: productImage }}
+            style={styles.shotImage}
+            resizeMode="cover"
+          />
+        </View>
+
+        {/* Product Details Section - Minimal & Aesthetic */}
+        <View style={styles.shotBody}>
+          <View style={styles.shotBrandRow}>
+            <Text style={[styles.shotBrandText, isRewardStore && styles.shotBrandTextReward]} numberOfLines={1}>
+              {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
+            </Text>
+            <View style={styles.shotRatingWrap}>
+              <Text style={styles.shotStar}>★</Text>
+              <Text style={[styles.shotRatingScore, isRewardStore && styles.shotRatingScoreReward]}>
+                {product.rating ? product.rating.toFixed(1) : '4.9'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.shotTitleText, isRewardStore && styles.shotTitleTextReward]} numberOfLines={2}>
+            {product.title}
+          </Text>
+
+          <Text style={[styles.shotSubtitleText, isRewardStore && styles.shotSubtitleTextReward]} numberOfLines={1}>
+            {product.specs?.join(' • ') || (isRewardStore ? 'Official Reward Catalog • Zero Cash' : 'Premium Quality • Official Cikka Mall')}
+          </Text>
+
+          {/* Price & Reward Row */}
+          <View style={styles.shotPriceRow}>
+            <View>
+              <Text style={[styles.shotPriceLabel, isRewardStore && styles.shotPriceLabelReward]}>
+                {isRewardStore ? 'REWARD PRICE' : 'EXCLUSIVE PRICE'}
+              </Text>
+              <Text style={[styles.shotPriceValue, isRewardStore && styles.shotPriceValueReward]}>
+                {isRewardStore ? rewardPtsDisplay : `₹${product.price.toLocaleString('en-IN')}`}
+              </Text>
+            </View>
+
+            <View style={[styles.shotRewardPill, isRewardStore && styles.shotRewardPillReward]}>
+              <Image
+                source={CI_COIN_IMAGE}
+                style={styles.shotCoinIcon}
+                resizeMode="contain"
+              />
+              <Text style={[styles.shotRewardPillText, isRewardStore && styles.shotRewardPillTextReward]}>
+                {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
+              </Text>
+            </View>
+          </View>
+        </View>
       </ViewShot>
+    </View>
+  );
+
+  const renderModalBody = () => (
+    <View style={styles.modalRoot}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, backdropAnimatedStyle]}>
+        <TouchableOpacity
+          style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8, 10, 16, 0.72)' }]}
+          activeOpacity={1}
+          onPress={handleClose}
+        />
+      </Reanimated.View>
+
+      {renderCardContent()}
     </View>
   );
 
@@ -644,6 +688,13 @@ export function MallShareModal({
           {renderCardContent()}
           {renderAestheticShareCard()}
         </>
+      ) : inTree ? (
+        visible ? (
+          <View style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]}>
+            {renderModalBody()}
+            {shotReady ? renderAestheticShareCard() : null}
+          </View>
+        ) : null
       ) : (
         <Modal
           visible={visible}
@@ -652,19 +703,8 @@ export function MallShareModal({
           onRequestClose={handleClose}
           statusBarTranslucent
         >
-          <View style={styles.modalRoot}>
-            <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill}>
-              <TouchableOpacity
-                style={StyleSheet.absoluteFill}
-                activeOpacity={1}
-                onPress={handleClose}
-              />
-            </BlurView>
-
-            {renderCardContent()}
-          </View>
-
-          {renderAestheticShareCard()}
+          {renderModalBody()}
+          {shotReady ? renderAestheticShareCard() : null}
         </Modal>
       )}
     </>
@@ -676,7 +716,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(5, 5, 12, 0.45)',
     paddingHorizontal: 20,
   },
   shareCard: {
@@ -686,13 +725,18 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 18,
     gap: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.22,
-    shadowRadius: 28,
-    elevation: 8,
+    // No Android `elevation`: its shadow ignores the card's opacity and stays on screen as a ghost box while closing.
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 16 },
+        shadowOpacity: 0.22,
+        shadowRadius: 28,
+      },
+      default: {},
+    }),
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
   },
 
   /* Header */

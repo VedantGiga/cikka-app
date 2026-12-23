@@ -1,4 +1,11 @@
 import { getAppVersionLabel } from '@/utils/appVersion';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { apiRequest, getActiveBaseUrl, getAuthToken, isApiError } from '@/api/client';
@@ -207,37 +214,29 @@ function SmoothDrawerModal({
   const SCREEN_HEIGHT = Math.min(sheetWinHeight || 844, 900);
   const context = useContext(ProfileToastContext);
   const toastMsg = propToastMsg !== undefined ? propToastMsg : context?.toastMsg;
-  const backdropAnim = useState(() => new Animated.Value(0))[0];
-  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
-  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
+  const backdropOpacity = useSharedValue(0);
+  const sheetY = useSharedValue(SCREEN_HEIGHT || 750);
+  const keyboardShiftY = useSharedValue(0);
   const [rendered, setRendered] = useState(visible);
-  // Android: subtle blur is added only once the sheet has stopped moving
-  // (a live blur under a moving sheet re-renders every frame and stutters).
-  const blurAnim = useState(() => new Animated.Value(0))[0];
-  const [blurReady, setBlurReady] = useState(false);
 
   useEffect(() => {
     // Only listen while open — ~15 drawers are mounted on this screen.
     if (!visible) return;
     const handleKeyboardShow = (e: any) => {
       const h = e?.endCoordinates?.height || 260;
-      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 180;
-      Animated.timing(keyboardShiftAnim, {
-        toValue: h,
+      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 160;
+      keyboardShiftY.value = withTiming(h, {
         duration,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }).start();
+        easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+      });
     };
 
     const handleKeyboardHide = (e: any) => {
-      const duration = Platform.OS === 'ios' ? (e?.duration || 200) : 150;
-      Animated.timing(keyboardShiftAnim, {
-        toValue: 0,
+      const duration = Platform.OS === 'ios' ? (e?.duration || 200) : 120;
+      keyboardShiftY.value = withTiming(0, {
         duration,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }).start();
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      });
     };
 
     const showSubWill = Keyboard.addListener('keyboardWillShow', handleKeyboardShow);
@@ -251,89 +250,56 @@ function SmoothDrawerModal({
       hideSubWill.remove();
       hideSubDid.remove();
     };
-  }, [visible]);
+  }, [visible, keyboardShiftY]);
+
+  const finishClose = () => {
+    setRendered(false);
+  };
 
   useEffect(() => {
+    const startY = SCREEN_HEIGHT || 750;
     if (visible) {
       setRendered(true);
-      sheetAnim.setValue(SCREEN_HEIGHT || 750);
-      keyboardShiftAnim.setValue(0);
-      backdropAnim.setValue(0);
-      // Start on the next frame so mounting the drawer content doesn't eat the first frames.
-      let cancelled = false;
+      sheetY.value = startY;
+      keyboardShiftY.value = 0;
+      backdropOpacity.value = 0;
+      // Start on the next frame on the UI thread so mounting the drawer never drops frames.
       const raf = requestAnimationFrame(() => {
-        if (cancelled) return;
-        sheetAnim.stopAnimation();
-        backdropAnim.stopAnimation();
-        Animated.parallel([
-          Animated.timing(backdropAnim, {
-            toValue: 1,
-            duration: 240,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(sheetAnim, {
-            toValue: 0,
-            duration: 240,
-            easing: Easing.bezier(0.22, 1, 0.36, 1),
-            useNativeDriver: true,
-          }),
-        ]).start(({ finished }) => {
-          if (!finished || cancelled || Platform.OS !== 'android') return;
-          blurAnim.setValue(0);
-          setBlurReady(true);
-          Animated.timing(blurAnim, {
-            toValue: 1,
-            duration: 160,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }).start();
+        backdropOpacity.value = withTiming(1, {
+          duration: 210,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+        sheetY.value = withTiming(0, {
+          duration: 230,
+          easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
         });
       });
       return () => {
-        cancelled = true;
         cancelAnimationFrame(raf);
       };
     } else if (rendered) {
-      blurAnim.stopAnimation();
       if (instantHide) {
-        blurAnim.setValue(0);
-        setBlurReady(false);
-        backdropAnim.setValue(0);
-        sheetAnim.setValue(SCREEN_HEIGHT || 750);
+        backdropOpacity.value = 0;
+        sheetY.value = startY;
         setRendered(false);
         return;
       }
-      sheetAnim.stopAnimation();
-      backdropAnim.stopAnimation();
-      Animated.parallel([
-        Animated.timing(blurAnim, {
-          toValue: 0,
-          duration: 160,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(backdropAnim, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheetAnim, {
-          toValue: SCREEN_HEIGHT || 750,
-          duration: 200,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start(({ finished }) => {
-        // Don't unmount if it was reopened mid-close.
-        if (finished) {
-          setBlurReady(false);
-          setRendered(false);
-        }
+      backdropOpacity.value = withTiming(0, {
+        duration: 160,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
       });
+      sheetY.value = withTiming(
+        startY,
+        {
+          duration: 190,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        },
+        (finished) => {
+          if (finished) runOnJS(finishClose)();
+        }
+      );
     }
-  }, [visible, instantHide]);
+  }, [visible, instantHide, rendered, SCREEN_HEIGHT, backdropOpacity, sheetY, keyboardShiftY]);
 
   useEffect(() => {
     if (!visible || Platform.OS !== 'android') return;
@@ -344,9 +310,15 @@ function SmoothDrawerModal({
     return () => sub.remove();
   }, [visible, onClose]);
 
-  if (!visible && !rendered) return null;
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
 
-  const combinedTranslateY = Animated.subtract(sheetAnim, keyboardShiftAnim);
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value - keyboardShiftY.value }],
+  }));
+
+  if (!visible && !rendered) return null;
 
   return (
     <View
@@ -362,31 +334,19 @@ function SmoothDrawerModal({
           },
         ]}
       >
-        {/* Stationary Ambient Blur Backdrop (In-tree so Android dimezisBlurView blurs ProfileScreen cleanly with zero white flash) */}
-        {/* Android: plain scrim — a live blur re-renders every frame under the moving sheet and stutters. */}
-        <CikkaBlurBackdrop
-          opacityAnim={backdropAnim}
-          blurIntensity={12}
-          darkness={Platform.OS === 'android' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.14)'}
-          inModal={Platform.OS === 'android'}
-          onPress={onClose}
-        />
-        {Platform.OS === 'android' && blurReady && (
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: blurAnim }]}
-            pointerEvents="none"
-          >
-            <BlurView
-              intensity={5}
-              tint="dark"
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
-        )}
+        {/* 100% UI-Thread Reanimated Backdrop Scrim */}
+        <Reanimated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: Platform.OS === 'android' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.22)' },
+            backdropAnimatedStyle,
+          ]}
+        >
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+        </Reanimated.View>
 
-        {/* Bottom Sheet Popup Container (Slides smoothly from bottom and shifts above keyboard) */}
-        <Animated.View
+        {/* Bottom Sheet Popup Container (Slides smoothly on UI thread at 60/120fps) */}
+        <Reanimated.View
           style={[
             styles.bottomSheetContainer,
             floating && styles.floatingSheetContainer,
@@ -397,11 +357,11 @@ function SmoothDrawerModal({
                 ? 20
                 : Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
             },
-            { transform: [{ translateY: combinedTranslateY }] },
+            sheetAnimatedStyle,
           ]}
         >
           {children}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* Modal Toast Banner (Rendered crisp & unblurred above the blur backdrop and sheet) */}
         {toastMsg && (
@@ -3058,6 +3018,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                           isActive && styles.viewAllFilterTabTextActive,
                         ]}
                         numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
                       >
                         {tab.label}
                       </Text>
@@ -6257,6 +6219,7 @@ const styles = StyleSheet.create({
   viewAllFilterTab: {
     flex: 1,
     paddingVertical: 8,
+    paddingHorizontal: 6,
     borderRadius: 9.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -6265,10 +6228,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   viewAllFilterTabText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '500',
     color: '#64748b',
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
   },
   viewAllFilterTabTextActive: {
     fontWeight: '600',

@@ -74,6 +74,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen 
@@ -82,6 +83,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen 
@@ -90,7 +92,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
-          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen
@@ -99,6 +101,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen
@@ -107,6 +110,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen
@@ -115,6 +119,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen 
@@ -123,6 +128,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen 
@@ -131,6 +137,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen name="notifications" />
@@ -140,6 +147,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen 
@@ -148,6 +156,7 @@ export default function MainLayout() {
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
           animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
         }}
       />
       <Stack.Screen
