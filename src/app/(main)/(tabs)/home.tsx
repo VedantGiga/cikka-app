@@ -76,7 +76,7 @@ function HomeRoute({
   return (
     <HomeScreen
       onNavigate={handleNavigate}
-      showBottomNav={!onSelectTab}
+      showBottomNav={false}
       isActive={isActive}
       isAddCardOpen={isAddCardOpen}
       onToggleAddCard={onToggleAddCard}

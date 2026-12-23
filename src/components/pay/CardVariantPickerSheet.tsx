@@ -278,6 +278,12 @@ export interface CardVariantPickerSheetProps {
   suggestedArtIds?: string[];
   last4?: string;
   currentArtId?: string;
+  /** Show at most this many designs (most popular first). Unset = all. */
+  maxVariants?: number;
+  /** Hide the design search box. */
+  hideSearch?: boolean;
+  /** The card is already known: offer only these designs (with a link to see the rest). */
+  lockedArtIds?: string[];
   onAddCard: (artId: string) => void;
   /** Open the card customiser (colours / finish) instead of a bank design. */
   onCustomize: () => void;
@@ -298,6 +304,9 @@ export function CardVariantPickerSheet({
   suggestedArtIds,
   last4,
   currentArtId,
+  maxVariants,
+  hideSearch,
+  lockedArtIds,
   onAddCard,
   onCustomize,
   onClose,
@@ -308,6 +317,11 @@ export function CardVariantPickerSheet({
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const resolvedBankId = bankId || bankIdFromName(bankName);
+  // Callers often build the suggestions array inline (new identity every render). Key it by content so the
+  // filter (and the open/reset effect that depends on it) only re-runs when the suggestions really change.
+  const suggestionsKey = (suggestedArtIds || []).join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stableSuggestions = useMemo(() => suggestedArtIds, [suggestionsKey]);
 
   const baseFilter = useMemo(
     () =>
@@ -316,10 +330,10 @@ export function CardVariantPickerSheet({
         network,
         cardType,
         subType,
-        suggestions: suggestedArtIds,
+        suggestions: stableSuggestions,
         showAll,
       }),
-    [resolvedBankId, network, cardType, subType, suggestedArtIds, showAll]
+    [resolvedBankId, network, cardType, subType, stableSuggestions, showAll]
   );
 
   const filteredResult = useMemo(
@@ -329,15 +343,36 @@ export function CardVariantPickerSheet({
         network,
         cardType,
         subType,
-        suggestions: suggestedArtIds,
+        suggestions: stableSuggestions,
         query,
         showAll,
       }),
-    [resolvedBankId, network, cardType, subType, suggestedArtIds, query, showAll]
+    [resolvedBankId, network, cardType, subType, stableSuggestions, query, showAll]
   );
 
-  const allVariants = baseFilter.variants;
-  const filteredVariants = filteredResult.variants;
+  // Memoised: a new array on every render would re-run the open/reset effect below on each render and make
+  // the sheet flicker and jump back, so the user could not select a design.
+  const [lockOverride, setLockOverride] = useState(false);
+  const lockKey = (lockedArtIds || []).join(',');
+  useEffect(() => {
+    setLockOverride(false);
+  }, [visible, lockKey, resolvedBankId]);
+  const lockedActive =
+    !!lockKey && !lockOverride && baseFilter.variants.some((v) => (lockedArtIds || []).includes(v.artId));
+  const limitList = useMemo(
+    () => <T extends { artId: string }>(list: T[]): T[] => {
+      let out = list;
+      if (lockedActive) {
+        const only = out.filter((v) => (lockedArtIds || []).includes(v.artId));
+        if (only.length) out = only;
+      }
+      return maxVariants ? out.slice(0, maxVariants) : out;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lockedActive, lockKey, maxVariants]
+  );
+  const allVariants = useMemo(() => limitList(baseFilter.variants), [baseFilter.variants, limitList]);
+  const filteredVariants = useMemo(() => limitList(filteredResult.variants), [filteredResult.variants, limitList]);
   const hiddenCount = baseFilter.hiddenCount;
   const bankTotal = baseFilter.bankTotal;
   const [selected, setSelected] = useState<string | undefined>(currentArtId);
@@ -582,8 +617,37 @@ export function CardVariantPickerSheet({
             </>
           ) : (
             <>
+              {/* Which card do you have? Tap the card name to narrow to that card's designs. */}
+              {hideSearch && !lockedActive && allVariants.length > 1 ? (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748B', marginBottom: 6, paddingHorizontal: 4 }}>
+                    Which card do you have?
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}>
+                    {Array.from(new Set(allVariants.map((v) => v.name))).map((n) => {
+                      const on = query === n;
+                      return (
+                        <TouchableOpacity
+                          key={n}
+                          activeOpacity={0.8}
+                          onPress={() => setQuery(on ? '' : n)}
+                          style={{
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 999,
+                            backgroundColor: on ? '#0B0B0F' : '#F1F5F9',
+                          }}
+                        >
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: on ? '#fff' : '#334155' }}>{n}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
               {/* Quick search filter when the bank has many variants */}
-              {allVariants.length > 6 ? (
+              {!hideSearch && !lockedActive && allVariants.length > 6 ? (
                 <View style={styles.searchWrap}>
                   <Svg
                     width={15}
@@ -756,6 +820,12 @@ export function CardVariantPickerSheet({
                   ) : null}
                 </View>
               )}
+
+              {lockedActive ? (
+                <TouchableOpacity style={styles.clearFilterBtn} activeOpacity={0.8} onPress={() => setLockOverride(true)}>
+                  <Text style={styles.clearFilterBtnText}>Not your card? See all {bankName || ''} designs</Text>
+                </TouchableOpacity>
+              ) : null}
 
               {/* Secondary Custom Design Action */}
               <TouchableOpacity style={styles.secondaryPill} activeOpacity={0.8} onPress={onCustomize}>

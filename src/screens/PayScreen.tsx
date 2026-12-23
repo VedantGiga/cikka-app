@@ -617,7 +617,7 @@ export default function PayScreen({
     if (digits.length < 13 || !luhnValid(digits)) return setSaveError('Enter a valid card number.');
     if (digits.slice(-4) !== last4) return setSaveError(`This number does not end in ${last4}.`);
     setSaveBusy(true);
-    const bin6 = digits.slice(0, 6);
+    const bin6 = digits.slice(0, 8);
     const res = await verifyArtUnlock(bin6, digits.slice(-4)); // the full number is dropped right after this line
     if (!res.ok) {
       setSaveBusy(false);
