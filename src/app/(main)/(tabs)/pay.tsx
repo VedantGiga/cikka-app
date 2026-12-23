@@ -38,13 +38,13 @@ function PayRoute({
 
   // Handle hardware back on Android when AddCard is open
   useEffect(() => {
-    if (!isAddCardOpen) return;
+    if (!isAddCardOpen || !isActive) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       handleCloseAddCard();
       return true;
     });
     return () => sub.remove();
-  }, [isAddCardOpen, handleCloseAddCard]);
+  }, [isAddCardOpen, isActive, handleCloseAddCard]);
 
   const handleNavigate = useCallback((screen: string, data?: any) => {
     if (screen === 'add-card') {

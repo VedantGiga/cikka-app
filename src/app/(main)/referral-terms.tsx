@@ -1,9 +1,12 @@
-import React from 'react';
-import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { useAuth } from '../../context/AuthContext';
+import { copyToClipboard } from '../../utils/clipboard';
 import { goBackOrToTab } from '../../utils/mainNavigation';
+import { buildReferralInviteUrl, buildReferralShareMessage } from '../../utils/shareLinks';
 
 /**
  * Cikka Referral Program — Terms & Conditions.
@@ -68,6 +71,36 @@ const SECTIONS: { title: string; bullets: string[] }[] = [
 export default function ReferralTermsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const [copied, setCopied] = useState(false);
+
+  const referralCode = useMemo(
+    () => String((user as any)?.referralCode || '').trim().toUpperCase(),
+    [(user as any)?.referralCode]
+  );
+  const referralInviteUrl = useMemo(() => buildReferralInviteUrl(referralCode), [referralCode]);
+
+  const handleCopy = async () => {
+    if (!referralCode) return;
+    await copyToClipboard(referralInviteUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleShare = async () => {
+    if (!referralCode) return;
+    try {
+      const { message } = buildReferralShareMessage(referralCode);
+      await Share.share({
+        message,
+        ...(Platform.OS === 'ios' ? { url: referralInviteUrl } : {}),
+      });
+    } catch {
+      await copyToClipboard(referralInviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -88,7 +121,7 @@ export default function ReferralTermsScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.intro}>Cikka Referral Program</Text>
@@ -104,6 +137,28 @@ export default function ReferralTermsScreen() {
           </View>
         ))}
       </ScrollView>
+
+      {referralCode ? (
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, 20) }]}>
+          <Pressable
+            onPress={handleCopy}
+            style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.78 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Copy invite"
+          >
+            <Text style={styles.copyBtnText}>{copied ? 'Copied!' : 'Copy invite'}</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={handleShare}
+            style={({ pressed }) => [styles.shareBtn, pressed && { opacity: 0.85 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+          >
+            <Text style={styles.shareBtnText}>Share</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -135,4 +190,44 @@ const styles = StyleSheet.create({
   bulletRow: { flexDirection: 'row', marginBottom: 8, paddingRight: 4 },
   bulletDot: { fontSize: 14, lineHeight: 21, color: '#475569', width: 16 },
   bulletText: { flex: 1, fontSize: 14, lineHeight: 21, color: '#334155' },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e2e8f0',
+  },
+  copyBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#212124',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copyBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  shareBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#111218',
+  },
 });

@@ -94,6 +94,21 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   }, []);
   const [justAdded, setJustAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const raf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      React.startTransition(() => {
+        setBelowFoldReady(true);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, []);
   // One-time profile boost (paid by the backend on the next Mall / Pay earn): show it if still unused.
   const [boostLabel, setBoostLabel] = useState<string | null>(null);
   useEffect(() => {
@@ -1252,7 +1267,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   </View>
                 </View>
 
-                {/* 7. ⭐ Ratings, Reviews & Recommendations */}
+                {/* 7. ⭐ Ratings, Reviews & Recommendations (deferred 1 frame for instant open) */}
+                {belowFoldReady ? (
                 <View style={styles.ratingsSection}>
                   <View style={styles.ratingsHeaderRow}>
                     <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
@@ -1495,6 +1511,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     </ScrollView>
                   </View>
                 </View>
+                ) : null}
                 </>) : null}
 
                 <View style={{ height: 60 + safeBottomPadding }} />
@@ -1603,6 +1620,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       <MallShareModal
         visible={isShareModalOpen}
         product={product}
+        inTree
         onClose={() => setIsShareModalOpen(false)}
       />
 

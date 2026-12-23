@@ -617,7 +617,7 @@ export default function PayScreen({
     if (digits.length < 13 || !luhnValid(digits)) return setSaveError('Enter a valid card number.');
     if (digits.slice(-4) !== last4) return setSaveError(`This number does not end in ${last4}.`);
     setSaveBusy(true);
-    const bin6 = digits.slice(0, 6);
+    const bin6 = digits.slice(0, 8);
     const res = await verifyArtUnlock(bin6, digits.slice(-4)); // the full number is dropped right after this line
     if (!res.ok) {
       setSaveBusy(false);
@@ -994,7 +994,7 @@ export default function PayScreen({
 
           {/* ── 2. 3D HORIZONTAL ARC CAROUSEL DECK (Overlaps bottom boundary) ── */}
           <Animated.View
-            pointerEvents={isAtTop || isExpanded ? 'box-none' : 'none'}
+            pointerEvents="box-none"
             style={[
               styles.deckAnimatedWrapper,
               isTablet && {
@@ -1023,6 +1023,8 @@ export default function PayScreen({
               artMap={cardArtMap}
               activeCardRef={activeDeckCardRef}
               hideActiveCard={isCardLifted}
+              onDragStart={() => setIsDeckDragging(true)}
+              onDragEnd={() => setIsDeckDragging(false)}
             />
           </Animated.View>
         </Animated.View>

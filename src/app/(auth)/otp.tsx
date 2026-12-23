@@ -12,12 +12,14 @@ export default function OtpRoute() {
   const { verifyOtp } = useAuth();
   const { hasSecurityConfigured } = useSecurity();
   const [loading, setLoading] = React.useState(false);
+  const [otpError, setOtpError] = React.useState<string | null>(null);
 
   const phoneParam = typeof params.phone === 'string' ? params.phone : '';
 
   const handleVerifyOtp = async (phone: string, otp: string) => {
     if (loading) return;
     return await runTryAsync(async () => {
+      setOtpError(null);
       setLoading(true);
       const res = await verifyOtp(phone, otp);
 
@@ -53,7 +55,7 @@ export default function OtpRoute() {
         } as any);
       }
     }, async (err: any) => {
-      alert(err.message || 'OTP verification failed. Please try again.');
+      setOtpError(err?.message || 'Invalid or expired OTP');
     }, async () => {
       setLoading(false);
     });
@@ -63,6 +65,8 @@ export default function OtpRoute() {
     <AuthOtpScreen
       data={params}
       loading={loading}
+      errorMessage={otpError}
+      onClearError={() => setOtpError(null)}
       onNavigate={(screen, data) => {
           if (screen === 'first-card') {
             handleVerifyOtp(data?.phone || phoneParam, data?.otp || '');

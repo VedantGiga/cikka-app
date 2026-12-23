@@ -1,5 +1,6 @@
 import { trackInterest } from '@/services/interestTracker';
 import { useRewardsConfig } from '@/services/rewardsConfig';
+import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
@@ -486,7 +487,17 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     matchesCategoryFilter,
   ]);
 
+  const navLockRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      navLockRef.current = false;
+    }, [])
+  );
+
   const handleProductPress = useCallback((p: MallProduct) => {
+    if (navLockRef.current) return;
+    navLockRef.current = true;
     onNavigate?.('mall-product', {
       id: p.id,
       product: JSON.stringify(p),
@@ -497,6 +508,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, [onNavigate, selectedCategory, pageBgColor]);
 
   const handleCartPress = useCallback(() => {
+    if (navLockRef.current) return;
+    navLockRef.current = true;
     onNavigate?.('cart');
   }, [onNavigate]);
 
@@ -512,18 +525,17 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
-      const isProdSpecial = isSpecialCategory || isSpecialSellerProduct(prod);
-      const ciPts = getCIPointsForPrice(prod.price, 1, isProdSpecial);
       const { url } = buildProductShareMessage({
         id: prod.id,
         title: prod.title,
         brand: prod.brand,
         price: prod.price,
       });
-      await Share.share({
-        title: `${prod.title} • Cikka Mall`,
-        message: `Check out ${prod.title} on Cikka Mall\nPrice: ₹${prod.price.toLocaleString('en-IN')} (+${ciPts} CI Points)\n${url}`,
-      });
+      await Share.share(
+        Platform.OS === 'ios'
+          ? { url, title: `${prod.title} • Cikka Mall` }
+          : { message: url, title: `${prod.title} • Cikka Mall` }
+      );
     } catch (_) { }
   };
 

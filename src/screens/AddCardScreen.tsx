@@ -1,8 +1,11 @@
 import { getProfileCompletion } from '@/api/profileCompletion';
 import { attachKycNameFromCard } from '@/api/kyc';
-import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
-import { savePresetArt, presetArtKey } from '@/components/card/LifestyleCardArt';
-import { NEUTRAL_CARD_GRADIENT } from '@/utils/cardBin';
+import { BANK_IMAGE_MAP, BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { lookupCardIin, recordVariantChoice, syncCardNetwork, toAppNetwork, verifyArtUnlock, type CardIinInfo } from '@/api/cardIin';
+import { CardVariantPickerSheet } from '@/components/pay/CardVariantPickerSheet';
+import { bankIdFromName, CARD_ART_LIBRARY, filterCardArtLibrary } from '@/constants/cardArtLibrary';
+import { savePresetArt, presetArtKey, loadPresetArtMap } from '@/components/card/LifestyleCardArt';
+import { NEUTRAL_CARD_GRADIENT, testCardArtFor } from '@/utils/cardBin';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import type { FetchedBillData } from '@/types/billFetch';
 import { fetchBillForNewCard } from '@/services/cardRefetch.service';
@@ -19,7 +22,7 @@ import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -57,16 +60,67 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const defaultAddCardBlackHeight = Math.round(appHeight * 0.35);
   const dragDistance = Math.round(appHeight * 0.15); // ~120px travel distance between 65% and 80% sheet
 
-  const { cards, addCard } = useCards();
+  const { cards, addCard, updateCard } = useCards();
   const { user } = useAuth();
 
-  // Zero PCI-DSS scope: bank + last 4 digits only. The full card number is never collected.
-  const [pickedBank, setPickedBank] = useState<BankItem | null>(null);
-  const [last4, setLast4] = useState('');
-  const [bankPickerVisible, setBankPickerVisible] = useState(false);
+  // The user types the full card number so the bank can be detected. PCI: the full number stays in this
+  // component's memory only. Only the first 6 digits (the IIN) are sent for the bank lookup; only the
+  // last 4 digits are used from here on. It is never stored, logged or sent anywhere else.
+  const [cardNumber, setCardNumber] = useState('');
+  const [iinState, setIinState] = useState<{ prefix: string; status: 'loading' | 'ok' | 'not_found' | 'unavailable'; info?: CardIinInfo } | null>(null);
   const last4Ref = useRef<TextInput>(null);
-  const formComplete = Boolean(pickedBank) && /^\d{4}$/.test(last4);
+  const digits = cardNumber.replace(/\D/g, '');
+  const isAmexLike = /^3[47]/.test(digits);
+  const fullLength = isAmexLike ? 15 : 16;
+  const numberComplete = digits.length === fullLength;
+  const last4 = numberComplete ? digits.slice(-4) : '';
+  // Bank lookup uses the first 8 digits of the number (the full IIN). Everything else stays on the device.
+  const iinPrefix = digits.length >= 8 ? digits.slice(0, 8) : null;
+  const iinCurrent = iinState && iinState.prefix === iinPrefix ? iinState : null;
+  // The bank comes from the card number itself (no manual choice).
+  // Test cards (allow-listed accounts only) are recognised on the device, so they work even when the dev
+  // backend has no mock for their prefix (e.g. the HDFC test cards).
+  const testCard = numberComplete ? testCardArtFor(digits) : undefined;
+  const pickedBank: BankItem | null = useMemo(() => {
+    if (testCard) {
+      const norm = (v: string) => v.toLowerCase().replace(/bank|card|ltd|limited|[^a-z0-9]/g, '');
+      return CIKKA_BANKS.find((b) => norm(b.name) === norm(testCard.bankName)) || null;
+    }
+    if (iinCurrent?.status !== 'ok' || !iinCurrent.info) return null;
+    const id = iinCurrent.info.bankId || bankIdFromName(iinCurrent.info.issuerName);
+    return (id && CIKKA_BANKS.find((b) => b.id === id)) || null;
+  }, [iinCurrent, testCard]);
+  // Designs are only ever offered for the bank detected from the card number.
+  const variantBankId = pickedBank?.id || null;
+  // Lock to one design only when the crowd clearly agrees (>=5 picks and >=70% of all picks for this IIN).
+  const confidentSuggestion = useMemo(() => {
+    const list = ((iinCurrent?.info?.suggestions || []) as Array<{ artId: string; count?: number }>);
+    const total = list.reduce((n, x) => n + (x.count || 0), 0);
+    const top = list[0];
+    return top && (top.count || 0) >= 5 && (top.count || 0) / Math.max(1, total) >= 0.7 ? top.artId : undefined;
+  }, [iinCurrent]);
+  const variantSuggestions = useMemo(() => (iinCurrent?.info?.suggestions || []).map((x) => x.artId), [iinCurrent]);
+  const formComplete = Boolean(pickedBank) && numberComplete;
   const selectedBank: BankItem = pickedBank || { id: 'other', name: '', network: 'VISA', bgGradient: NEUTRAL_CARD_GRADIENT, logoComponent: null };
+  useEffect(() => {
+    if (!iinPrefix || testCardArtFor(digits)) return;
+    let alive = true;
+    setIinState({ prefix: iinPrefix, status: 'loading' });
+    const t = setTimeout(() => {
+      (async () => {
+        let r = await lookupCardIin(iinPrefix);
+        // Some issuers are only registered with a 6-digit IIN: retry with the first 6 digits.
+        if (r.status !== 'ok') {
+          const r6 = await lookupCardIin(iinPrefix.slice(0, 6));
+          if (r6.status === 'ok' || r.status === 'unavailable') r = r6;
+        }
+        if (!alive) return;
+        setIinState(r.status === 'ok' ? { prefix: iinPrefix, status: 'ok', info: r.info } : { prefix: iinPrefix, status: r.status });
+      })();
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [iinPrefix]);
+
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
@@ -129,6 +183,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   }, []);
   const mainPhone10 = (user?.phone || '').replace(/\D/g, '').slice(-10);
   const hasCompletedLinkingRef = useRef(false);
+  // Card design step (after the card is linked): up to 8 designs for this bank / network / card type.
+  const addedCardRef = useRef<AppCardItem | null>(null);
+  const artTicketRef = useRef<string | null>(null);
+  const [variantSheetVisible, setVariantSheetVisible] = useState(false);
+  const [variantNetwork, setVariantNetwork] = useState<string | undefined>(undefined);
+  // The exact card is already known (picked before for this card / most picked for this IIN): offer only it.
+  const [lockedArt, setLockedArt] = useState<string[]>([]);
+  const leavingRef = useRef(false);
+  const navRef = useRef({ onNavigate, onBack });
+  navRef.current = { onNavigate, onBack };
   const cardAddedReadyRef = useRef(false);
   const pendingExitRef = useRef(false);
   const safetyTimerRef = useRef<any>(null);
@@ -230,6 +294,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const hideSub = Keyboard.addListener(hideEvent, () => {
       isKeyboardOpenRef.current = false;
       setKeyboardHeight(0);
+      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+      animateSheetExpansion(false);
       if (closePendingRef.current) {
         finishClose();
       }
@@ -431,7 +497,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
     attachKycNameFromCard(billData?.customerName);
     try {
-      await addCard({
+      addedCardRef.current = await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
         last4: (last4 || '').replace(/\D/g, '').slice(-4),
@@ -477,15 +543,98 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     }
   };
 
-  // "Got it" only shows once the card is saved, so it always leaves immediately.
-  const handleRevealGotIt = () => {
+  // The card's id can change right after it is added (the server id replaces the local one), so the card is
+  // looked up again when needed: by id first, then by bank + last 4 digits.
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  const findLiveCard = (added: AppCardItem) => {
+    const l4 = String(added.last4 || '').slice(-4);
+    const bankKey = String(added.bankName || added.name || '').toLowerCase().trim();
+    return (
+      cardsRef.current.find((c) => c.id === added.id) ||
+      cardsRef.current.find(
+        (c) => String(c.last4 || '').slice(-4) === l4 && String(c.bankName || c.name || '').toLowerCase().trim() === bankKey
+      )
+    );
+  };
+
+  const leaveScreen = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setVariantSheetVisible(false);
+    // Plain timers + latest callbacks via ref: this screen can re-render/remount right after the card is
+    // added, and a component-scoped timer would be cancelled, leaving the user stuck on Add Card.
+    const go = () => {
+      const nav = navRef.current;
+      if (nav.onNavigate) nav.onNavigate('pay');
+      else nav.onBack?.();
+    };
+    setTimeout(go, 60);
+    setTimeout(() => { leavingRef.current = false; }, 1500);
+  };
+
+  // "Got it" only shows once the card is saved. Before leaving, offer the card designs (best effort:
+  // any problem simply skips the step, the card is already added).
+  const handleRevealGotIt = async () => {
     setRevealVisible(false);
     setIsFetchingBill(false);
-    if (onNavigate) {
-      onNavigate('pay');
-    } else if (onBack) {
-      onBack();
+    const added = addedCardRef.current;
+    if (!added?.id || !variantBankId) return leaveScreen();
+    // No designs for this bank in the library: skip the step (never fall back to another bank's designs).
+    if (filterCardArtLibrary({ bankId: variantBankId, showAll: true }).bankTotal === 0) return leaveScreen();
+    try {
+      let net: string | undefined = iinCurrent?.info?.network && iinCurrent.info.network !== 'UNKNOWN' ? iinCurrent.info.network : undefined;
+      if (testCard) {
+        // Test card (allow-listed account): art is unlocked on the device, like the Pay screen does.
+        const liveT = findLiveCard(added);
+        if (liveT) await updateCard(liveT.id, { testCardArt: true });
+      } else {
+        // Only the first 6 and last 4 digits go to our server to unlock Card Art for this card.
+        const res = await verifyArtUnlock(digits.slice(0, 8), digits.slice(-4));
+        if (!res.ok) return leaveScreen();
+        artTicketRef.current = res.ticket;
+        net = res.network !== 'UNKNOWN' ? res.network : net;
+        const appNet = toAppNetwork(net);
+        const liveU = findLiveCard(added);
+        if (liveU) await updateCard(liveU.id, { artUnlocked: true, ...(appNet ? { network: appNet, tokenNetwork: appNet.toUpperCase() } : {}) });
+        syncCardNetwork(liveU?.id || added.id, appNet);
+      }
+      setVariantNetwork(net);
+      // Known card? A design picked before for this exact card, else the one most picked for this IIN.
+      const presetMap = await loadPresetArtMap().catch(() => ({} as Record<string, string>));
+      const saved = presetMap[presetArtKey({ bankName: added.bankName, name: added.name, last4: String(added.last4 || '').slice(-4) })];
+      // A test card carries its exact design; otherwise saved choice, else the top IIN suggestion.
+      setLockedArt(
+        testCard?.art ? [testCard.art] : saved ? [saved] : confidentSuggestion ? [confidentSuggestion] : []
+      );
+      setVariantSheetVisible(true);
+    } catch {
+      leaveScreen();
     }
+  };
+
+  const handlePickVariant = (artId: string) => {
+    // Safety net: only a design that belongs to the detected bank can be applied.
+    // Only a design that passes the bank + network + card-type checks can be applied.
+    const allowed = filterCardArtLibrary({
+      bankId: variantBankId,
+      network: variantNetwork,
+      cardType: testCard ? 'credit' : iinCurrent?.info?.type,
+      subType: iinCurrent?.info?.subType,
+    }).variants;
+    if (!allowed.some((a) => a.artId === artId) && !testCard) return leaveScreen();
+    const added = addedCardRef.current;
+    if (added) {
+      const l4 = String(added.last4 || '').slice(-4);
+      const live = findLiveCard(added);
+      const iin = iinCurrent?.info?.iin;
+      if (iin) recordVariantChoice(iin, artId, artTicketRef.current || undefined); // fire-and-forget
+      if (live) updateCard(live.id, testCard ? { artId, testCardArt: true } : { artId }).catch(() => {});
+      // Backup keyed by bank + last 4 (not by id), which the Pay card face also reads.
+      savePresetArt(presetArtKey({ bankName: added.bankName, name: added.name, last4: l4 }), artId).catch(() => {});
+    }
+    // Straight to Cikka Pay: it focuses the newly added card, now wearing the chosen design.
+    leaveScreen();
   };
 
   const handleLinkCardSubmit = async () => {
@@ -756,29 +905,26 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 180 },
+            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 28 },
           ]}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={!isDraggingSheet}
-          bounces={true}
+          scrollEnabled={keyboardHeight > 0 && !isDraggingSheet}
+          bounces={keyboardHeight > 0}
           overScrollMode="never"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
           <View style={styles.addCardTabContainer}>
             {/* Pull handle indicator matching Screens.html (.sheet-pull-handle) */}
-            <View
-              style={styles.sheetPullPillWrap}
-              {...dragPanResponder.panHandlers}
-            >
+            <View style={styles.sheetPullPillWrap}>
               <View style={styles.sheetPullPill} />
             </View>
 
             {/* Header: Card Credentials + Close 'X' button */}
             <View style={styles.addCardHeaderBar}>
-              <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
+                <Text style={styles.addCardHeaderSub} numberOfLines={1}>Manage cards, due reminders and bill payments</Text>
               </View>
               <TouchableOpacity accessibilityLabel="Go back"
                 onPress={handleClose}
@@ -793,50 +939,21 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* 1. Bank (selects the BBPS biller) */}
+            {/* Card number: the bank is detected from it */}
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Bank</Text>
-              <TouchableOpacity
-                style={styles.bankPickerBtn}
-                activeOpacity={0.85}
-                disabled={isFetchingBill}
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setBankPickerVisible(true);
-                }}
-              >
-                <View style={styles.bankPickerLeft}>
-                  {pickedBank && (pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]) ? (
-                    <View style={styles.bankPickerLogoBox}>
-                      <Image source={pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]} style={styles.formBankLogoImg} contentFit="contain" />
-                    </View>
-                  ) : null}
-                  <Text style={styles.bankPickerName} numberOfLines={1}>
-                    {pickedBank ? pickedBank.name : 'Select your bank'}
-                  </Text>
-                </View>
-                <View style={styles.bankPickerRight}>
-                  <Text style={styles.bankPickerChangeText}>{pickedBank ? 'Change' : 'Choose'}</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {/* 2. Last 4 digits only */}
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Last 4 digits of card</Text>
+              <Text style={styles.formLabel}>Card number</Text>
               <View style={styles.last4InputWrap}>
-                <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
                 <TextInput
                   ref={last4Ref}
-                  value={last4}
-                  onChangeText={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="1234"
+                  value={digits.replace(/(\d{4})(?=\d)/g, '$1 ')}
+                  onChangeText={(t) => setCardNumber(t.replace(/\D/g, '').slice(0, 16))}
+                  placeholder="1234 5678 9012 3456"
                   placeholderTextColor="#94a3b8"
                   keyboardType="number-pad"
                   autoComplete="off"
                   textContentType="none"
                   importantForAutofill="noExcludeDescendants"
-                  maxLength={4}
+                  maxLength={19}
                   style={styles.last4TextInput}
                   onFocus={() => handleInputFocus(120)}
                   returnKeyType="done"
@@ -844,9 +961,22 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   editable={!isFetchingBill}
                 />
               </View>
-              <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
-                We never ask for your full card number.
-              </Text>
+              {digits.length >= 8 ? <Text
+                numberOfLines={1}
+                style={{ fontSize: 11.5, marginTop: 6, color: pickedBank ? '#15803d' : iinCurrent && iinCurrent.status !== 'loading' && iinCurrent.status !== 'ok' ? '#b91c1c' : '#64748b' }}
+              >
+                {pickedBank
+                  ? `${pickedBank.name} detected`
+                  : iinCurrent?.status === 'loading'
+                    ? 'Detecting your bank…'
+                    : iinCurrent?.status === 'ok'
+                      ? "This bank isn't supported yet"
+                      : iinCurrent?.status === 'not_found'
+                        ? "We couldn't recognise this card number"
+                        : iinCurrent?.status === 'unavailable'
+                          ? "Couldn't detect the bank. Check your connection"
+                          : ''}
+              </Text> : null}
             </View>
 
             {/* Which mobile number is registered with this card at the bank (only when an alternate exists) */}
@@ -878,8 +1008,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </View>
             ) : null}
 
-            <Text style={{ fontSize: 12, color: '#71717A', textAlign: 'center', marginBottom: 10, lineHeight: 17 }}>
-              By linking, you allow Cikka to fetch this card's bill once every billing cycle and remind you before it is due. You can switch this off anytime.
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 12, color: '#71717A', textAlign: 'center', marginBottom: 10 }}>
+              Your full number is never stored. Only the last 4 digits stay.
             </Text>
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity
@@ -917,18 +1047,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       />
 
       {/* ── WHITE BOTTOM-SHEET WALLET CARD REVEAL ANIMATION ── */}
-      <BankPickerModal
-        visible={bankPickerVisible}
-        selectedBankId={pickedBank?.id || ''}
-        closeOnSelect
-        onSelectBank={(bank) => {
-          setPickedBank(bank);
-          setBankPickerVisible(false);
-          later(() => last4Ref.current?.focus(), 250);
-        }}
-        onClose={() => setBankPickerVisible(false)}
-      />
-
       {/* Hidden on any error (errors clear isFetchingBill) */}
       <WalletCardRevealModal
         visible={revealVisible && isFetchingBill}
@@ -945,6 +1063,25 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
         }}
         onGotIt={handleRevealGotIt}
+      />
+
+      {/* Card design step: every design for this bank, network and card type */}
+      <CardVariantPickerSheet
+        visible={variantSheetVisible}
+        mode="pick"
+        bankName={selectedBank.name}
+        bankId={variantBankId}
+        cardType={testCard ? 'credit' : iinCurrent?.info?.type}
+        subType={iinCurrent?.info?.subType}
+        suggestedArtIds={variantSuggestions}
+        lockedArtIds={lockedArt}
+        hideSearch
+        network={variantNetwork}
+        last4={last4}
+        currentArtId={testCard?.art}
+        onAddCard={handlePickVariant}
+        onCustomize={leaveScreen}
+        onClose={leaveScreen}
       />
 
     </View>

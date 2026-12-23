@@ -414,14 +414,14 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
   }, [inline]);
 
   useEffect(() => {
-    if (!inline) return;
+    if (!inline || !visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!openRef.current) return false;
       onClose();
       return true;
     });
     return () => sub.remove();
-  }, [inline, onClose]);
+  }, [inline, visible, onClose]);
 
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
   const bottomNavPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);

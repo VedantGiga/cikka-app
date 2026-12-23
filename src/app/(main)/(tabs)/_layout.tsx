@@ -480,15 +480,21 @@ function TabsLayoutInner() {
     handleTabPress(target);
   }, [handleTabPress]);
 
-  // Android hardware back handler when (tabs) is focused at stack root
+  // Android hardware back handler when (tabs) has an in-app back target.
+  // When on Home with no overlay open, leave BackHandler unregistered so Android
+  // predictive back-to-home gesture animates and exits the app smoothly.
   React.useEffect(() => {
-    if (!isTabsFocused) return;
+    if (!isTabsFocused || (activeTab === 'home' && !isAddCardOpen)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isTabsFocusedRef.current) return false;
-      if (activeTabRef.current === 'home' && addCardOpenRef.current) {
-        addCardOpenRef.current = false;
-        setIsAddCardOpen(false);
-        return true;
+      if (addCardOpenRef.current) {
+        if (activeTabRef.current === 'home') {
+          addCardOpenRef.current = false;
+          setIsAddCardOpen(false);
+          return true;
+        }
+        // Let the active tab (e.g. PayRoute) handle closing its AddCardScreen
+        return false;
       }
       if (activeTabRef.current === 'profile') {
         handleProfileBack();
@@ -501,7 +507,7 @@ function TabsLayoutInner() {
       return false;
     });
     return () => sub.remove();
-  }, [isTabsFocused, handleProfileBack, handleTabPress]);
+  }, [isTabsFocused, activeTab, isAddCardOpen, handleProfileBack, handleTabPress]);
 
   const handleNavTabPress = React.useCallback((idx: number) => {
     handleTabPress(INDEX_TAB_MAP[idx] || 'home');
@@ -745,7 +751,7 @@ function TabsLayoutInner() {
       </View>
 
       {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
-      {activeTab !== 'profile' && !isAddCardOpen && (
+      {activeTab !== 'home' && activeTab !== 'profile' && !isAddCardOpen && (
         <ManagedFloatingBottomNav
           isAddCardOpen={isAddCardOpen}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}

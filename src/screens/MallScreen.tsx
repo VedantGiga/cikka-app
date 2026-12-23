@@ -1763,6 +1763,16 @@ const MallHeroBannerCarousel = React.memo(({
   );
 });
 
+const MallCartBadge = React.memo(() => {
+  const { cartCount } = useCart();
+  if (cartCount <= 0) return null;
+  return (
+    <View style={styles.cartBadge}>
+      <Text style={styles.badgeText}>{cartCount}</Text>
+    </View>
+  );
+});
+
 const MallSearchInput = React.memo<{
   isActive: boolean;
   isTablet: boolean;
@@ -1816,20 +1826,20 @@ const MallSearchInput = React.memo<{
       </Pressable>
 
       {hasText && (
-        <TouchableOpacity accessibilityLabel="Clear search"
-          style={styles.searchClearBtn}
+        <Pressable
+          accessibilityLabel="Clear search"
+          style={({ pressed }) => [styles.searchClearBtn, pressed && { opacity: 0.55 }]}
           onPress={(e) => {
             e.stopPropagation();
             onClearSearch();
           }}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          activeOpacity={0.7}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
           <Svg width={isTablet ? 18 : 14} height={isTablet ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
             <Line x1="18" y1="6" x2="6" y2="18" />
             <Line x1="6" y1="6" x2="18" y2="18" />
           </Svg>
-        </TouchableOpacity>
+        </Pressable>
       )}
     </>
   );
@@ -1874,7 +1884,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
     : 1;
   const [search, setSearch] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
-  const deferredSearch = React.useDeferredValue(search);
+  const deferredSearch = search;
   const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
   const overlaySearchInputRef = useRef<TextInput>(null);
   const searchFocusTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1918,15 +1928,22 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
 
   const submitSearchQuery = useCallback(
     (nextText: string) => {
+      clearSearchFocusTimers();
       const cleaned = nextText.trim();
       Keyboard.dismiss();
       overlaySearchInputRef.current?.blur();
-      setIsSearchOverlayOpen(false);
       setSearchDraft(cleaned);
       setSearch(cleaned);
       searchTickerOpacity.setValue(cleaned ? 0 : 1);
+      // Close the overlay on the next frame after search results commit underneath
+      // so the default Mall feed never flashes in between.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setIsSearchOverlayOpen(false);
+        });
+      });
     },
-    [searchTickerOpacity]
+    [clearSearchFocusTimers, searchTickerOpacity]
   );
 
   const clearMainSearch = useCallback(() => {
@@ -2253,7 +2270,6 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
   }, [isSearchOverlayOpen, searchDraft, searchableCatalog, scoreMallProductMatch]);
 
   const { wishlistCount, isFavorite, toggleWishlist } = useWishlist();
-  const { cartCount } = useCart();
 
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
@@ -2993,11 +3009,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                     <Line x1="3" y1="6" x2="21" y2="6" />
                     <Path d="M16 10a4 4 0 0 1-8 0" />
                   </Svg>
-                  {cartCount > 0 && (
-                    <View style={styles.cartBadge}>
-                      <Text style={styles.badgeText}>{cartCount}</Text>
-                    </View>
-                  )}
+                  <MallCartBadge />
                 </TouchableOpacity>
               </View>
             </View>
@@ -3194,14 +3206,15 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                           style={styles.searchOverlayRow}
                           activeOpacity={0.62}
                           onPress={() => {
+                            clearSearchFocusTimers();
                             if (item.type === 'product' && item.product) {
                               Keyboard.dismiss();
-                              setIsSearchOverlayOpen(false);
                               handleProductPress(item.product);
+                              setTimeout(() => setIsSearchOverlayOpen(false), 180);
                             } else if (item.type === 'category' && item.categoryId) {
                               Keyboard.dismiss();
-                              setIsSearchOverlayOpen(false);
                               handleCategoryPress(item.categoryId);
+                              setTimeout(() => setIsSearchOverlayOpen(false), 180);
                             } else {
                               submitSearchQuery(item.label);
                             }
@@ -3279,7 +3292,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
           keyboardShouldPersistTaps="handled"
         >
 
-          {deferredSearch.trim().length > 0 || sortBy !== 'popularity' ? (
+          {(deferredSearch.trim().length > 0 || sortBy !== 'popularity') && (
             <View
               style={[
                 styles.sectionWrap,
@@ -3336,13 +3349,10 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                 </View>
               )}
             </View>
-          ) : null}
+          )}
 
-          {/* The home sections stay mounted while a sort is active (just hidden), so going back to
-              Popularity is instant instead of re-mounting the hero carousel and every section. */}
-          {deferredSearch.trim().length > 0 ? null : (
-            <View style={sortBy !== 'popularity' ? { display: 'none' } : undefined}>
-            <>
+          {/* Keep Mall feed mounted with display:none during search so clearing (×) is instant */}
+          <View style={(deferredSearch.trim().length > 0 || sortBy !== 'popularity') ? styles.hiddenMallFeed : undefined}>
               {/* ── 2 & 3. UNIFIED LAVENDER UPPER SHOWCASE (Hero Banner + Categories) ── */}
               <View
                 style={[
@@ -3671,9 +3681,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                   )}
                 </View>
               )}
-            </>
-            </View>
-          )}
+          </View>
 
           {/* Generous bottom spacing for floating bottom navigation bar */}
           <View style={{ height: deferredSearch.trim().length > 0 ? 6 : 130 }} />
@@ -3997,6 +4005,9 @@ const styles = StyleSheet.create({
   searchClearBtn: {
     padding: 6,
     marginRight: 6,
+  },
+  hiddenMallFeed: {
+    display: 'none',
   },
   searchOverlayRoot: {
     flex: 1,

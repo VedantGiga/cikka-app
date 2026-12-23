@@ -100,7 +100,7 @@ export type ArtUnlockResult =
   | { ok: true; bankId: string; network: IinNetwork; allowedArtIds: string[]; ticket: string }
   | { ok: false; code: string };
 
-/** Card Art unlock without tokenisation. PCI: ONLY the first 6 and last 4 digits are sent, never the full number. */
+/** Card Art unlock without tokenisation. PCI: ONLY the first 8 and last 4 digits are sent, never the full number. */
 export async function verifyArtUnlock(bin6: string, last4: string): Promise<ArtUnlockResult> {
   try {
     const res = await apiRequest<any>('/cards/art-unlock/verify', {

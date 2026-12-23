@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -34,6 +34,21 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
   const translateX = useSharedValue(0);
   const dragStartX = useSharedValue(0);
   const total = slides.length;
+  const viewportWidthSV = useSharedValue(0);
+  const totalSV = useSharedValue(total);
+  const indexSV = useSharedValue(0);
+
+  useEffect(() => {
+    viewportWidthSV.value = viewportWidth;
+  }, [viewportWidth, viewportWidthSV]);
+
+  useEffect(() => {
+    totalSV.value = total;
+  }, [total, totalSV]);
+
+  useEffect(() => {
+    indexSV.value = index;
+  }, [index, indexSV]);
 
   useEffect(() => {
     if (index >= total && total > 0) {
@@ -58,40 +73,48 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
     return () => clearInterval(timer);
   }, [isActive, isDragging, total, viewportWidth]);
 
-  const commitSlide = (nextIdx: number) => {
+  const commitSlide = useCallback((nextIdx: number) => {
     setIndex(nextIdx);
     setIsDragging(false);
-  };
+  }, []);
 
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-12, 12])
-    .failOffsetY([-10, 10])
-    .onStart(() => {
-      dragStartX.value = -index * viewportWidth;
-      runOnJS(setIsDragging)(true);
-    })
-    .onUpdate((e) => {
-      if (viewportWidth <= 0 || total <= 1) return;
-      translateX.value = dragStartX.value + e.translationX;
-    })
-    .onEnd((e) => {
-      if (viewportWidth <= 0 || total <= 1) {
-        runOnJS(setIsDragging)(false);
-        return;
-      }
-      const threshold = 36;
-      let next = index;
-      if (e.translationX < -threshold || e.velocityX < -350) {
-        next = (index + 1) % total;
-      } else if (e.translationX > threshold || e.velocityX > 350) {
-        next = (index - 1 + total) % total;
-      }
-      translateX.value = withTiming(-next * viewportWidth, {
-        duration: 320,
-        easing: SLIDE_EASING,
-      });
-      runOnJS(commitSlide)(next);
-    });
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-10, 10])
+        .failOffsetY([-10, 10])
+        .onStart(() => {
+          dragStartX.value = -indexSV.value * viewportWidthSV.value;
+          runOnJS(setIsDragging)(true);
+        })
+        .onUpdate((e) => {
+          const vw = viewportWidthSV.value;
+          const cnt = totalSV.value;
+          if (vw <= 0 || cnt <= 1) return;
+          translateX.value = dragStartX.value + e.translationX;
+        })
+        .onEnd((e) => {
+          const vw = viewportWidthSV.value;
+          const cnt = totalSV.value;
+          if (vw <= 0 || cnt <= 1) {
+            runOnJS(setIsDragging)(false);
+            return;
+          }
+          const threshold = 32;
+          let next = indexSV.value;
+          if (e.translationX < -threshold || e.velocityX < -300) {
+            next = (indexSV.value + 1) % cnt;
+          } else if (e.translationX > threshold || e.velocityX > 300) {
+            next = (indexSV.value - 1 + cnt) % cnt;
+          }
+          translateX.value = withTiming(-next * vw, {
+            duration: 320,
+            easing: SLIDE_EASING,
+          });
+          runOnJS(commitSlide)(next);
+        }),
+    [commitSlide, dragStartX, indexSV, totalSV, translateX, viewportWidthSV]
+  );
 
   const trackStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -113,7 +136,13 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
               if (w > 0 && w !== viewportWidth) setViewportWidth(w);
             }}
           >
-            <Animated.View style={[styles.track, trackStyle]}>
+            <Animated.View
+              style={[
+                styles.track,
+                viewportWidth > 0 ? { width: viewportWidth * Math.max(1, total) } : null,
+                trackStyle,
+              ]}
+            >
               {slides.map((slide) => (
                 <Pressable
                   key={slide.id}
@@ -178,6 +207,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 4,
+    flexShrink: 0,
   },
   slideFallback: {
     width: '100%',

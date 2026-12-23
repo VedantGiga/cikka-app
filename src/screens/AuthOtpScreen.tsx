@@ -17,15 +17,25 @@ import {
 } from 'react-native';
 import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Line } from 'react-native-svg';
 
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   loading?: boolean;
+  errorMessage?: string | null;
+  onClearError?: () => void;
   data?: any;
 }
 
-export default function AuthOtpScreen({ onNavigate, onBack, loading = false, data }: AuthOtpScreenProps) {
+export default function AuthOtpScreen({
+  onNavigate,
+  onBack,
+  loading = false,
+  errorMessage = null,
+  onClearError,
+  data,
+}: AuthOtpScreenProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
@@ -116,6 +126,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   }, [insets.bottom]);
 
   const handleResend = () => {
+    onClearError?.();
     setCountdown(120); // Reset to 2 minutes
     setResendCount((n) => n + 1);
     setCanResend(false);
@@ -126,6 +137,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   };
 
   const handleOtpChange = (val: string) => {
+    if (errorMessage) onClearError?.();
     const clean = val.replace(/\D/g, '').slice(0, 6);
     setOtp(clean);
   };
@@ -259,8 +271,23 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
 
             {/* Status Feedback Row / Resend Timer */}
             <View style={[styles.statusSection, isTablet && styles.statusSectionTablet]}>
-              {/* Glowing Purple Bullet Badge */}
-              {isCompleteOtp ? (
+              {errorMessage ? (
+                <View style={styles.statusBadgeWrap}>
+                  <Svg
+                    width={isTablet ? 18 : 15}
+                    height={isTablet ? 18 : 15}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <Circle cx="12" cy="12" r="10" stroke="#9CA3AF" strokeWidth={2} />
+                    <Line x1="12" y1="16" x2="12" y2="12" stroke="#9CA3AF" strokeWidth={2} strokeLinecap="round" />
+                    <Line x1="12" y1="8" x2="12.01" y2="8" stroke="#9CA3AF" strokeWidth={2.2} strokeLinecap="round" />
+                  </Svg>
+                  <Text style={[styles.statusBadgeText, { color: '#9CA3AF' }, isTablet && styles.statusBadgeTextTablet]}>
+                    {errorMessage}
+                  </Text>
+                </View>
+              ) : isCompleteOtp ? (
                 <View style={styles.statusBadgeWrap}>
                   <View style={[styles.glowingDotWrap, isTablet && styles.glowingDotWrapTablet]}>
                     <View style={[styles.glowingDotHalo, isTablet && styles.glowingDotHaloTablet]} />
@@ -272,8 +299,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                 </View>
               ) : null}
 
-              {/* 2-Minute Resend Countdown Logic */}
-              {(!isCompleteOtp || canResend) && (
+              {/* 2-Minute Resend Countdown Logic (kept visible below error message) */}
+              {(!isCompleteOtp || canResend || !!errorMessage) && (
                 <View style={styles.timerWrap}>
                   {canResend ? (
                     <TouchableOpacity
