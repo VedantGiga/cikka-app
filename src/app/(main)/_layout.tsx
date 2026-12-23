@@ -225,24 +225,27 @@ export default function MainLayout() {
       <Stack.Screen 
         name="help-support" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="support-concierge" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="help-center" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
