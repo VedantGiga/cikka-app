@@ -194,9 +194,14 @@ export function MallShareModal({
   const shareTitle = isRewardStore
     ? `${product.title} • Cikka Reward Store`
     : `${product.title} • Cikka Mall`;
-  const shareText = isRewardStore
-    ? `${product.title}\nRedeem for ${rewardPtsDisplay} on Cikka Reward Store\n\n${fullUrl}`
-    : `${product.brand ? `${product.brand} ` : ''}${product.title} — ₹${Math.round(product.price).toLocaleString('en-IN')}\nEarn +${ciPts} CI Points on Cikka Mall\n\n${fullUrl}`;
+  const shareText = fullUrl;
+
+  const shareNativeUrl = () =>
+    Share.share(
+      Platform.OS === 'ios'
+        ? { url: fullUrl, title: shareTitle }
+        : { message: fullUrl, title: shareTitle }
+    );
 
   const copyLink = async () => {
     try {
@@ -252,11 +257,11 @@ export function MallShareModal({
         if (webSupported) {
           await Linking.openURL(webWaUrl);
         } else {
-          await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+          await shareNativeUrl();
         }
       }
     }, async (_) => {
-      await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+      await shareNativeUrl();
     }, async () => {
       setSharingPass(false);
     });
@@ -304,7 +309,7 @@ export function MallShareModal({
         await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
       }
     }, async (_) => {
-      await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+      await shareNativeUrl();
     }, async () => {
       setSharingPass(false);
     });
@@ -314,11 +319,7 @@ export function MallShareModal({
     setSharingPass(true);
     return await runTryAsync(async () => {
       await copyToClipboard(shareText);
-      await Share.share({
-        title: shareTitle,
-        message: shareText,
-        url: fullUrl,
-      });
+      await shareNativeUrl();
     }, async (_) => {
     }, async () => {
       setSharingPass(false);

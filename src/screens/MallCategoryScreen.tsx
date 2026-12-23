@@ -525,18 +525,17 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
-      const isProdSpecial = isSpecialCategory || isSpecialSellerProduct(prod);
-      const ciPts = getCIPointsForPrice(prod.price, 1, isProdSpecial);
       const { url } = buildProductShareMessage({
         id: prod.id,
         title: prod.title,
         brand: prod.brand,
         price: prod.price,
       });
-      await Share.share({
-        title: `${prod.title} • Cikka Mall`,
-        message: `Check out ${prod.title} on Cikka Mall\nPrice: ₹${prod.price.toLocaleString('en-IN')} (+${ciPts} CI Points)\n${url}`,
-      });
+      await Share.share(
+        Platform.OS === 'ios'
+          ? { url, title: `${prod.title} • Cikka Mall` }
+          : { message: url, title: `${prod.title} • Cikka Mall` }
+      );
     } catch (_) { }
   };
 
