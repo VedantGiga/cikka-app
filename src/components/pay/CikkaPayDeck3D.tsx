@@ -20,13 +20,23 @@ import {
   Animated,
   Easing,
   Image,
-  PanResponder,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, {
+  Extrapolation,
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 
 export interface CardItem {
@@ -76,7 +86,88 @@ export const CARD_W = 280;
 export const CARD_H = 177;
 export const SPACING = 290;
 /** Silky critically-damped settle: glides smoothly into place without jitter. */
-const DECK_SPRING = { damping: 26, stiffness: 195, mass: 0.85, overshootClamping: true } as const;
+const DECK_SPRING_REANIMATED = {
+  damping: 26,
+  stiffness: 210,
+  mass: 0.85,
+  overshootClamping: true,
+} as const;
+
+interface DeckSwipeLayerProps {
+  index: number;
+  spacing: number;
+  scrollX: SharedValue<number>;
+  isCurrentCenter: boolean;
+  hideActiveCard: boolean;
+  cardW: number;
+  cardH: number;
+  isTablet: boolean;
+  tScale: number;
+  activeCardRef?: React.Ref<View>;
+  children: React.ReactNode;
+}
+
+const DeckSwipeLayer = React.memo(function DeckSwipeLayer({
+  index,
+  spacing,
+  scrollX,
+  isCurrentCenter,
+  hideActiveCard,
+  cardW,
+  cardH,
+  isTablet,
+  tScale,
+  activeCardRef,
+  children,
+}: DeckSwipeLayerProps) {
+  const swipeStyle = useAnimatedStyle(() => {
+    const relX = scrollX.value + index * spacing;
+    const rotateY = interpolate(
+      relX,
+      [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      [18, 12, 0, -12, -18],
+      Extrapolation.CLAMP
+    );
+    const scale = interpolate(
+      relX,
+      [-spacing * 2, -spacing, 0, spacing, spacing * 2],
+      [0.78, 0.88, 1, 0.88, 0.78],
+      Extrapolation.CLAMP
+    );
+    const opacity = interpolate(
+      relX,
+      [-spacing * 2.2, -spacing * 1.6, -spacing, 0, spacing, spacing * 1.6, spacing * 2.2],
+      [0, 0.7, 1, 1, 1, 0.7, 0],
+      Extrapolation.CLAMP
+    );
+
+    return {
+      opacity: isCurrentCenter && hideActiveCard ? 0 : opacity,
+      transform: [
+        { perspective: 1000 },
+        { translateX: relX },
+        { rotateY: `${rotateY}deg` },
+        { scale },
+      ],
+    };
+  }, [index, spacing, isCurrentCenter, hideActiveCard]);
+
+  return (
+    <Reanimated.View
+      ref={isCurrentCenter ? (activeCardRef as any) : undefined}
+      collapsable={false}
+      style={[
+        styles.cardWrapper,
+        isTablet && { width: cardW, height: cardH, borderRadius: Math.round(11 * tScale) },
+        isCurrentCenter && styles.centerCardWrapper,
+        { zIndex: isCurrentCenter ? 50 : 20 },
+        swipeStyle,
+      ]}
+    >
+      {children}
+    </Reanimated.View>
+  );
+});
 
 export function resolveBankGradient(card: CardItem): [string, string, ...string[]] {
   const rawName = (card.name || '').toLowerCase().trim();
@@ -326,10 +417,10 @@ export function CikkaPayDeck3D({
     isExpandedRef.current = isExpanded;
   });
 
-  const isDraggingRef = useRef(false);
   const hasMovedRef = useRef(false);
   const animatingToIndexRef = useRef<number | null>(null);
-  const [isDraggingState, setIsDraggingState] = useState(false);
+  const isDraggingSV = useSharedValue(false);
+  const dragStartX = useSharedValue(-currentIndex * spacing);
 
   // Preset card art saved when the card was linked (e.g. the onboarding test card).
   const [presetArtMap, setPresetArtMap] = useState<Record<string, string>>({});
@@ -341,26 +432,22 @@ export function CikkaPayDeck3D({
     };
   }, [cards.length]);
 
-  // Continuous carousel position:
+  // Continuous UI-thread carousel position:
   // Card 0: 0, Card 1: -spacing, Card 2: -2 * spacing
-  const animX = useState(() => new Animated.Value(-currentIndex * spacing))[0];
+  const scrollX = useSharedValue(-currentIndex * spacing);
   const expandAnim = useState(() => new Animated.Value(isExpanded ? 1 : 0))[0];
   const flipAnim = useState(() => new Animated.Value(isFlipped ? 1 : 0))[0];
 
-  // Sync animX if currentIndex or spacing changes
+  // Sync scrollX if currentIndex or spacing changes externally (e.g. tapping side card)
   useEffect(() => {
-    if (isDraggingRef.current) return;
+    if (isDraggingSV.value) return;
     if (animatingToIndexRef.current === currentIndex) {
       animatingToIndexRef.current = null;
       return;
     }
     animatingToIndexRef.current = null;
-    Animated.spring(animX, {
-      toValue: -currentIndex * spacing,
-      ...DECK_SPRING,
-      useNativeDriver: true,
-    }).start();
-  }, [currentIndex, spacing]);
+    scrollX.value = withSpring(-currentIndex * spacing, DECK_SPRING_REANIMATED);
+  }, [currentIndex, spacing, scrollX, isDraggingSV]);
 
   useEffect(() => {
     Animated.spring(expandAnim, {
@@ -381,114 +468,108 @@ export function CikkaPayDeck3D({
     }).start();
   }, [isFlipped]);
 
-  const panResponder = useState(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onStartShouldSetPanResponderCapture: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => {
-      if (isExpandedRef.current) return false;
-      // Claim as soon as horizontal swipe exceeds 4px and dominates vertical motion
-      return (
-        Math.abs(gesture.dx) > 4 &&
-        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.6
-      );
-    },
-    onMoveShouldSetPanResponderCapture: (_, gesture) => {
-      if (isExpandedRef.current) return false;
-      return (
-        Math.abs(gesture.dx) > 4 &&
-        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.6
-      );
-    },
-    // Never allow parent ScrollView to steal the gesture once dragging starts!
-    onPanResponderTerminationRequest: () => false,
-    onShouldBlockNativeResponder: () => true,
-    onPanResponderGrant: () => {
-      if (isExpandedRef.current) return;
-      isDraggingRef.current = true;
-      hasMovedRef.current = false;
-      onDragStart?.();
-      animX.stopAnimation();
-    },
-    onPanResponderMove: (_, gesture) => {
-      if (isExpandedRef.current || !isDraggingRef.current) return;
-      if (Math.abs(gesture.dx) > 4) {
-        hasMovedRef.current = true;
-      }
-      const curIdx = currentIndexRef.current;
-      const activeSpacing = spacingRef.current;
-      const currentTargetX = -curIdx * activeSpacing;
-      let newX = currentTargetX + gesture.dx;
+  const handleGestureStartJS = React.useCallback(() => {
+    hasMovedRef.current = false;
+    onDragStart?.();
+  }, [onDragStart]);
 
-      // Soft elastic edge friction if dragging beyond ends
-      const minX = -(cardsRef.current.length - 1) * activeSpacing;
-      const maxX = 0;
-      if (newX > maxX) {
-        newX = maxX + (newX - maxX) * 0.28;
-      } else if (newX < minX) {
-        newX = minX + (newX - minX) * 0.28;
-      }
-      animX.setValue(newX);
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (isExpandedRef.current || !isDraggingRef.current) return;
-      const curIdx = currentIndexRef.current;
-      const totalCards = cardsRef.current.length;
-      const activeSpacing = spacingRef.current;
-      let nextIndex = curIdx;
-
-      // Responsive fling threshold: > 28px drag or flick velocity (|vx| > 0.18)
-      if (gesture.dx < -28 || gesture.vx < -0.18) {
-        nextIndex = Math.min(curIdx + 1, totalCards - 1);
-      } else if (gesture.dx > 28 || gesture.vx > 0.18) {
-        nextIndex = Math.max(curIdx - 1, 0);
-      }
-
-      // Wide swipe multi-card jump
-      if (Math.abs(gesture.dx) > activeSpacing * 0.6) {
-        const cardsMoved = Math.round(-gesture.dx / activeSpacing);
-        nextIndex = Math.max(0, Math.min(totalCards - 1, curIdx + cardsMoved));
-      }
-
-      isDraggingRef.current = false;
+  const handleGestureCommitJS = React.useCallback(
+    (nextIndex: number) => {
       animatingToIndexRef.current = nextIndex;
       onDragEnd?.();
-
-      const clampedVx = Math.max(-2.2, Math.min(2.2, gesture.vx || 0));
-      Animated.spring(animX, {
-        toValue: -nextIndex * activeSpacing,
-        velocity: clampedVx,
-        ...DECK_SPRING,
-        useNativeDriver: true,
-      }).start();
-
-      if (nextIndex !== curIdx) {
-        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => { });
+      if (nextIndex !== currentIndexRef.current) {
+        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
         onCardChange(nextIndex);
       }
-
       setTimeout(() => {
         hasMovedRef.current = false;
       }, 120);
     },
-    onPanResponderTerminate: () => {
-      if (!isDraggingRef.current) return;
-      const curIdx = currentIndexRef.current;
-      const activeSpacing = spacingRef.current;
-      isDraggingRef.current = false;
-      animatingToIndexRef.current = curIdx;
-      onDragEnd?.();
+    [onCardChange, onDragEnd]
+  );
 
-      Animated.spring(animX, {
-        toValue: -curIdx * activeSpacing,
-        ...DECK_SPRING,
-        useNativeDriver: true,
-      }).start();
+  const handleGestureFinalizeJS = React.useCallback(() => {
+    onDragEnd?.();
+    setTimeout(() => {
+      hasMovedRef.current = false;
+    }, 120);
+  }, [onDragEnd]);
 
-      setTimeout(() => {
-        hasMovedRef.current = false;
-      }, 120);
-    },
-  }))[0];
+  const panGesture = React.useMemo(() => {
+    const totalCards = cards.length;
+    return Gesture.Pan()
+      .enabled(!isExpanded && totalCards > 1)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .onStart(() => {
+        'worklet';
+        cancelAnimation(scrollX);
+        isDraggingSV.value = true;
+        dragStartX.value = scrollX.value;
+        runOnJS(handleGestureStartJS)();
+      })
+      .onUpdate((e) => {
+        'worklet';
+        let nextX = dragStartX.value + e.translationX;
+        const minX = -(totalCards - 1) * spacing;
+        const maxX = 0;
+        if (nextX > maxX) {
+          nextX = maxX + (nextX - maxX) * 0.28;
+        } else if (nextX < minX) {
+          nextX = minX + (nextX - minX) * 0.28;
+        }
+        scrollX.value = nextX;
+      })
+      .onEnd((e) => {
+        'worklet';
+        const baseIndex = Math.max(
+          0,
+          Math.min(totalCards - 1, Math.round(-dragStartX.value / Math.max(1, spacing)))
+        );
+        let nextIndex = baseIndex;
+
+        if (e.translationX < -28 || e.velocityX < -220) {
+          nextIndex = Math.min(baseIndex + 1, totalCards - 1);
+        } else if (e.translationX > 28 || e.velocityX > 220) {
+          nextIndex = Math.max(baseIndex - 1, 0);
+        }
+
+        if (Math.abs(e.translationX) > spacing * 0.6) {
+          const cardsMoved = Math.round(-e.translationX / Math.max(1, spacing));
+          nextIndex = Math.max(0, Math.min(totalCards - 1, baseIndex + cardsMoved));
+        }
+
+        const clampedVelocity = Math.max(-2200, Math.min(2200, e.velocityX || 0));
+        isDraggingSV.value = false;
+        scrollX.value = withSpring(-nextIndex * spacing, {
+          ...DECK_SPRING_REANIMATED,
+          velocity: clampedVelocity,
+        });
+        runOnJS(handleGestureCommitJS)(nextIndex);
+      })
+      .onFinalize(() => {
+        'worklet';
+        if (isDraggingSV.value) {
+          isDraggingSV.value = false;
+          const fallbackIdx = Math.max(
+            0,
+            Math.min(totalCards - 1, Math.round(-scrollX.value / Math.max(1, spacing)))
+          );
+          scrollX.value = withSpring(-fallbackIdx * spacing, DECK_SPRING_REANIMATED);
+          runOnJS(handleGestureFinalizeJS)();
+        }
+      });
+  }, [
+    cards.length,
+    isExpanded,
+    spacing,
+    scrollX,
+    dragStartX,
+    isDraggingSV,
+    handleGestureStartJS,
+    handleGestureCommitJS,
+    handleGestureFinalizeJS,
+  ]);
 
 
   const cardRadius = isTablet ? Math.round(11 * tScale) : 11;
@@ -530,40 +611,7 @@ export function CikkaPayDeck3D({
     />
   );
 
-  // PERF: build the swipe interpolation graph once per card/spacing — NEVER rebuild it on
-  // currentIndex changes so swiping left/right stays 100% native-driven with zero hitching.
-  const swipeAnimNodes = React.useMemo(() => cards.map((_card, index) => {
-    const cardOffset = index * spacing;
-    const relativeX = Animated.add(animX, cardOffset);
-
-    const rotateY = relativeX.interpolate({
-      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-      outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
-    });
-
-    const scale = relativeX.interpolate({
-      inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
-      outputRange: [0.78, 0.88, 1, 0.88, 0.78],
-    });
-
-    const opacity = relativeX.interpolate({
-      inputRange: [
-        -spacing * 2.2,
-        -spacing * 1.6,
-        -spacing,
-        0,
-        spacing,
-        spacing * 1.6,
-        spacing * 2.2,
-      ],
-      outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
-    });
-
-    return { translateX: relativeX, rotateY, scale, opacity };
-  }), [cards.length, spacing, animX]);
-
   const cardAnimNodes = React.useMemo(() => cards.map((_card, index) => {
-    const swipe = swipeAnimNodes[index];
     const isCurrentCenter = index === currentIndex;
     const translateY = isCurrentCenter
       ? expandAnim.interpolate({
@@ -627,61 +675,60 @@ export function CikkaPayDeck3D({
       })
       : 1;
 
-    const finalScale = Animated.multiply(Animated.multiply(swipe.scale, expandScale), flipScale);
-    const finalOpacity = Animated.multiply(swipe.opacity, expandOpacity);
-    const finalTranslateX = Animated.add(swipe.translateX, expandTranslateX);
+    const finalScale = Animated.multiply(expandScale, flipScale);
 
     return {
       isCurrentCenter,
       translateY,
-      rotateY: swipe.rotateY,
       expandRotateZ,
       finalScale,
-      finalOpacity,
-      finalTranslateX,
+      expandOpacity,
+      expandTranslateX,
       frontFlipRotateY,
       backFlipRotateY,
     };
-}), [swipeAnimNodes, cards.length, currentIndex, tScale, expandAnim, flipAnim]);
+}), [cards.length, currentIndex, tScale, expandAnim, flipAnim]);
 
-// Strictly 3 cards: indices 0, 1, 2
-// We map each card index i to its dynamic position:
-// s_i = (animX + i * spacing) / spacing
 return (
+  <GestureDetector gesture={panGesture}>
   <View
     pointerEvents="auto"
     style={[
       styles.deckContainer,
       isTablet && { height: cardH },
       Platform.OS === 'web' && ({
-        cursor: isDraggingState ? 'grabbing' : 'pointer',
+        cursor: 'pointer',
       } as any),
     ]}
-    {...(!isExpanded ? panResponder.panHandlers : {})}
   >
     {cards.map((card, index) => {
-      const { isCurrentCenter, translateY, rotateY, expandRotateZ, finalScale, finalOpacity, finalTranslateX, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
-      const zIndex = isCurrentCenter ? 50 : 20;
+      const { isCurrentCenter, translateY, expandRotateZ, finalScale, expandOpacity, expandTranslateX, frontFlipRotateY, backFlipRotateY } = cardAnimNodes[index];
 
       return (
-        <Animated.View
+        <DeckSwipeLayer
           key={card.id || `deck-${index}`}
-          ref={isCurrentCenter ? (activeCardRef as any) : undefined}
+          index={index}
+          spacing={spacing}
+          scrollX={scrollX}
+          isCurrentCenter={isCurrentCenter}
+          hideActiveCard={hideActiveCard}
+          cardW={cardW}
+          cardH={cardH}
+          isTablet={isTablet}
+          tScale={tScale}
+          activeCardRef={activeCardRef}
+        >
+        <Animated.View
           collapsable={false}
           style={[
-            styles.cardWrapper,
-            isTablet && { width: cardW, height: cardH, borderRadius: Math.round(11 * tScale) },
-            isCurrentCenter && styles.centerCardWrapper,
+            { width: '100%', height: '100%' },
             {
               transform: [
-                { perspective: 1000 },
-                { translateX: finalTranslateX },
+                { translateX: expandTranslateX },
                 { translateY },
-                { rotateY },
                 { scale: finalScale },
               ],
-              opacity: isCurrentCenter && hideActiveCard ? 0 : finalOpacity,
-              zIndex,
+              opacity: expandOpacity,
             },
           ]}
         >
@@ -902,9 +949,11 @@ return (
             </View>
           </TouchableOpacity >
         </Animated.View >
+        </DeckSwipeLayer>
       );
     })}
   </View >
+  </GestureDetector>
 );
 }
 

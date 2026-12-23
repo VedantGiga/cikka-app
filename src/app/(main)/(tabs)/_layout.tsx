@@ -487,10 +487,14 @@ function TabsLayoutInner() {
     if (!isTabsFocused || (activeTab === 'home' && !isAddCardOpen)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isTabsFocusedRef.current) return false;
-      if (activeTabRef.current === 'home' && addCardOpenRef.current) {
-        addCardOpenRef.current = false;
-        setIsAddCardOpen(false);
-        return true;
+      if (addCardOpenRef.current) {
+        if (activeTabRef.current === 'home') {
+          addCardOpenRef.current = false;
+          setIsAddCardOpen(false);
+          return true;
+        }
+        // Let the active tab (e.g. PayRoute) handle closing its AddCardScreen
+        return false;
       }
       if (activeTabRef.current === 'profile') {
         handleProfileBack();

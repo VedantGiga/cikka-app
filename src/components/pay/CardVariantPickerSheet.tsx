@@ -537,11 +537,6 @@ export function CardVariantPickerSheet({
                 <Text style={styles.title}>
                   {mode === 'customize' ? 'Customize your card art' : 'Choose your card art'}
                 </Text>
-                {mode === 'pick' && allVariants.length > 0 ? (
-                  <View style={styles.countPill}>
-                    <Text style={styles.countPillText}>{allVariants.length}</Text>
-                  </View>
-                ) : null}
               </View>
               {metaLine ? <Text style={styles.subtitle}>{metaLine}</Text> : null}
             </View>
@@ -748,11 +743,11 @@ export function CardVariantPickerSheet({
                         <Text style={styles.popularPillText}>Popular for your card</Text>
                       </View>
                     ) : null}
-                    <Text style={styles.selectedHint}>
-                      {filteredVariants.length > 1
-                        ? `${Math.min(activeIndex + 1, filteredVariants.length)} of ${filteredVariants.length} · Swipe or tap to preview`
-                        : 'Tap apply to set this design'}
-                    </Text>
+                    {filteredVariants.length > 1 ? (
+                      <Text style={styles.selectedHint}>
+                        {`${Math.min(activeIndex + 1, filteredVariants.length)} of ${filteredVariants.length} · Swipe or tap to preview`}
+                      </Text>
+                    ) : null}
 
                     {filteredVariants.length > 1 ? (
                       filteredVariants.length <= 8 ? (
@@ -822,8 +817,8 @@ export function CardVariantPickerSheet({
               )}
 
               {lockedActive ? (
-                <TouchableOpacity style={styles.clearFilterBtn} activeOpacity={0.8} onPress={() => setLockOverride(true)}>
-                  <Text style={styles.clearFilterBtnText}>Not your card? See all {bankName || ''} designs</Text>
+                <TouchableOpacity style={styles.notYourCardBtn} activeOpacity={0.75} onPress={() => setLockOverride(true)}>
+                  <Text style={styles.notYourCardBtnText}>Not your card? See all {bankName || ''} designs</Text>
                 </TouchableOpacity>
               ) : null}
 
@@ -995,14 +990,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardFrame: {
-    borderRadius: 14,
-    padding: 3,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderRadius: 12,
     position: 'relative',
   },
   cardFrameSelected: {
-    borderColor: '#0F172A',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.22,
@@ -1185,6 +1176,17 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  notYourCardBtn: {
+    marginTop: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notYourCardBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#4B5563',
   },
   cta: {
     height: 50,
