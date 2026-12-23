@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import React, { useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import AddCardScreen from '../../../screens/AddCardScreen';
 import PayScreen from '../../../screens/PayScreen';
 import { isMainTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
 import { navigateToMainTab } from '../../../utils/mainNavigation';
@@ -18,13 +19,37 @@ function PayRoute({
   isActive = false,
   action,
   onClearAction,
+  onToggleAddCard,
 }: PayRouteProps) {
   const router = useRouter();
+  const [isAddCardOpen, setIsAddCardOpen] = useState(false);
+
+  const handleCloseAddCard = useCallback(() => {
+    Keyboard.dismiss();
+    setIsAddCardOpen(false);
+    onToggleAddCard?.(false, 'pay');
+  }, [onToggleAddCard]);
+
+  useEffect(() => {
+    if (!isAddCardOpen) {
+      Keyboard.dismiss();
+    }
+  }, [isAddCardOpen]);
+
+  // Handle hardware back on Android when AddCard is open
+  useEffect(() => {
+    if (!isAddCardOpen || !isActive) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleCloseAddCard();
+      return true;
+    });
+    return () => sub.remove();
+  }, [isAddCardOpen, isActive, handleCloseAddCard]);
 
   const handleNavigate = useCallback((screen: string, data?: any) => {
     if (screen === 'add-card') {
-      setGlobalLastActiveTab('pay');
-      router.push({ pathname: '/(main)/add-card', params: { from: 'pay' } } as any);
+      setIsAddCardOpen(true);
+      onToggleAddCard?.(true, 'pay');
       return;
     }
     if (isMainTab(screen)) {
@@ -39,7 +64,7 @@ function PayRoute({
       return;
     }
     router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
-  }, [onSelectTab, router]);
+  }, [onSelectTab, onToggleAddCard, router]);
 
   const handleBack = useCallback(() => {
     setGlobalLastActiveTab('home');
@@ -52,10 +77,22 @@ function PayRoute({
       <PayScreen
         onNavigate={handleNavigate}
         onBack={handleBack}
-        isActive={isActive}
+        isActive={isActive && !isAddCardOpen}
         action={action}
         onClearAction={onClearAction}
       />
+      {isAddCardOpen && (
+        <View style={StyleSheet.absoluteFill}>
+          <AddCardScreen
+            onBack={handleCloseAddCard}
+            onNavigate={(screen, data) => {
+              handleCloseAddCard();
+              if (screen === 'pay') return;
+              handleNavigate(screen, data);
+            }}
+          />
+        </View>
+      )}
     </View>
   );
 }
