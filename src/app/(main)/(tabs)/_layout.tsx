@@ -480,9 +480,11 @@ function TabsLayoutInner() {
     handleTabPress(target);
   }, [handleTabPress]);
 
-  // Android hardware back handler when (tabs) is focused at stack root
+  // Android hardware back handler when (tabs) has an in-app back target.
+  // When on Home with no overlay open, leave BackHandler unregistered so Android
+  // predictive back-to-home gesture animates and exits the app smoothly.
   React.useEffect(() => {
-    if (!isTabsFocused) return;
+    if (!isTabsFocused || (activeTab === 'home' && !isAddCardOpen)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isTabsFocusedRef.current) return false;
       if (activeTabRef.current === 'home' && addCardOpenRef.current) {
@@ -501,7 +503,7 @@ function TabsLayoutInner() {
       return false;
     });
     return () => sub.remove();
-  }, [isTabsFocused, handleProfileBack, handleTabPress]);
+  }, [isTabsFocused, activeTab, isAddCardOpen, handleProfileBack, handleTabPress]);
 
   const handleNavTabPress = React.useCallback((idx: number) => {
     handleTabPress(INDEX_TAB_MAP[idx] || 'home');
