@@ -477,16 +477,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         currentKeyboardHeightRef.current = h;
         setCurrentKeyboardHeight(h);
         const shiftAmount = -Math.max(0, h - (Platform.OS === 'ios' ? 24 : 16));
-        if (Platform.OS === 'android') {
-          keyboardShiftAnim.setValue(shiftAmount);
-        } else {
-          Animated.timing(keyboardShiftAnim, {
-            toValue: shiftAmount,
-            duration: e?.duration || 250,
-            useNativeDriver: true,
-            easing: Easing.out(Easing.quad),
-          }).start();
-        }
+        keyboardShiftAnim.stopAnimation();
+        Animated.timing(keyboardShiftAnim, {
+          toValue: shiftAmount,
+          duration: Platform.OS === 'ios' ? (e?.duration || 240) : 160,
+          useNativeDriver: true,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
+        }).start();
 
         if (!addressSheetVisibleRef.current && !otpModalVisibleRef.current) {
           keyboardProgressSV.value = withTiming(1, {
@@ -513,9 +510,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           keyboardShiftAnim.setValue(0);
         } else Animated.timing(keyboardShiftAnim, {
           toValue: 0,
-          duration: Platform.OS === 'ios' ? (e.duration || 250) : 200,
+          duration: Platform.OS === 'ios' ? (e.duration || 240) : 110,
           useNativeDriver: true,
-          easing: Easing.out(Easing.quad),
+          easing: Easing.out(Easing.cubic),
         }).start();
 
         keyboardProgressSV.value = withTiming(0, {
@@ -654,12 +651,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setCurrentKeyboardHeight(0);
     keyboardShiftAnim.setValue(0);
     setAddressSheetVisible(true);
-    Animated.spring(addressSheetAnim, {
-      toValue: 0,
-      useNativeDriver: true,
-      tension: 65,
-      friction: 11,
-    }).start();
+    requestAnimationFrame(() => {
+      Animated.timing(addressSheetAnim, {
+        toValue: 0,
+        duration: 240,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }).start();
+    });
   };
 
   const closeAddressSheet = () => {
@@ -2037,6 +2036,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             },
           ]}
         >
+          <View style={[styles.otpSheetBottomSkirt, { backgroundColor: '#131517' }]} pointerEvents="none" />
           {/* Header */}
           <View style={styles.sheetHeader}>
             <View>

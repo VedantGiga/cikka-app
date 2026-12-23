@@ -272,11 +272,10 @@ function SmoothDrawerModal({
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
-          Animated.spring(sheetAnim, {
+          Animated.timing(sheetAnim, {
             toValue: 0,
-            damping: 28,
-            stiffness: 240,
-            mass: 0.85,
+            duration: 240,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           }),
         ]).start(({ finished }) => {
@@ -297,9 +296,9 @@ function SmoothDrawerModal({
       };
     } else if (rendered) {
       blurAnim.stopAnimation();
-      blurAnim.setValue(0);
-      setBlurReady(false);
       if (instantHide) {
+        blurAnim.setValue(0);
+        setBlurReady(false);
         backdropAnim.setValue(0);
         sheetAnim.setValue(SCREEN_HEIGHT || 750);
         setRendered(false);
@@ -308,21 +307,30 @@ function SmoothDrawerModal({
       sheetAnim.stopAnimation();
       backdropAnim.stopAnimation();
       Animated.parallel([
+        Animated.timing(blurAnim, {
+          toValue: 0,
+          duration: 160,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
         Animated.timing(backdropAnim, {
           toValue: 0,
           duration: 180,
-          easing: Easing.in(Easing.cubic),
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(sheetAnim, {
           toValue: SCREEN_HEIGHT || 750,
-          duration: 220,
-          easing: Easing.bezier(0.32, 0, 0.67, 0),
+          duration: 200,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
       ]).start(({ finished }) => {
         // Don't unmount if it was reopened mid-close.
-        if (finished) setRendered(false);
+        if (finished) {
+          setBlurReady(false);
+          setRendered(false);
+        }
       });
     }
   }, [visible, instantHide]);

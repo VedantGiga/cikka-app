@@ -1,6 +1,16 @@
-import React, { useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleProp, Vibration, View, ViewStyle } from 'react-native';
+import React, { useRef } from 'react';
+import { Platform, Pressable, StyleProp, Vibration, View, ViewStyle } from 'react-native';
+import Reanimated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import type { OriginLayout } from './ProductHoldPreviewModal';
+
+const PRESS_IN_EASING = Easing.out(Easing.cubic);
+const RELEASE_SPRING = { damping: 20, stiffness: 360, mass: 0.65 };
 
 export interface HoldableCardProps {
   children: React.ReactNode;
@@ -17,40 +27,29 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   containerStyle,
   onPress,
   onHold,
-  delayLongPress = 150,
+  delayLongPress = 170,
 }) => {
   const containerRef = useRef<View>(null);
-  const scale = useState(() => new Animated.Value(1))[0];
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   const handlePressIn = () => {
-    Animated.spring(scale, {
-      toValue: 0.96,
-      useNativeDriver: true,
-      speed: 40,
-      bounciness: 2,
-    }).start();
+    scale.value = withTiming(0.965, { duration: 110, easing: PRESS_IN_EASING });
   };
 
   const handlePressOut = () => {
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 40,
-      bounciness: 2,
-    }).start();
+    scale.value = withSpring(1, RELEASE_SPRING);
   };
 
   const handleLongPress = () => {
     try {
-      Vibration.vibrate(Platform.OS === 'ios' ? 12 : 20);
+      Vibration.vibrate(Platform.OS === 'ios' ? 12 : 16);
     } catch (_) {}
 
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 40,
-      bounciness: 2,
-    }).start();
+    scale.value = withSpring(1, RELEASE_SPRING);
 
     // Trigger hold popup smoothly
     onHold?.(null);
@@ -62,7 +61,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
       collapsable={false}
       style={[{ flex: 1, position: 'relative' }, containerStyle]}
     >
-      <Animated.View style={[{ flex: 1, transform: [{ scale }] }]}>
+      <Reanimated.View style={[{ flex: 1 }, animatedStyle]}>
         <Pressable
           style={[style, Platform.OS === 'web' ? ({ cursor: 'pointer', outlineStyle: 'none' } as any) : null]}
           onPress={onPress}
@@ -74,7 +73,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
         >
           {children}
         </Pressable>
-      </Animated.View>
+      </Reanimated.View>
     </View>
   );
 });

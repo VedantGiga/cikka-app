@@ -1,8 +1,8 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import MallScreen from '../../../screens/MallScreen';
 import { isMainTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
-import { navigateToMainTab } from '../../../utils/mainNavigation';
+import { navigateToMainTab, resetPushGuard, shouldAllowPush } from '../../../utils/mainNavigation';
 
 interface MallRouteProps {
   onSelectTab?: (tab: string) => void;
@@ -17,7 +17,17 @@ function MallRoute({
   routeData,
 }: MallRouteProps) {
   const router = useRouter();
+  const segments = useSegments();
   const params = useLocalSearchParams();
+  const isTabsTop = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
+  const isTabsTopRef = useRef(isTabsTop);
+  isTabsTopRef.current = isTabsTop;
+
+  useFocusEffect(
+    useCallback(() => {
+      resetPushGuard();
+    }, [])
+  );
 
   useEffect(() => {
     if (isActive) {
@@ -40,6 +50,17 @@ function MallRoute({
       }
       return;
     }
+    if (!isTabsTopRef.current) {
+      return;
+    }
+
+    const pushKey = data && typeof data === 'object'
+      ? `${screen}:${(data as any).id || (data as any).category || (data as any).slug || ''}`
+      : screen;
+    if (!shouldAllowPush(pushKey)) {
+      return;
+    }
+
     switch (screen) {
       case 'cart':
       case 'mall-cart':

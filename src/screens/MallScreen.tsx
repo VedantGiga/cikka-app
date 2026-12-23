@@ -1877,6 +1877,28 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
   const deferredSearch = React.useDeferredValue(search);
   const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
   const overlaySearchInputRef = useRef<TextInput>(null);
+  const searchFocusTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearSearchFocusTimers = useCallback(() => {
+    searchFocusTimersRef.current.forEach(clearTimeout);
+    searchFocusTimersRef.current = [];
+  }, []);
+
+  const focusOverlaySearchInput = useCallback(() => {
+    clearSearchFocusTimers();
+    overlaySearchInputRef.current?.focus();
+    const t1 = setTimeout(() => {
+      overlaySearchInputRef.current?.focus();
+    }, 80);
+    const t2 = setTimeout(() => {
+      if (!overlaySearchInputRef.current?.isFocused?.()) {
+        overlaySearchInputRef.current?.focus();
+      }
+    }, 200);
+    searchFocusTimersRef.current = [t1, t2];
+  }, [clearSearchFocusTimers]);
+
+  useEffect(() => () => clearSearchFocusTimers(), [clearSearchFocusTimers]);
   const searchTickerOpacity = useState(() => new Animated.Value(search ? 0 : 1))[0];
 
   const openSearchOverlay = useCallback(() => {
@@ -1885,13 +1907,14 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
   }, [search]);
 
   const closeSearchOverlayBack = useCallback(() => {
+    clearSearchFocusTimers();
     Keyboard.dismiss();
     overlaySearchInputRef.current?.blur();
     setIsSearchOverlayOpen(false);
     setSearchDraft('');
     setSearch('');
     searchTickerOpacity.setValue(1);
-  }, [searchTickerOpacity]);
+  }, [clearSearchFocusTimers, searchTickerOpacity]);
 
   const submitSearchQuery = useCallback(
     (nextText: string) => {
@@ -3060,9 +3083,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
             animationType="fade"
             transparent={false}
             statusBarTranslucent
-            onShow={() => {
-              overlaySearchInputRef.current?.focus();
-            }}
+            onShow={focusOverlaySearchInput}
             onRequestClose={closeSearchOverlayBack}
           >
           <View

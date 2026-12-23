@@ -6,6 +6,31 @@ import {
 
 export type MainRouter = ReturnType<typeof useRouter>;
 
+let lastAnyPushTs = 0;
+let lastPushRoute: { key: string; ts: number } = { key: '', ts: 0 };
+
+export const resetPushGuard = (): void => {
+  lastAnyPushTs = 0;
+  lastPushRoute = { key: '', ts: 0 };
+};
+
+/**
+ * Global rapid-tap guard for stack pushes: prevents opening duplicate screens
+ * when a user taps a card, category, cart, checkout, or favourite button multiple times.
+ */
+export const shouldAllowPush = (routeKey: string): boolean => {
+  const now = Date.now();
+  if (now - lastAnyPushTs < 700) {
+    return false;
+  }
+  if (lastPushRoute.key === routeKey && now - lastPushRoute.ts < 1800) {
+    return false;
+  }
+  lastAnyPushTs = now;
+  lastPushRoute = { key: routeKey, ts: now };
+  return true;
+};
+
 interface HandleMainNavigateOptions {
   /** Additional route params merged for non-tab stack screens (e.g. `{ from: 'profile' }`). */
   extraParams?: Record<string, any>;
@@ -92,6 +117,7 @@ export const handleMainNavigate = (
       }
 
       if (screen === 'add-card') {
+        if (!shouldAllowPush('add-card')) return;
         router.push({ pathname: '/(main)/add-card', params: data } as any);
         return;
       }
@@ -114,6 +140,10 @@ export const handleMainNavigate = (
       if (options?.replace) {
         router.replace(target);
       } else {
+        const pushKey = mergedParams && typeof mergedParams === 'object'
+          ? `${targetScreen}:${mergedParams.id || mergedParams.category || mergedParams.slug || ''}`
+          : targetScreen;
+        if (!shouldAllowPush(pushKey)) return;
         router.push(target);
       }
     } catch (err: any) {
@@ -142,6 +172,7 @@ export const goBackOrToTab = (
   fallbackTab: MainTabName = 'home',
   fallbackData?: any
 ) => {
+  resetPushGuard();
   if (router.canGoBack()) {
     router.back();
     return;

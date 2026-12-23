@@ -104,24 +104,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   };
 
   const handleClose = () => {
-    const kbdVisible =
-      isKeyboardOpenRef.current ||
-      Boolean(last4Ref.current?.isFocused?.()) ||
-      Boolean(typeof (Keyboard as any).isVisible === 'function' && (Keyboard as any).isVisible());
-
     last4Ref.current?.blur();
     Keyboard.dismiss();
-
-    if (!kbdVisible) {
-      finishClose();
-      return;
-    }
-
-    if (closePendingRef.current) return;
-    closePendingRef.current = true;
-    closeTimerRef.current = setTimeout(() => {
-      finishClose();
-    }, 160);
+    finishClose();
   };
 
   useEffect(() => {

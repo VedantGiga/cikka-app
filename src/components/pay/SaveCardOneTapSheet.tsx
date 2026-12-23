@@ -112,14 +112,10 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
           <View style={StyleSheet.absoluteFill} />
         </TouchableWithoutFeedback>
 
-        <Animated.View
-          style={[styles.card, sheetStyle]}
-          renderToHardwareTextureAndroid={moving}
-          shouldRasterizeIOS={moving}
-        >
+        <Animated.View style={[styles.card, sheetStyle]}>
           <View style={styles.handle} />
           <View style={[styles.hero, compact && styles.heroCompact]}>
-            {compact ? null : <UnlockCardArt3D play={artReady} bankName={bankName} />}
+            {compact ? null : <UnlockCardArt3D play={visible} bankName={bankName} />}
           </View>
 
           <Text style={styles.title}>Unlock Card Art</Text>

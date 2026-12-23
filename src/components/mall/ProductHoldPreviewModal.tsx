@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
+  Easing,
   interpolate,
   runOnJS,
   useAnimatedStyle,
@@ -102,15 +103,18 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       setActiveImageIdx(0);
       setImageRatio(getDefaultRatio(product));
 
-      // Instant, snappy 60fps Peek & Pop spring running on UI thread
-      previewScale.value = 0.92;
+      // Smooth 60fps Peek & Pop spring started on the frame after Modal mount
+      previewScale.value = 0.90;
       previewOpacity.value = 0;
       backdropOpacity.value = 0;
       shareMorphProgress.value = 0;
 
-      backdropOpacity.value = withTiming(1, { duration: 105 });
-      previewOpacity.value = withTiming(1, { duration: 90 });
-      previewScale.value = withSpring(1, { damping: 24, stiffness: 460, mass: 0.55 });
+      const raf = requestAnimationFrame(() => {
+        backdropOpacity.value = withTiming(1, { duration: 170, easing: Easing.out(Easing.cubic) });
+        previewOpacity.value = withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) });
+        previewScale.value = withSpring(1, { damping: 22, stiffness: 320, mass: 0.72 });
+      });
+      return () => cancelAnimationFrame(raf);
     }
   }, [visible, product]);
 
@@ -154,9 +158,9 @@ const closeWithAnimation = (onDone?: unknown) => {
   if (isClosingRef.current) return;
   isClosingRef.current = true;
   pendingCallbackRef.current = typeof onDone === 'function' ? (onDone as () => void) : null;
-  backdropOpacity.value = withTiming(0, { duration: 95 });
-  previewOpacity.value = withTiming(0, { duration: 85 });
-  previewScale.value = withTiming(0.94, { duration: 95 }, (finished) => {
+  backdropOpacity.value = withTiming(0, { duration: 140, easing: Easing.in(Easing.cubic) });
+  previewOpacity.value = withTiming(0, { duration: 120, easing: Easing.in(Easing.cubic) });
+  previewScale.value = withTiming(0.93, { duration: 140, easing: Easing.in(Easing.cubic) }, (finished) => {
     if (finished) {
       runOnJS(handleFinishClose)();
     }
@@ -278,6 +282,7 @@ const requiredCIPoints = (p as any).ptsNum
                     <Reanimated.View
                       style={[styles.previewCardOuter, { width: cardWidth }, previewCardAnimatedStyle]}
                       pointerEvents="box-none"
+                      renderToHardwareTextureAndroid
                     >
             <View style={styles.previewCardBox}>
               <View style={[styles.previewCard, isReward && styles.previewCardReward]}>

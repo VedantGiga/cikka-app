@@ -96,12 +96,10 @@ function CarouselCard({
     // Monotonic tie-breaker (-rel * 2) ensures no zIndex collision at rel = ±0.5,
     // and flat-plane rendering eliminates CSS 3D rotateY plane-slicing artifacts.
     const zIndex = Math.round(1000 - absRel * 240 - rel * 2);
-    const elevation = Math.max(1, Math.round(16 - absRel * 5));
 
     return {
       opacity,
       zIndex,
-      ...(IS_ANDROID ? { elevation } : {}),
       transform: [{ translateX }, { translateY }, { scale }],
     };
   });
@@ -205,6 +203,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.28,
     shadowRadius: 18,
+    elevation: 4,
   },
   cardClip: {
     flex: 1,

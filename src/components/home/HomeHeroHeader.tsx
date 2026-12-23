@@ -14,6 +14,7 @@ export interface HomeHeroHeaderProps {
   firstName: string;
   greeting: string;
   unreadCount: number;
+  photoUri?: string | null;
   scale?: number;
   cards?: AppCardItem[];
   onPressProfile: () => void;
@@ -25,6 +26,7 @@ export const HomeHeroHeader = React.memo(function HomeHeroHeader({
   firstName,
   greeting,
   unreadCount,
+  photoUri,
   scale = 1,
   cards = [],
   onPressProfile,
@@ -110,10 +112,19 @@ export const HomeHeroHeader = React.memo(function HomeHeroHeader({
                 style={styles.profileRing}
               >
                 <View style={styles.profileInner}>
-                  <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-                    <Circle cx="12" cy="8" r="4" stroke="#1f1f24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                    <Path d="M5 20a7 7 0 0 1 14 0" stroke="#1f1f24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                  </Svg>
+                  {photoUri ? (
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={styles.profileAvatarImg}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : (
+                    <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+                      <Circle cx="12" cy="8" r="4" stroke="#1f1f24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                      <Path d="M5 20a7 7 0 0 1 14 0" stroke="#1f1f24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  )}
                 </View>
               </LinearGradient>
             </Pressable>
@@ -231,6 +242,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  profileAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 19,
   },
   greetingCol: {
     justifyContent: 'center',

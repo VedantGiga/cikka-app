@@ -44,7 +44,7 @@ function HomeRoute({
         else navigateToMainTab(router, 'profile', { openDrawer: 'statements', from: 'home' });
         break;
       case 'add-card-screen':
-        router.push('/(main)/add-card');
+        router.push({ pathname: '/(main)/add-card', params: { from: 'home' } } as any);
         break;
       case 'history':
         router.push('/(main)/payment-history');
@@ -53,7 +53,7 @@ function HomeRoute({
         if (onToggleAddCard) {
           onToggleAddCard(true);
         } else {
-          router.push('/(main)/add-card');
+          router.push({ pathname: '/(main)/add-card', params: { from: 'home' } } as any);
         }
         break;
       case 'payment-options':

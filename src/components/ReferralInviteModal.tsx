@@ -1,13 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Animated,
   BackHandler,
-  Easing,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -35,52 +40,57 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { height: SCREEN_HEIGHT } = useWindowDimensions();
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const initialY = SCREEN_HEIGHT || 750;
+  const backdropOpacity = useSharedValue(0);
+  const sheetY = useSharedValue(initialY);
   const [rendered, setRendered] = useState(visible);
 
+  const finishHide = () => {
+    setRendered(false);
+  };
+
   useEffect(() => {
+    const startY = SCREEN_HEIGHT || 750;
     if (visible) {
       setRendered(true);
-      sheetAnim.setValue(SCREEN_HEIGHT || 750);
-      backdropAnim.setValue(0);
-      // PERF: start the slide on the frame AFTER the Modal + WebView mount, so the mount work
-      // doesn't swallow the first frames of the spring (which looked like a delayed jump).
-      const raf = requestAnimationFrame(() => Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(sheetAnim, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 240,
-          mass: 0.85,
-          useNativeDriver: true,
-        }),
-      ]).start());
+      sheetY.value = startY;
+      backdropOpacity.value = 0;
+      const raf = requestAnimationFrame(() => {
+        backdropOpacity.value = withTiming(1, {
+          duration: 220,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+        sheetY.value = withTiming(0, {
+          duration: 260,
+          easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+        });
+      });
       return () => cancelAnimationFrame(raf);
     } else if (rendered) {
-      Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheetAnim, {
-          toValue: SCREEN_HEIGHT || 750,
-          duration: 220,
-          easing: Easing.bezier(0.32, 0, 0.67, 0),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setRendered(false);
+      backdropOpacity.value = withTiming(0, {
+        duration: 180,
+        easing: ReanimatedEasing.in(ReanimatedEasing.cubic),
       });
+      sheetY.value = withTiming(
+        startY,
+        {
+          duration: 200,
+          easing: ReanimatedEasing.in(ReanimatedEasing.cubic),
+        },
+        (finished) => {
+          if (finished) runOnJS(finishHide)();
+        }
+      );
     }
-  }, [visible]);
+  }, [visible, rendered, SCREEN_HEIGHT, backdropOpacity, sheetY]);
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value }],
+  }));
 
   useEffect(() => {
     if (!visible || Platform.OS !== 'android') return;
@@ -141,31 +151,22 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
           { paddingBottom: Math.max(insets.bottom + 9, Platform.OS === 'android' ? 16 : 9) },
         ]}
       >
-        <Animated.View
-          style={[
-            styles.backdrop,
-            {
-              opacity: backdropAnim,
-            },
-          ]}
-        >
+        <Reanimated.View style={[styles.backdrop, backdropStyle]}>
           <Pressable style={styles.dismissArea} onPress={onClose} />
-        </Animated.View>
+        </Reanimated.View>
 
-        <Animated.View
+        <Reanimated.View
           style={[
             styles.sheetContainer,
-            {
-              height: sheetHeight,
-              transform: [{ translateY: sheetAnim }],
-            },
+            { height: sheetHeight },
+            sheetStyle,
           ]}
         >
           <ReferralInviteContent
             referralCode={referralCode}
             onAction={handleAction}
           />
-        </Animated.View>
+        </Reanimated.View>
       </View>
     </Modal>
   );

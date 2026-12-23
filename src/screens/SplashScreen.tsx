@@ -49,18 +49,22 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
     return () => clearTimeout(timer);
   }, [logoOpacity, logoScale, textOpacity, textTranslateY]);
 
-  // CSS: radial-gradient(circle at center, #000 40%, rgba(139,92,246,.2) 130%) over #000.
-  // At the far corner (100%) that works out to roughly rgb(19,12,33).
   const radius = Math.sqrt(width * width + height * height) / 2;
 
   return (
     <View style={styles.container}>
+      {/* Smooth multi-stop alpha-eased SVG radial vignette (constant hue prevents RGB channel banding) */}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <RadialGradient id="bg" cx={width / 2} cy={height / 2} r={radius} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#000000" />
-            <Stop offset="0.4" stopColor="#000000" />
-            <Stop offset="1" stopColor="rgb(19,12,33)" />
+            <Stop offset="0" stopColor="#8b5cf6" stopOpacity={0} />
+            <Stop offset="0.22" stopColor="#8b5cf6" stopOpacity={0} />
+            <Stop offset="0.38" stopColor="#8b5cf6" stopOpacity={0.012} />
+            <Stop offset="0.52" stopColor="#8b5cf6" stopOpacity={0.032} />
+            <Stop offset="0.66" stopColor="#8b5cf6" stopOpacity={0.062} />
+            <Stop offset="0.80" stopColor="#8b5cf6" stopOpacity={0.1} />
+            <Stop offset="0.92" stopColor="#8b5cf6" stopOpacity={0.14} />
+            <Stop offset="1" stopColor="#8b5cf6" stopOpacity={0.17} />
           </RadialGradient>
         </Defs>
         <Rect x={0} y={0} width={width} height={height} fill="url(#bg)" />

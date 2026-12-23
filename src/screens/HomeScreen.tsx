@@ -1,19 +1,24 @@
 import { HomeExploreBento } from '@/components/home/HomeExploreBento';
 import { HomeHeroHeader } from '@/components/home/HomeHeroHeader';
 import { HomeNotifCarousel, type HomeNotifSlide } from '@/components/home/HomeNotifCarousel';
+import { useHomeOffers } from '@/hooks/useHomeOffers';
 import { HomeQuickCategories } from '@/components/home/HomeQuickCategories';
 import { HomeReferCard } from '@/components/home/HomeReferCard';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
+import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
+import { copyToClipboard } from '@/utils/clipboard';
 import { setAndroidNavBarLight } from '@/utils/navigationBar';
+import { buildReferralInviteUrl, buildReferralShareMessage } from '@/utils/shareLinks';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -33,27 +38,6 @@ function getTimeGreeting(): string {
   return 'Good Evening';
 }
 
-const DEFAULT_SLIDES: HomeNotifSlide[] = [
-  {
-    id: 'default-1',
-    title: 'Earn 300 CI Points + ₹50',
-    meta: 'On your first bill payment or shopping',
-    screen: 'pay',
-  },
-  {
-    id: 'default-2',
-    title: 'Out for Delivery',
-    meta: 'Arriving today by 3:30 PM',
-    screen: 'orders',
-  },
-  {
-    id: 'default-3',
-    title: 'Redeem 3,000 Points',
-    meta: 'Use points for your next flight',
-    screen: 'rewards',
-  },
-];
-
 export default function HomeScreen({
   onNavigate,
   showBottomNav = false,
@@ -64,11 +48,48 @@ export default function HomeScreen({
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { cards } = useCards();
-  const { notifications, unreadCount } = useNotifications();
-  const { onScrollHandler, onScrollEndHandler, setForceHideNav } = useNavScrollHandlers();
+  const { unreadCount } = useNotifications();
+  const { setForceHideNav } = useNavScrollHandlers();
   const { isTablet, appWidth, appHeight } = useResponsiveLayout();
 
   const [greeting, setGreeting] = useState(getTimeGreeting);
+  const [referModalVisible, setReferModalVisible] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+
+  const userStorageKey = user?.id
+    ? `@cikka_user_profile_pic_${user.id}`
+    : user?.phone
+      ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+      : null;
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      if (user?.profilePic) {
+        if (alive) setPhotoUri(user.profilePic);
+        return;
+      }
+      if (userStorageKey) {
+        try {
+          const savedPic = await AsyncStorage.getItem(userStorageKey);
+          if (alive) setPhotoUri(savedPic || null);
+        } catch {
+          if (alive) setPhotoUri(null);
+        }
+      } else if (alive) {
+        setPhotoUri(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userStorageKey, user?.profilePic, isActive]);
+
+  const referralCode = useMemo(
+    () => String((user as any)?.referralCode || '').trim().toUpperCase(),
+    [(user as any)?.referralCode]
+  );
+  const referralInviteUrl = useMemo(() => buildReferralInviteUrl(referralCode), [referralCode]);
 
   // Sync Android nav bar & refresh time greeting only while Home is active
   useEffect(() => {
@@ -96,18 +117,8 @@ export default function HomeScreen({
     return raw.split(/\s+/)[0];
   }, [user?.name]);
 
-  const slides = useMemo<HomeNotifSlide[]>(() => {
-    const live = (notifications || [])
-      .slice(0, 3)
-      .map((n: any, idx: number) => ({
-        id: String(n.id || `live-${idx}`),
-        title: String(n.title || 'Update'),
-        meta: String(n.desc || n.message || 'Tap to view details'),
-        screen: n.actionScreen || 'notifications',
-      }))
-      .filter((s) => s.title.length > 0);
-    return live.length > 0 ? live : DEFAULT_SLIDES;
-  }, [notifications]);
+  // Welcome offer until the first payment + two rotating reward-store offers (12h slots).
+  const slides = useHomeOffers(isActive);
 
   const contentScale = isTablet
     ? Math.min(1.22, Math.max(1.08, Math.min(appWidth, appHeight) / 560))
@@ -123,10 +134,31 @@ export default function HomeScreen({
   const goWallet = useCallback(() => onNavigate?.('wallet'), [onNavigate]);
   const goAddCard = useCallback(() => onNavigate?.('add-card-screen'), [onNavigate]);
   const goHistory = useCallback(() => onNavigate?.('payment-history'), [onNavigate]);
-  const goRefer = useCallback(() => onNavigate?.('referral-terms'), [onNavigate]);
+  const goRefer = useCallback(() => setReferModalVisible(true), []);
+  const handleCloseRefer = useCallback(() => setReferModalVisible(false), []);
+  const handleOpenReferTerms = useCallback(() => {
+    setReferModalVisible(false);
+    onNavigate?.('referral-terms');
+  }, [onNavigate]);
+  const handleCopyReferInvite = useCallback(() => {
+    if (!referralCode) return;
+    void copyToClipboard(referralInviteUrl);
+  }, [referralCode, referralInviteUrl]);
+  const handleShareRefer = useCallback(async () => {
+    if (!referralCode) return;
+    try {
+      const { message } = buildReferralShareMessage(referralCode);
+      await Share.share({
+        message,
+        ...(Platform.OS === 'ios' ? { url: referralInviteUrl } : {}),
+      });
+    } catch {
+      void copyToClipboard(referralInviteUrl);
+    }
+  }, [referralCode, referralInviteUrl]);
   const handlePressSlide = useCallback(
     (slide: HomeNotifSlide) => {
-      onNavigate?.(slide.screen || 'notifications');
+      onNavigate?.(slide.screen || 'notifications', slide.data);
     },
     [onNavigate]
   );
@@ -147,10 +179,6 @@ export default function HomeScreen({
         showsVerticalScrollIndicator={false}
         bounces
         overScrollMode="never"
-        scrollEventThrottle={16}
-        onScroll={onScrollHandler}
-        onScrollEndDrag={onScrollEndHandler}
-        onMomentumScrollEnd={onScrollEndHandler}
       >
         {/* Top Hero + Interactive Notification Slideshow */}
         <View style={styles.heroBannerGroup}>
@@ -177,6 +205,7 @@ export default function HomeScreen({
             firstName={firstName}
             greeting={greeting}
             unreadCount={unreadCount}
+            photoUri={photoUri}
             scale={contentScale}
             cards={cards}
             onPressProfile={goProfile}
@@ -184,13 +213,15 @@ export default function HomeScreen({
           />
         </View>
 
-        <View style={styles.carouselLift}>
-          <HomeNotifCarousel
-            slides={slides}
-            isActive={isActive}
-            onPressSlide={handlePressSlide}
-          />
-        </View>
+        {slides.length > 0 ? (
+          <View style={styles.carouselLift}>
+            <HomeNotifCarousel
+              slides={slides}
+              isActive={isActive}
+              onPressSlide={handlePressSlide}
+            />
+          </View>
+        ) : null}
 
         {/* Curved White Main Sheet */}
         <View
@@ -244,6 +275,15 @@ export default function HomeScreen({
           </View>
         </View>
       </ScrollView>
+
+      <ReferralInviteModal
+        visible={referModalVisible}
+        referralCode={referralCode || '••••••'}
+        onClose={handleCloseRefer}
+        onCopyInvite={handleCopyReferInvite}
+        onShare={handleShareRefer}
+        onOpenTerms={handleOpenReferTerms}
+      />
 
       {showBottomNav ? (
         <FloatingBottomNav

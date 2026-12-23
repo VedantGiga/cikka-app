@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
 const CI_TOKEN_IMG = require('../../../assets/images/wallet/ci-token-obsidian.png');
 const CASHBACK_VAULT_IMG = require('../../../assets/images/wallet/cashback-vault-obsidian.png');
@@ -143,57 +143,65 @@ export const WalletHeroBanner = React.memo(function WalletHeroBanner({
 
   return (
     <View style={[styles.hero, { paddingTop: heroPaddingTop }]}>
-      {/* CI Points Hero Gradient — exact obsidian-to-plum tones from reference */}
+      {/* CI Points Hero Gradient — smooth obsidian-to-plum tones without sharp edges */}
       <LinearGradient
-        colors={['#06030a', '#0c0614', '#220d31', '#3b144b']}
-        locations={[0, 0.38, 0.72, 1]}
-        start={{ x: 0.05, y: 0.12 }}
-        end={{ x: 0.98, y: 0.78 }}
+        colors={['#06030a', '#0c0614', '#1d0b2b', '#331144', '#421652']}
+        locations={[0, 0.32, 0.62, 0.86, 1]}
+        start={{ x: 0.02, y: 0.1 }}
+        end={{ x: 0.98, y: 0.82 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
-        <Defs>
-          <RadialGradient id="walletPlumTopGlow" cx="95%" cy="10%" r="58%">
-            <Stop offset="0%" stopColor="#8a2a6b" stopOpacity="0.62" />
-            <Stop offset="48%" stopColor="#4c164d" stopOpacity="0.32" />
-            <Stop offset="100%" stopColor="#1c0a22" stopOpacity="0" />
-          </RadialGradient>
-          <RadialGradient id="walletVioletBottomGlow" cx="88%" cy="84%" r="56%">
-            <Stop offset="0%" stopColor="#65207e" stopOpacity="0.54" />
-            <Stop offset="52%" stopColor="#32114a" stopOpacity="0.28" />
-            <Stop offset="100%" stopColor="#08050e" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#walletPlumTopGlow)" />
-        <Rect x="0" y="0" width="100" height="100" fill="url(#walletVioletBottomGlow)" />
-      </Svg>
+      <LinearGradient
+        colors={[
+          'rgba(138, 42, 107, 0.48)',
+          'rgba(104, 30, 88, 0.28)',
+          'rgba(76, 22, 77, 0.12)',
+          'rgba(28, 10, 34, 0)',
+        ]}
+        locations={[0, 0.28, 0.58, 1]}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0.15, y: 0.75 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={['rgba(101, 32, 126, 0.4)', 'rgba(50, 17, 74, 0.18)', 'rgba(8, 5, 14, 0)']}
+        locations={[0, 0.45, 1]}
+        start={{ x: 0.95, y: 1 }}
+        end={{ x: 0.2, y: 0.3 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
 
       {/* Cashback Emerald Gradient Overlay (same calm obsidian structure) */}
       <Animated.View style={[StyleSheet.absoluteFill, cashbackBgStyle]} pointerEvents="none">
         <LinearGradient
-          colors={['#030505', '#060c0b', '#0d221d', '#123a2e']}
-          locations={[0, 0.38, 0.72, 1]}
-          start={{ x: 0.05, y: 0.12 }}
-          end={{ x: 0.98, y: 0.78 }}
+          colors={['#030505', '#060c0b', '#0c1f1a', '#103127', '#144134']}
+          locations={[0, 0.32, 0.62, 0.86, 1]}
+          start={{ x: 0.02, y: 0.1 }}
+          end={{ x: 0.98, y: 0.82 }}
           style={StyleSheet.absoluteFill}
         />
-        <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none">
-          <Defs>
-            <RadialGradient id="walletEmeraldTopGlow" cx="95%" cy="10%" r="58%">
-              <Stop offset="0%" stopColor="#10b981" stopOpacity="0.36" />
-              <Stop offset="50%" stopColor="#0c4c3a" stopOpacity="0.20" />
-              <Stop offset="100%" stopColor="#071512" stopOpacity="0" />
-            </RadialGradient>
-            <RadialGradient id="walletEmeraldBottomGlow" cx="88%" cy="84%" r="56%">
-              <Stop offset="0%" stopColor="#0f766e" stopOpacity="0.34" />
-              <Stop offset="52%" stopColor="#0b3b31" stopOpacity="0.18" />
-              <Stop offset="100%" stopColor="#030505" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#walletEmeraldTopGlow)" />
-          <Rect x="0" y="0" width="100" height="100" fill="url(#walletEmeraldBottomGlow)" />
-        </Svg>
+        <LinearGradient
+          colors={[
+            'rgba(16, 185, 129, 0.3)',
+            'rgba(12, 76, 58, 0.18)',
+            'rgba(9, 45, 36, 0.07)',
+            'rgba(7, 21, 18, 0)',
+          ]}
+          locations={[0, 0.28, 0.58, 1]}
+          start={{ x: 1, y: 0 }}
+          end={{ x: 0.15, y: 0.75 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={['rgba(15, 118, 110, 0.28)', 'rgba(11, 59, 49, 0.14)', 'rgba(3, 5, 5, 0)']}
+          locations={[0, 0.45, 1]}
+          start={{ x: 0.95, y: 1 }}
+          end={{ x: 0.2, y: 0.3 }}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
 
       {/* Top Navigation Row */}

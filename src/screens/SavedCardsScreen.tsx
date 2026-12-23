@@ -13,8 +13,6 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
-  Easing,
   Modal,
   Platform,
   ScrollView,
@@ -25,6 +23,15 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 
@@ -41,13 +48,15 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   const { cards, removeCard } = useCards();
   const [cardToRemove, setCardToRemove] = useState<AppCardItem | null>(null);
   const [selectedCard, setSelectedCard] = useState<AppCardItem | null>(null);
+  const [revealStackCard, setRevealStackCard] = useState(false);
+  const detailScrollRef = useRef<ScrollView>(null);
   const [cardArtMap, setCardArtMap] = useState<CardArtMap>({});
   const [presetArtMap, setPresetArtMap] = useState<Record<string, string>>({});
   const [stackLayout, setStackLayout] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
   });
-  const expandAnim = useRef(new Animated.Value(0)).current;
+  const expandAnim = useSharedValue(0);
   const isAnimatingRef = useRef(false);
 
   useEffect(() => {
@@ -64,10 +73,11 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     [cards, cardArtMap, presetArtMap]
   );
 
-  // Responsive unit scaled smoothly for all phones (320px–440px+)
-  const cardW = 296 * unit;
-  const cardH = 184 * unit;
-  const startTop = 282 * unit;
+  // Responsive unit matching CardStack 1:1 so morphing lands with zero sub-pixel shift
+  const stackUnit = stackLayout.width > 0 ? stackLayout.width / 356 : unit;
+  const cardW = 296 * stackUnit;
+  const cardH = 184 * stackUnit;
+  const startTop = 282 * stackUnit;
   const frontCardBottom = startTop + cardH;
   const extraHalfHeight = (cardW - cardH) / 2;
 
@@ -89,41 +99,54 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
+  const finishOpenAnim = useCallback(() => {
+    isAnimatingRef.current = false;
+  }, []);
+
+  const finishCloseAnim = useCallback((finished?: boolean) => {
+    isAnimatingRef.current = false;
+    if (finished) {
+      // Reveal the underlying StackCard first, then unmount the morph overlay on the next frame
+      // so there is zero 1-frame blink/fluctuation during the handoff.
+      setRevealStackCard(true);
+      requestAnimationFrame(() => {
+        setSelectedCard(null);
+        setRevealStackCard(false);
+      });
+    }
+  }, []);
+
   const handleOpenCardDetail = useCallback((stackItem: CardStackItem) => {
     if (isAnimatingRef.current || selectedCardRef.current) return;
     const match = cardsRef.current.find((c) => c.id === stackItem.id);
     if (!match) return;
     isAnimatingRef.current = true;
-    expandAnim.setValue(0);
+    setRevealStackCard(false);
+    expandAnim.value = 0;
     setSelectedCard(match);
-    // PERF: start the morph on the frame AFTER the details view mounts, so its first frames
-    // aren't swallowed by the mount (same timing/curve as before).
+    // Start the UI-thread morph on the frame after the detail view mounts
     requestAnimationFrame(() => {
-      Animated.timing(expandAnim, {
-        toValue: 1,
-        duration: 460,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
-        isAnimatingRef.current = false;
-      });
+      expandAnim.value = withTiming(
+        1,
+        { duration: 380, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) },
+        () => {
+          runOnJS(finishOpenAnim)();
+        }
+      );
     });
-  }, [expandAnim]);
+  }, [expandAnim, finishOpenAnim]);
 
   const handleCloseCardDetail = () => {
     if (isAnimatingRef.current || !selectedCard) return;
     isAnimatingRef.current = true;
-    Animated.timing(expandAnim, {
-      toValue: 0,
-      duration: 420,
-      easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      isAnimatingRef.current = false;
-      if (finished) {
-        setSelectedCard(null);
+    detailScrollRef.current?.scrollTo({ y: 0, animated: false });
+    expandAnim.value = withTiming(
+      0,
+      { duration: 340, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) },
+      (finished) => {
+        runOnJS(finishCloseAnim)(finished);
       }
-    });
+    );
   };
 
   const selectedAtelierArt = selectedCard ? cardArtMap[selectedCard.id] : undefined;
@@ -150,29 +173,32 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     [selectedArtId, selectedAtelierPalette, selectedGradient, selectedCard?.gradient, selectedBgColor]
   );
 
-  const cardTranslateY = expandAnim.interpolate({
-    inputRange: [0, 0.45, 1],
-    outputRange: [startTop, extraHalfHeight + 48, extraHalfHeight + 34],
+  const stackStageStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(expandAnim.value, [0, 0.35, 1], [1, 0.25, 0], Extrapolation.CLAMP),
+  }));
+
+  const morphCardStyle = useAnimatedStyle(() => {
+    const p = expandAnim.value;
+    const translateY = interpolate(p, [0, 1], [startTop, extraHalfHeight + 34], Extrapolation.CLAMP);
+    const scale = interpolate(p, [0, 1], [1, 1.03], Extrapolation.CLAMP);
+    const rotateDeg = interpolate(p, [0, 1], [0, 90], Extrapolation.CLAMP);
+    return {
+      transform: [
+        { translateY },
+        { scale },
+        { rotate: `${rotateDeg}deg` },
+      ],
+    };
   });
-  const cardScale = expandAnim.interpolate({
-    inputRange: [0, 0.45, 1],
-    outputRange: [1, 1.08, 1.03],
-  });
-  const cardRotate = expandAnim.interpolate({
-    inputRange: [0, 0.35, 1],
-    outputRange: ['0deg', '0deg', '90deg'],
-  });
-  const stackOpacity = expandAnim.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [1, 0.35, 0],
-  });
-  const detailOpacity = expandAnim.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [0, 0, 1],
-  });
-  const detailTranslateY = expandAnim.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [28, 28, 0],
+
+  const detailPanelStyle = useAnimatedStyle(() => {
+    const p = expandAnim.value;
+    return {
+      opacity: interpolate(p, [0, 0.45, 1], [0, 0, 1], Extrapolation.CLAMP),
+      transform: [
+        { translateY: interpolate(p, [0, 0.45, 1], [24, 24, 0], Extrapolation.CLAMP) },
+      ],
+    };
   });
 
   return (
@@ -229,9 +255,9 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
           }
         }}
       >
-        <Animated.View
+        <Reanimated.View
           pointerEvents={selectedCard ? 'none' : 'auto'}
-          style={[styles.stackStage, { opacity: stackOpacity }]}
+          style={[styles.stackStage, stackStageStyle]}
         >
           {cards.length === 0 ? (
             <View style={styles.emptyWrap}>
@@ -245,7 +271,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
               <CardStack
                 cards={stackCards}
                 fullScreen
-                hiddenCardId={selectedCard?.id}
+                hiddenCardId={revealStackCard ? null : selectedCard?.id}
                 onCardPress={handleOpenCardDetail}
                 style={{ backgroundColor: 'transparent' }}
               />
@@ -262,10 +288,11 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
               </View>
             </>
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {selectedCard && (
           <ScrollView
+            ref={detailScrollRef}
             style={StyleSheet.absoluteFill}
             contentContainerStyle={[
               styles.detailScrollContent,
@@ -273,22 +300,18 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
             ]}
             showsVerticalScrollIndicator={false}
           >
-            {/* Card Moves Up, Scales Up, Then Tilts Vertically; Tap Again to Return Smoothly */}
+            {/* Card Moves Up, Scales Up, and Rotates Smoothly on UI Thread; Tap Again to Return */}
             <TouchableWithoutFeedback onPress={handleCloseCardDetail}>
-              <Animated.View
+              <Reanimated.View
                 style={[
                   styles.morphCard,
                   {
                     width: cardW,
                     height: cardH,
-                    borderRadius: 12 * unit,
+                    borderRadius: 14 * stackUnit,
                     backgroundColor: selectedBgColor,
-                    transform: [
-                      { translateY: cardTranslateY },
-                      { scale: cardScale },
-                      { rotate: cardRotate },
-                    ],
                   },
+                  morphCardStyle,
                 ]}
               >
                 {!selectedArtId && !selectedAtelierArt && selectedGradient ? (
@@ -319,12 +342,12 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   </View>
                 ) : null}
 
-                <View style={[styles.vertCardInner, { padding: 18 * unit }]}>
+                <View style={[styles.vertCardInner, { padding: 18 * stackUnit }]}>
                   <View>
                     <Text
                       style={[
                         styles.vertBankName,
-                        { fontSize: 18 * unit, color: selectedContrast.topLeftInk },
+                        { fontSize: 18 * stackUnit, color: selectedContrast.topLeftInk },
                         selectedArtId ? textHaloForInk(selectedContrast.topLeftInk) : null,
                       ]}
                       numberOfLines={1}
@@ -335,7 +358,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                       style={[
                         styles.vertCardStatus,
                         {
-                          fontSize: 12 * unit,
+                          fontSize: 12 * stackUnit,
                           color: withAlpha(
                             selectedContrast.topLeftInk,
                             selectedContrast.isLight ? 0.74 : 0.78
@@ -353,7 +376,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                     <Text
                       style={[
                         styles.vertCardNumber,
-                        { fontSize: 13 * unit, color: selectedContrast.bottomLeftInk },
+                        { fontSize: 13 * stackUnit, color: selectedContrast.bottomLeftInk },
                         selectedArtId ? textHaloForInk(selectedContrast.bottomLeftInk) : null,
                       ]}
                     >
@@ -363,7 +386,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                       style={[
                         styles.vertMetaValue,
                         {
-                          fontSize: 11 * unit,
+                          fontSize: 11 * stackUnit,
                           color: withAlpha(selectedContrast.bottomRightInk, 0.84),
                         },
                         selectedArtId ? textHaloForInk(selectedContrast.bottomRightInk) : null,
@@ -373,18 +396,17 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                     </Text>
                   </View>
                 </View>
-              </Animated.View>
+              </Reanimated.View>
             </TouchableWithoutFeedback>
 
             {/* Card Details Panel Below Rotated Card */}
-            <Animated.View
+            <Reanimated.View
               style={[
                 styles.detailPanel,
                 {
                   marginTop: extraHalfHeight * 2 + 44,
-                  opacity: detailOpacity,
-                  transform: [{ translateY: detailTranslateY }],
                 },
+                detailPanelStyle,
               ]}
             >
               <View style={styles.detailHeaderRow}>
@@ -451,7 +473,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   </TouchableOpacity>
                 )}
               </View>
-            </Animated.View>
+            </Reanimated.View>
           </ScrollView>
         )}
       </View>
@@ -621,13 +643,13 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   morphCard: {
-    borderRadius: 20,
+    borderRadius: 14,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.22,
-    shadowRadius: 24,
-    elevation: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 8,
   },
   vertCardInner: {
     flex: 1,

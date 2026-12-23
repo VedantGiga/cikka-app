@@ -39,7 +39,14 @@ export default function MainLayout() {
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
-      <Stack.Screen name="wallet" />
+      <Stack.Screen
+        name="wallet"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
       <Stack.Screen 
         name="add-card" 
         options={{
@@ -61,59 +68,102 @@ export default function MainLayout() {
       <Stack.Screen name="payment-success" />
       <Stack.Screen name="payment-processing" />
       <Stack.Screen name="otp-verification" />
-      <Stack.Screen name="mall-order-placed" />
+      <Stack.Screen
+        name="mall-order-placed"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
       <Stack.Screen 
         name="mall-categories" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
         }}
       />
       <Stack.Screen 
         name="mall-category" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
-      <Stack.Screen name="mall-product" />
-      <Stack.Screen name="ratings-reviews" />
+      <Stack.Screen
+        name="mall-product"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
+      <Stack.Screen
+        name="mall-checkout"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
+      <Stack.Screen
+        name="ratings-reviews"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
       <Stack.Screen 
         name="rate-review" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
         }}
       />
       <Stack.Screen 
         name="cart" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
         }}
       />
       <Stack.Screen name="notifications" />
       <Stack.Screen 
         name="orders" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
         }}
       />
       <Stack.Screen 
         name="favorites" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
         }}
       />
-      <Stack.Screen name="saved-cards" />
+      <Stack.Screen
+        name="saved-cards"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+        }}
+      />
       <Stack.Screen 
         name="payment-history" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           freezeOnBlur: false,
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
@@ -121,8 +171,9 @@ export default function MainLayout() {
       <Stack.Screen 
         name="history" 
         options={{
-          animation: 'none',
-          animationDuration: 0,
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
           freezeOnBlur: false,
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}

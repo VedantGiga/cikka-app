@@ -87,8 +87,8 @@ const GENIE_CONFIG: Record<number, GenieItem[]> = {
 
 // Near-critically damped luxury spring (~0.86 damping ratio): crisp, buttery glide with zero wall bounce
 const NAV_HOLD_MS = 230;
-export const NAV_PILL_TIMING = { duration: 240, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) };
-const NAV_PILL_SPRING = { damping: 28, stiffness: 340, mass: 0.78, overshootClamping: false };
+export const NAV_PILL_TIMING = { duration: 150, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) };
+const NAV_PILL_SPRING = { damping: 32, stiffness: 520, mass: 0.6, overshootClamping: true };
 const NAV_TAB_RELEASE_SPRING = { damping: 20, stiffness: 420, mass: 0.6 };
 const NAV_DRAG_SCALE_SPRING = { damping: 22, stiffness: 360, mass: 0.65 };
 const NAV_POPUP_OPEN_SPRING = { damping: 23, stiffness: 360, mass: 0.74 };
@@ -569,7 +569,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     targetTabRef.current = activeTab;
     if (uiTargetSV.value === activeTab) return; // already sliding / arrived on UI thread
     uiTargetSV.value = activeTab;
-    pillIndexSV.value = withSpring(activeTab, NAV_PILL_SPRING);
+    pillIndexSV.value = withTiming(activeTab, NAV_PILL_TIMING);
   }, [activeTab, activeTabSV, pillIndexSV, uiTargetSV]);
 
   useEffect(() => {
@@ -916,7 +916,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         const isValidTap = Math.abs(dx) < Math.max(tW * 0.9, 60) && Math.abs(dy) < 48;
         if (isValidTap) {
           uiTargetSV.value = startTab;
-          pillIndexSV.value = withSpring(startTab, NAV_PILL_SPRING);
+          pillIndexSV.value = withTiming(startTab, NAV_PILL_TIMING);
           if ((mountedMaskSV.value >> startTab) & 1) {
             visibleTabSV.value = startTab;
           }
@@ -924,7 +924,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         } else {
           const fallback = activeTabSV.value;
           uiTargetSV.value = fallback;
-          pillIndexSV.value = withSpring(fallback, NAV_PILL_SPRING);
+          pillIndexSV.value = withTiming(fallback, NAV_PILL_TIMING);
           runOnJS(cancelTabHoldTimer)();
         }
       });

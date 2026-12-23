@@ -203,7 +203,7 @@ function TabsLayoutInner() {
 
     const whenIdle = (cb: () => void) => {
       if (typeof ric === 'function') {
-        idleHandle = ric(cb, { timeout: 220 });
+        idleHandle = ric(cb, { timeout: 60 });
       } else {
         cb();
       }
@@ -214,16 +214,16 @@ function TabsLayoutInner() {
       whenIdle(() => {
         if (cancelled) return;
         const tab = order[i];
-        if (tab === 'mall') {
-          React.startTransition(() => {
+        React.startTransition(() => {
+          if (tab === 'mall') {
             setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
-          });
-        }
-        setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-        timer = setTimeout(() => mountNext(i + 1), 220);
+          }
+          setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        });
+        timer = setTimeout(() => mountNext(i + 1), 60);
       });
     };
-    timer = setTimeout(() => mountNext(0), 120);
+    timer = setTimeout(() => mountNext(0), 40);
 
     return () => {
       cancelled = true;

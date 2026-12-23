@@ -3869,6 +3869,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         visible={!!selectedBrand && !generatedVoucher}
         animationType="none"
         transparent={false}
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeDetailModal}
       >
         {selectedBrand && (() => {
@@ -3906,7 +3908,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               />
 
               {/* Header over Sky Blue */}
-              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 10, 44) }]}>
+              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 6, 36) }]}>
                 <TouchableOpacity accessibilityLabel="Go back" hitSlop={hitSlopFor(38)}
                   style={styles.detailCircleBtn}
                   onPress={() => (ticketBackSide !== 'none' ? flipTicketBack() : closeDetailModal())}
@@ -3929,7 +3931,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   {
                     flex: 1,
                     justifyContent: 'center',
-                    paddingBottom: Math.max(insets.bottom + 76, 86),
+                    paddingTop: 4,
+                    paddingBottom: Math.max(insets.bottom + 86, 102),
                   },
                   confirmModalVisible && {
                     opacity: 0.18,
@@ -4307,7 +4310,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <View
                 style={[
                   styles.ticketBottomDock,
-                  { paddingBottom: Math.max(insets.bottom + 12, 22) },
+                  { paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 32 : 24) },
                   confirmModalVisible && { opacity: 0.15 },
                 ]}
               >
@@ -4464,7 +4467,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               />
 
               {/* Header over Sky Blue */}
-              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 10, 44) }]}>
+              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 6, 36) }]}>
                 <View style={{ width: 38 }} />
 
                 <Text style={styles.detailHeaderTitle} numberOfLines={1}>

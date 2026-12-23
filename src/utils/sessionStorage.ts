@@ -33,6 +33,9 @@ export const STORAGE_BASE_KEYS = {
   NOTIFS_VIEWED: '@cikka_notifs_viewed',
   RECENT_SEARCHES: '@cikka_recent_searches',
   PROFILE_PIC: '@cikka_user_profile_pic',
+  HOME_HAS_PAID: '@cikka_home_has_paid_v1',
+  HOME_OFFER_SLOT: '@cikka_home_offer_slot_v2',
+  HOME_OFFER_CATALOG: '@cikka_home_offer_catalog_v1',
 } as const;
 
 /**

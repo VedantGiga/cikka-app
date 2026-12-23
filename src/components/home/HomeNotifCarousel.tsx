@@ -10,6 +10,8 @@ export interface HomeNotifSlide {
   title: string;
   meta: string;
   screen?: string;
+  /** Passed to onNavigate (e.g. { brandId } for a reward-store offer). */
+  data?: any;
 }
 
 export interface HomeNotifCarouselProps {
