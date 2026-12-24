@@ -1,3 +1,4 @@
+import { isSystemPromptBusy } from '@/utils/systemPromptGate';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -739,7 +740,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     // "App opened" signal: re-register the push token on every foreground (server tracks last-seen).
     const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
+      if (state === 'active' && !isSystemPromptBusy()) {
         registerForPushNotificationsAsync().then((registered) => {
           if (!cancelled && registered) pushTokenRef.current = registered;
         }).catch(() => { });
@@ -758,7 +759,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (!token || !activeUserId) return;
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
+      if (nextState === 'active' && !isSystemPromptBusy()) {
         fetchServerNotifications();
       }
     });

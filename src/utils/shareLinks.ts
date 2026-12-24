@@ -1,4 +1,6 @@
-export const CIKKA_WEB_ORIGIN = 'https://cikka.club';
+// Must be the host that serves /.well-known/assetlinks.json with a plain 200 (no redirect). cikka.club 308-redirects
+// to www, which makes Android App Links verification fail for the bare domain, so shared links use www.
+export const CIKKA_WEB_ORIGIN = 'https://www.cikka.club';
 export const CIKKA_APP_SCHEME = 'cikkaapp://';
 
 export const PLAY_STORE_ANDROID_URI = 'market://details?id=com.cikka.app';

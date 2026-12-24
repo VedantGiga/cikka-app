@@ -1009,7 +1009,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             ) : null}
 
             <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 12, color: '#71717A', textAlign: 'center', marginBottom: 10 }}>
-              Your full number is never stored. Only the last 4 digits stay.
+              No CVV. No PIN. Just your card number to fetch bills.
             </Text>
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity

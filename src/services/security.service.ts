@@ -1,3 +1,4 @@
+import { clearSystemPromptBusy, markSystemPromptBusy } from '../utils/systemPromptGate';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -205,20 +206,26 @@ export const SecurityService = {
         };
       }
 
-      const result = await LocalAuthentication.authenticateAsync({
+      markSystemPromptBusy(120_000);
+      let result: Awaited<ReturnType<typeof LocalAuthentication.authenticateAsync>>;
+      try {
+      result = await LocalAuthentication.authenticateAsync({
         promptMessage: title,
         promptSubtitle: subtitle,
         cancelLabel: 'Cancel',
         disableDeviceFallback: false,
         requireConfirmation: false,
       });
+      } finally {
+        clearSystemPromptBusy(1800);
+      }
 
       if (result.success) {
         return { success: true };
       }
 
       const errCode = String((result as any).error || '').toLowerCase();
-      const notEnrolled = ['not_enrolled', 'passcode_not_set', 'not_available', 'no_biometrics'].includes(errCode);
+      const notEnrolled = ['not_enrolled', 'passcode_not_set', 'no_biometrics'].includes(errCode);
 
       return {
         success: false,

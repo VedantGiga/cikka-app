@@ -1,5 +1,6 @@
 import * as NavigationBar from 'expo-navigation-bar';
 import { useEffect } from 'react';
+import { isSystemPromptBusy } from './systemPromptGate';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 
 /**
@@ -187,8 +188,10 @@ export function useAdaptiveAndroidNavBar(screenOrTheme?: string | boolean): void
 // Global AppState listener to re-apply transparent navigation bar when returning from background
 if (Platform.OS === 'android') {
   AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-    if (nextAppState === 'active') {
-      scheduleNavBarStyle(currentAppliedStyle, true);
+    // Re-apply only after a real resume, never during/just after the OS biometric prompt (its AppState
+    // bursts made every restyle relayout the whole window).
+    if (nextAppState === 'active' && !isSystemPromptBusy()) {
+      scheduleNavBarStyle(currentAppliedStyle, false);
     }
   });
 }

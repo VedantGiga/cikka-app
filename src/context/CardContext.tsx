@@ -1,3 +1,4 @@
+import { isSystemPromptBusy } from '@/utils/systemPromptGate';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -356,7 +357,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Smoothly refresh live dueText whenever the user returns to the app
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') return;
+      if (nextState !== 'active' || isSystemPromptBusy()) return;
       setCards((prev) => {
         if (!prev || prev.length === 0) return prev;
         let changed = false;

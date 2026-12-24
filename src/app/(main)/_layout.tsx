@@ -25,7 +25,7 @@ export default function MainLayout() {
         headerShown: false,
         animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'default' : 'fade_from_bottom'),
         animationDuration: isWeb ? 0 : 180,
-        contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
+        contentStyle: { backgroundColor: '#FFFFFF', width: '100%', flex: 1 },
         navigationBarColor: 'transparent',
         navigationBarTranslucent: true,
       }}
@@ -170,6 +170,15 @@ export default function MainLayout() {
       />
       <Stack.Screen 
         name="favorites" 
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
+        }}
+      />
+      <Stack.Screen
+        name="referral-terms"
         options={{
           presentation: 'transparentModal',
           animation: isWeb ? 'none' : 'fade',
