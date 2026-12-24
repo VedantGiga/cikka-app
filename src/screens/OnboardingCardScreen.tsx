@@ -444,10 +444,10 @@ export default function OnboardingCardScreen({
         ...(extra || {}),
       });
       // Remember on this device that the mandatory first card is done, so a reload never re-forces it.
-      if (user?.id) AsyncStorage.setItem('onboarding_card_done:' + user.id, '1').catch(() => {});
+      if (user?.id) AsyncStorage.setItem('onboarding_card_done:' + user.id, '1').catch(() => { });
       // No card art is picked during onboarding. Remember this first card so Cikka Pay puts a "1" on its Card Art button.
       if (user?.id && !cardArtRef.current) {
-        AsyncStorage.setItem('first_card_art_hint:' + user.id, presetArtKey({ bankName: selectedBank.name, name: selectedBank.name, last4 })).catch(() => {});
+        AsyncStorage.setItem('first_card_art_hint:' + user.id, presetArtKey({ bankName: selectedBank.name, name: selectedBank.name, last4 })).catch(() => { });
       }
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
@@ -922,7 +922,7 @@ export default function OnboardingCardScreen({
             <View style={styles.safeguardRow}>
               <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
               <Text style={styles.safeguardText}>
-                Your full card number stays on this phone. Only its first 8 digits are used to detect your bank, and only the last 4 are kept. By continuing, you allow Cikka to fetch this card's bill once every billing cycle and remind you before it is due.
+                No CVV. No PIN. Just your card number to fetch bills.
               </Text>
             </View>
           </Animated.View>
