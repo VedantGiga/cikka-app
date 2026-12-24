@@ -186,7 +186,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       brand: 'Cikka Mall',
       category: 'Curated',
       price: 0,
-      rating: 4.9,
+      rating: 0,
       image: '',
     } as MallProduct);
   }, [data, rawRouteId, resolvedLiveProduct]);
@@ -718,57 +718,19 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     };
   }, [product?.id]);
 
-  const mockReviewsList = useMemo(() => [
-    {
-      id: 'mock_rev_1',
-      userName: 'Aarav Mehta',
-      rating: 5,
-      title: `Authentic ${product.brand || 'Official'} product & outstanding quality!`,
-      comment: `Received in pristine condition with original brand seal and invoice. The build quality of this ${product.title || 'item'} is exceptional. Super fast delivery via Cikka Mall!`,
-      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-      isVerified: true,
-      helpfulYes: 28,
-      helpfulNo: 0,
-    },
-    {
-      id: 'mock_rev_2',
-      userName: 'Pooja Sharma',
-      rating: 5,
-      title: 'Worth every single rupee • 10/10 recommend',
-      comment: 'Exceeded all my expectations! Premium texture and finish, works seamlessly out of the box. Absolutely love ordering on Cikka.',
-      createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-      isVerified: true,
-      helpfulYes: 19,
-      helpfulNo: 1,
-    },
-    {
-      id: 'mock_rev_3',
-      userName: 'Rohan Verma',
-      rating: 5,
-      title: 'Instant CI Points credited + Flawless packaging',
-      comment: 'Super fast dispatch, top-notch protective packaging, and earning reward CI Points on this purchase makes it unbeatable value.',
-      createdAt: new Date(Date.now() - 11 * 24 * 60 * 60 * 1000).toISOString(),
-      isVerified: true,
-      helpfulYes: 14,
-      helpfulNo: 0,
-    },
-  ], [product.brand, product.title]);
+  const reviewsToDisplay = liveReviews;
 
-  const reviewsToDisplay = useMemo(() => {
-    if (liveReviews && liveReviews.length > 0) return liveReviews;
-    return mockReviewsList;
-  }, [liveReviews, mockReviewsList]);
-
-  const totalReviewsCount = liveReviewStats ? liveReviewStats.total : (product.reviews || 2840);
+  const totalReviewsCount = liveReviewStats ? liveReviewStats.total : (product.reviews || 0);
+  const hasReviews = totalReviewsCount > 0;
   const pct5 = liveReviewStats && liveReviewStats.total > 0
     ? Math.round(((liveReviewStats.breakdown?.['5'] || 0) / liveReviewStats.total) * 100)
-    : 85;
+    : 0;
   const pct4 = liveReviewStats && liveReviewStats.total > 0
     ? Math.round(((liveReviewStats.breakdown?.['4'] || 0) / liveReviewStats.total) * 100)
-    : 10;
+    : 0;
   const pct3 = liveReviewStats && liveReviewStats.total > 0
     ? Math.round(((liveReviewStats.breakdown?.['3'] || 0) / liveReviewStats.total) * 100)
-    : 5;
+    : 0;
 
   const handleHelpfulVote = (reviewId: string, type: 'yes' | 'no') => {
     try {
@@ -1063,10 +1025,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     <View style={styles.priceContainer}>
                       <Text style={styles.priceValue}>₹{product.price.toLocaleString('en-IN')}</Text>
                     </View>
-                    <View style={styles.ratingBox}>
+                    <View style={[styles.ratingBox, !hasReviews && { display: 'none' }]}>
                       <Text style={styles.starIcon}>★</Text>
                       <Text style={styles.ratingScore}>
-                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating ? Number(product.rating).toFixed(1) : '')}
                       </Text>
                       <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
                     </View>
@@ -1274,13 +1236,20 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
                       <Text style={styles.ratingsHeading}>Ratings &amp; Reviews</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
+                    <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7} style={!hasReviews ? { display: 'none' } : undefined}>
                       <Text style={styles.viewAllReviewsLink}>
                         View All ({totalReviewsCount}) →
                       </Text>
                     </TouchableOpacity>
                   </View>
 
+                  {!hasReviews ? (
+                    <View style={{ paddingVertical: 22, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 15, fontWeight: '700', color: '#1F2937' }}>Be the first to review this product</Text>
+                      <Text style={{ fontSize: 12.5, color: '#6B7280', marginTop: 6, textAlign: 'center' }}>Reviews come from customers who bought and received it.</Text>
+                    </View>
+                  ) : (
+                  <>
                   {/* Rating Card Score Breakdown */}
                   <TouchableOpacity
                     style={styles.ratingScoreCard}
@@ -1289,7 +1258,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   >
                     <View style={styles.scoreLeft}>
                       <Text style={styles.bigScoreText}>
-                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating ? Number(product.rating).toFixed(1) : '')}
                       </Text>
                       <Text style={styles.fiveStars}>★★★★★</Text>
                       <Text style={styles.scoreLabel}>Overall Rating</Text>
@@ -1438,6 +1407,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     </TouchableOpacity>
                   </View>
 
+                  </>
+                  )}
+
                   {/* Recommendation Rail (Similar Products You'll Love - Exact match to Outside Card Pattern) */}
                   <View style={styles.similarSection}>
                     <View style={styles.similarHeaderRow}>
@@ -1472,10 +1444,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                                   <Text style={styles.similarBrand} numberOfLines={1}>
                                     {sim.brand?.toUpperCase() || 'OFFICIAL'}
                                   </Text>
-                                  <View style={styles.similarRatingWrap}>
+                                  <View style={[styles.similarRatingWrap, !(Number((sim as any).reviews) > 0) && { display: 'none' }]}>
                                     <Text style={styles.similarStar}>★</Text>
                                     <Text style={styles.similarRatingScore}>
-                                      {sim.rating ? sim.rating.toFixed(1) : '4.9'}
+                                      {sim.rating ? sim.rating.toFixed(1) : ''}
                                     </Text>
                                   </View>
                                 </View>

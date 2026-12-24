@@ -3,8 +3,8 @@ import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { MallProduct, MALL_PRODUCTS, optimizeImageUrl } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 
-const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
-const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v3';
+const CACHE_KEY = '@cikka_mall_live_products_cache_v4';
+const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v4';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export const isTestProductTitle = (name?: string | null): boolean => {
@@ -41,6 +41,9 @@ export interface BackendSellerSummary {
 }
 
 export interface BackendProduct {
+  /** Real review aggregates from the backend (null / 0 when nobody has reviewed yet). */
+  ratingAvg?: number | null;
+  reviewCount?: number;
   id: string;
   name: string;
   brandName?: string | null;
@@ -162,8 +165,8 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     category: raw.category || 'Curated',
     price,
     originalPrice: mrp && mrp > price ? mrp : undefined,
-    rating: raw.seller?.rating || 4.9,
-    reviews: (raw.id.charCodeAt(0) % 50) + 24,
+    rating: typeof raw.ratingAvg === 'number' ? raw.ratingAvg : 0,
+    reviews: typeof raw.reviewCount === 'number' ? raw.reviewCount : 0,
     multiplier,
     image: displayImage,
     images: resolvedImages.length > 0 ? resolvedImages : [displayImage],
@@ -188,7 +191,7 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
  * shows admin-approved seller SKUs only (they can't be bought: checkout needs a real product).
  */
 export const DEV_MOCK_CATALOG: MallProduct[] =
-  __DEV__ && process.env.EXPO_PUBLIC_MALL_MOCKS === '1' ? MALL_PRODUCTS : [];
+  [];
 
 /** In-memory cache holding the latest catalog for instant synchronous lookups. */
 let memoryCatalogCache: MallProduct[] = [...DEV_MOCK_CATALOG];

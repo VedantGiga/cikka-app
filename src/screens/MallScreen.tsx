@@ -440,7 +440,7 @@ const chunkProducts = <T,>(items: T[], cols = 2): T[][] => {
   return chunks;
 };
 
-/* ── MEMOIZED PRODUCT CARD (2 cols phone, 4 cols tablet/iPad) ── */
+/* ── MEMOIZED PRODUCT CARD (2 cols phone, 3 cols tablet/iPad) ── */
 interface MemoizedMallProductCardProps {
   product: MallProduct;
   isFav: boolean;
@@ -503,10 +503,10 @@ const MemoizedMallProductCard = React.memo(({
             <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(11 * mScale) }]} numberOfLines={1}>
               {product.brand?.toUpperCase() || 'OFFICIAL'}
             </Text>
-            <View style={styles.cardRatingWrap}>
+            <View style={[styles.cardRatingWrap, !(Number(product.reviews) > 0) && { display: 'none' }]}>
               <Text style={[styles.cardStar, isTablet && { fontSize: Math.round(12 * mScale) }]}>★</Text>
               <Text style={[styles.cardRatingScore, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
-                {product.rating ? product.rating.toFixed(1) : '4.9'}
+                {product.rating ? product.rating.toFixed(1) : ''}
               </Text>
             </View>
           </View>
@@ -632,10 +632,10 @@ const MemoizedCuratedEssentialCard = React.memo(({
             <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(11 * mScale) }]} numberOfLines={1}>
               {item.brand.toUpperCase()}
             </Text>
-            <View style={styles.cardRatingWrap}>
+            <View style={[styles.cardRatingWrap, !(Number((item as any).reviews) > 0) && { display: 'none' }]}>
               <Text style={[styles.cardStar, isTablet && { fontSize: Math.round(12 * mScale) }]}>★</Text>
               <Text style={[styles.cardRatingScore, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
-                {item.rating ? item.rating.toFixed(1) : '4.9'}
+                {item.rating ? item.rating.toFixed(1) : ''}
               </Text>
             </View>
           </View>
@@ -1204,7 +1204,7 @@ const CuratedCategoryGroupSection = React.memo(({
     price: 699,
     image: brands[0]?.image || 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
     category: categoryId,
-    rating: 4.9,
+    rating: 0,
     ciText: '+70 CI',
     brand: brands[0]?.name || theme.festName,
     rewardBadge: 'TOP DEAL',
@@ -1349,8 +1349,8 @@ const CuratedCategoryGroupSection = React.memo(({
           </TouchableOpacity>
         </View>
         <View style={styles.gridContainer}>
-          {chunkProducts(essentials, isTablet ? 4 : 2).map((rowItems, rowIndex) => {
-            const cols = isTablet ? 4 : 2;
+          {chunkProducts(essentials, isTablet ? 3 : 2).map((rowItems, rowIndex) => {
+            const cols = isTablet ? 3 : 2;
             return (
               <View key={`row-${rowIndex}`} style={[styles.gridRow, isTablet && { gap: 16, marginBottom: 18 }]}>
                 {rowItems.map((item) => (
@@ -1389,8 +1389,6 @@ interface MallHeroBannerCarouselProps {
 }
 
 const CHRISTMAS_SANTA_SCOOTER = require('../../assets/images/cikka-christmas-santa-scooter.png');
-const SPONSOR_APPLE_LOGO = require('../../assets/images/brands/apple.png');
-const SPONSOR_DYSON_LOGO = require('../../assets/images/brands/dyson.png');
 
 const DUST_PARTICLE_COUNT = 8;
 const DUST_PHASES = Array.from({ length: DUST_PARTICLE_COUNT }, (_, i) => i / DUST_PARTICLE_COUNT);
@@ -1695,26 +1693,11 @@ const MallHeroBannerCarousel = React.memo(({
                 marginBottom: 7,
               }}
             >
-              Sponsored by
+              Powered by
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={styles.sponsorLogoPill}>
-                <Image
-                  source={SPONSOR_APPLE_LOGO}
-                  style={{ width: isTablet ? 22 : 19, height: isTablet ? 22 : 19 }}
-                  contentFit="contain"
-                />
-                <Text style={styles.sponsorLogoName}>Apple</Text>
-              </View>
-              <View style={styles.sponsorLogoPill}>
-                <Image
-                  source={SPONSOR_DYSON_LOGO}
-                  style={{ width: isTablet ? 24 : 21, height: isTablet ? 22 : 19 }}
-                  contentFit="contain"
-                />
-                <Text style={styles.sponsorLogoName}>Dyson</Text>
-              </View>
-            </View>
+            <Text style={{ fontSize: isTablet ? Math.round(17 * mScale) : 16, fontWeight: '800', color: '#4C1D95', letterSpacing: 0.3 }}>
+              Cikka Club
+            </Text>
           </Reanimated.View>
 
           <Reanimated.View style={[{ alignItems: 'center', justifyContent: 'center' }, scooterExitStyle]}>
@@ -2548,7 +2531,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
     }
   };
   const renderProductGrid = useCallback((items: MallProduct[]) => {
-    const cols = isTablet ? 4 : 2;
+    const cols = isTablet ? 3 : 2;
     const rows = chunkProducts(items, cols);
     return (
       <View style={styles.gridContainer}>
@@ -2597,7 +2580,8 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
           price: p.price,
           ciText: `Earn +${getCIPointsForPrice(p.price, 1, true)} CI`,
           image: p.image,
-          rating: p.rating || 4.9,
+          rating: p.rating || 0,
+          reviews: p.reviews || 0,
           category: p.category,
         }));
         const existingIds = new Set(liveMapped.map((p) => p.id));
@@ -2629,8 +2613,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
           const pBrand = (p.brand || '').toLowerCase();
           if (
             rawCat.includes('fashion') || rawCat.includes('cloth') || rawCat.includes('apparel') ||
-            pTitle.includes('linen') || pTitle.includes('shirt') || pTitle.includes('jeans') || pTitle.includes('dress') || pTitle.includes('pant') ||
-            pBrand.includes('aura vogue')
+            pTitle.includes('linen') || pTitle.includes('shirt') || pTitle.includes('jeans') || pTitle.includes('dress') || pTitle.includes('pant') 
           ) {
             sellerStripeKey = 'fashion';
           } else if (rawCat.includes('cosmetic') || rawCat.includes('beauty') || rawCat.includes('skin') || pTitle.includes('makeup') || pTitle.includes('lipstick')) {
@@ -2746,8 +2729,8 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
         brand: p.brand,
         title: p.title,
         price: p.price,
-        rating: p.rating || 4.9,
-        reviews: p.reviews || 42,
+        rating: p.rating || 0,
+        reviews: p.reviews || 0,
         image: p.image,
         category: p.category,
         ciText: `+${Math.round(p.price * 0.1)} CI`,
@@ -3331,23 +3314,6 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                 )}
               </View>
 
-              {deferredSearch.trim().length > 0 && (
-                <View style={styles.searchBharatFooter}>
-                  <Text style={styles.searchBharatFooterText}>
-                    Built in Karnavati, for Bharat
-                  </Text>
-                  <View style={styles.indiaFlagWrap}>
-                    <Svg width={18} height={12} viewBox="0 0 24 16">
-                      <Rect width="24" height="5.33" y="0" fill="#FF9933" />
-                      <Rect width="24" height="5.33" y="5.33" fill="#FFFFFF" />
-                      <Rect width="24" height="5.33" y="10.67" fill="#138808" />
-                      <Circle cx="12" cy="8" r="2.2" stroke="#000088" strokeWidth="0.6" fill="none" />
-                      <Circle cx="12" cy="8" r="0.6" fill="#000088" />
-                      <Circle cx="12" cy="8" r="1.6" stroke="#000088" strokeWidth="0.3" strokeDasharray="0.4,0.4" fill="none" />
-                    </Svg>
-                  </View>
-                </View>
-              )}
             </View>
           )}
 
@@ -3447,7 +3413,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                 </View>
               </View>
 
-              {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 4 cols tablet/iPad) ── */}
+              {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 3 cols tablet/iPad) ── */}
               <View>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
@@ -3488,7 +3454,8 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
               </View>
 
 
-              {/* ── 6. TRENDING 🔥 (2 cols phone, 4 cols tablet/iPad) ── */}
+              {/* ── 6. TRENDING 🔥 (2 cols phone, 3 cols tablet/iPad) ── */}
+              {curatedMallFeed.trendingItems.length > 0 && (
               <View>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
@@ -3501,9 +3468,10 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                   {renderProductGrid(curatedMallFeed.trendingItems)}
                 </View>
               </View>
+              )}
 
               {/* ── 7. TRENDY PICKS (Horizontal Carousel - Full Screen Width Bleed) ── */}
-              {mountStage >= 1 && (
+              {mountStage >= 1 && curatedMallFeed.trendyPickItems.length > 0 && (
                 <View>
                   <View style={[styles.trendySectionWrap, isTablet && { marginHorizontal: -28 }]}>
                     <View style={[styles.trendyHeaderRow, isTablet && { paddingHorizontal: 28 }]}>
@@ -3539,6 +3507,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
               {mountStage >= 1 && (
                 <View onLayout={handleCuratedContainerLayout}>
                   {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
+                  {curatedMallFeed.beautyEssentials.length > 0 && (
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Beauty"
                     brands={dynamicBeautyBrands}
@@ -3556,10 +3525,12 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                     mScale={mScale}
                     rewardsVersion={rewardsVersion}
                   />
+                  )}
 
                   {mountStage >= 2 && (
                     <>
                       {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
+                      {curatedMallFeed.fashionEssentials.length > 0 && (
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Fashion"
                         brands={dynamicFashionBrands}
@@ -3578,8 +3549,10 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                         mScale={mScale}
                         rewardsVersion={rewardsVersion}
                       />
+                      )}
 
                       {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
+                      {curatedMallFeed.bagEssentials.length > 0 && (
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Bags"
                         brands={dynamicBagBrands}
@@ -3598,12 +3571,14 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                         mScale={mScale}
                         rewardsVersion={rewardsVersion}
                       />
+                      )}
                     </>
                   )}
 
                   {mountStage >= 3 && (
                     <>
                       {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
+                      {curatedMallFeed.shoesEssentials.length > 0 && (
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Shoeswear"
                         brands={dynamicShoesBrands}
@@ -3622,8 +3597,10 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                         mScale={mScale}
                         rewardsVersion={rewardsVersion}
                       />
+                      )}
 
                       {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
+                      {curatedMallFeed.perfumeEssentials.length > 0 && (
                       <CuratedCategoryGroupSection
                         sectionTitle="Earn More on Perfumes"
                         brands={dynamicPerfumeBrands}
@@ -3642,6 +3619,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                         mScale={mScale}
                         rewardsVersion={rewardsVersion}
                       />
+                      )}
                     </>
                   )}
 
@@ -3683,8 +3661,24 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
               )}
           </View>
 
+          {/* Footer shown at the very end of the Mall (feed and search results) */}
+                            <View style={styles.searchBharatFooter}>
+                <Text style={styles.searchBharatFooterText}>
+                  Built in Karnavati, for Bharat
+                </Text>
+                <View style={styles.indiaFlagWrap}>
+                  <Svg width={18} height={12} viewBox="0 0 24 16">
+                    <Rect width="24" height="5.33" y="0" fill="#FF9933" />
+                    <Rect width="24" height="5.33" y="5.33" fill="#FFFFFF" />
+                    <Rect width="24" height="5.33" y="10.67" fill="#138808" />
+                    <Circle cx="12" cy="8" r="2.2" stroke="#000088" strokeWidth="0.6" fill="none" />
+                    <Circle cx="12" cy="8" r="0.6" fill="#000088" />
+                    <Circle cx="12" cy="8" r="1.6" stroke="#000088" strokeWidth="0.3" strokeDasharray="0.4,0.4" fill="none" />
+                  </Svg>
+                </View>
+              </View>
           {/* Generous bottom spacing for floating bottom navigation bar */}
-          <View style={{ height: deferredSearch.trim().length > 0 ? 6 : 130 }} />
+          <View style={{ height: 130 }} />
         </ScrollView>
       </View>
 

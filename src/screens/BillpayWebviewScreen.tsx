@@ -1927,6 +1927,9 @@ export function BillpayWebviewScreen({
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
+  // Set the moment the user closes: the native WebView surface is unmounted first so the
+  // exit transition shows white instead of a black flash.
+  const [closing, setClosing] = useState(false);
   const autoRecoveryCountRef = useRef(0);
   const handledSuccessTxnRef = useRef<string | null>(null);
   // Webhook fast-path: Setu session of the current link, and whether this payment's success was handled.
@@ -2272,7 +2275,8 @@ export function BillpayWebviewScreen({
     try {
       webviewRef.current?.stopLoading();
     } catch { }
-    onClose();
+    setClosing(true);
+    requestAnimationFrame(() => onClose());
   }, [onClose]);
 
   const handleSignInAgain = useCallback(async () => {
@@ -2880,6 +2884,8 @@ export function BillpayWebviewScreen({
         </View>
       );
     }
+
+    if (closing) return <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} />;
 
     return (
       <WebView

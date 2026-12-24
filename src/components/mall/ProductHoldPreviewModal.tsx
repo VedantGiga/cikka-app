@@ -228,7 +228,8 @@ if (!visible && !activeProduct) return null;
 if (!p) return null;
 
 const brandName = p.brand ? p.brand.toUpperCase() : 'OFFICIAL STORE';
-const formattedRating = p.rating ? p.rating.toFixed(1) : '4.9';
+const formattedRating = p.rating ? p.rating.toFixed(1) : '';
+const hasRating = Number((p as any).reviews) > 0 && !!p.rating;
 const specsText =
   p.specs && p.specs.length > 0
     ? p.specs.join(' • ')
@@ -355,7 +356,7 @@ const requiredCIPoints = (p as any).ptsNum
               <Text style={[styles.previewBrandText, isReward && styles.previewBrandTextReward]}>
                 {brandName}
               </Text>
-              <View style={styles.previewRatingWrap}>
+              <View style={[styles.previewRatingWrap, !hasRating && { display: 'none' }]}>
                 <Text style={styles.previewStar}>★</Text>
                 <Text style={[styles.previewRatingScore, isReward && styles.previewRatingScoreReward]}>
                   {formattedRating}

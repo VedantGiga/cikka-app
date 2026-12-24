@@ -130,9 +130,9 @@ const MallCategoryProductCard = React.memo(({
             <Text style={styles.cardBrandText} numberOfLines={1}>
               {item.brand?.toUpperCase() || 'OFFICIAL'}
             </Text>
-            <View style={styles.cardRatingWrap}>
+            <View style={[styles.cardRatingWrap, !(Number(item.reviews) > 0) && { display: 'none' }]}>
               <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{Number(item.rating || 4.9).toFixed(1)}</Text>
+              <Text style={styles.cardRatingScore}>{Number(item.rating || 0).toFixed(1)}</Text>
             </View>
           </View>
 

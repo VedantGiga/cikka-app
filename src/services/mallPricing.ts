@@ -139,92 +139,6 @@ export const buildQuoteItems = (lines: PricingCartLine[]): { items: QuoteItemInp
 export const NOT_PURCHASABLE_MESSAGE =
   'Some items in your bag are previews and cannot be bought yet. Remove them to continue.';
 
-/** Computes dynamic client-side fallback quote if the remote /mall/quote endpoint is unreachable or redeploying. */
-export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
-  let inMemory: MallProduct[] = [];
-  try {
-    const { getInMemoryCatalog } = require('@/services/mallService');
-    inMemory = getInMemoryCatalog() || [];
-  } catch {}
-
-  let subtotal = 0;
-  let mrpTotal = 0;
-  const lines: MallQuoteLine[] = [];
-
-  for (const it of request.items) {
-    const prod = inMemory.find((p) => p.id === it.productId) || MALL_PRODUCTS.find((p) => p.id === it.productId);
-    const unitPrice = prod ? Number(prod.price) : 100;
-    const unitMrp = (prod as any)?.mrp ? Number((prod as any).mrp) : prod?.originalPrice ? Number(prod.originalPrice) : unitPrice;
-    const qty = Math.max(1, Number(it.qty) || 1);
-    const lineTotal = unitPrice * qty;
-    const lineMrpTotal = unitMrp * qty;
-
-    subtotal += lineTotal;
-    mrpTotal += lineMrpTotal;
-
-    lines.push({
-      product_id: it.productId,
-      variant_id: it.variantId || null,
-      variant: null,
-      name: prod?.title || (prod as any)?.name || 'Item',
-      brand: prod?.brand || null,
-      seller_id: 'cikka_seller',
-      qty,
-      unit_price: unitPrice,
-      unit_price_paise: Math.round(unitPrice * 100),
-      mrp: unitMrp,
-      line_total: lineTotal,
-      line_total_paise: Math.round(lineTotal * 100),
-      line_mrp_total: lineMrpTotal,
-      mrp_savings: Math.max(0, lineMrpTotal - lineTotal),
-    });
-  }
-
-  const platformFee = 9.99;
-  const platformFeeGst = Math.round(platformFee * 0.18 * 100) / 100;
-  const platformFeeTotal = Math.round((platformFee + platformFeeGst) * 100) / 100;
-  const userCashback = typeof request.availableCashback === 'number'
-    ? Math.max(0, request.availableCashback)
-    : 0;
-  // The client-supplied cashback figure is untrusted: it is shown as the balance (display only)
-  // and never reduces the amount charged. The server applies cashback from its own DB balance.
-  const cashbackDiscount = 0;
-  const couponDiscount = 0;
-  const ciPointsDiscount = 0;
-  const totalDiscount = cashbackDiscount + couponDiscount + ciPointsDiscount;
-
-  const total = Math.max(0, Math.round((subtotal + platformFeeTotal - totalDiscount) * 100) / 100);
-  const totalPaise = Math.round(total * 100);
-
-  return {
-    quote_id: `quote_local_${Date.now()}`,
-    currency: 'INR',
-    delivery_option: request.deliveryOption,
-    lines,
-    subtotal,
-    subtotal_paise: Math.round(subtotal * 100),
-    mrp_total: mrpTotal,
-    mrp_savings: Math.max(0, mrpTotal - subtotal),
-    discounts: {
-      coupon: couponDiscount,
-      cashback: cashbackDiscount,
-      ci_points: ciPointsDiscount,
-      total: totalDiscount,
-      total_paise: Math.round(totalDiscount * 100),
-    },
-    fees: {
-      platform_fee: platformFee,
-      platform_fee_gst: platformFeeGst,
-      platform_fee_total: platformFeeTotal,
-    },
-    cashback_balance: userCashback,
-    total,
-    total_paise: totalPaise,
-    requires_payment: total > 0,
-    notes: [],
-  };
-};
-
 /** POST /api/mall/quote. Throws ApiError with `code` (EMPTY_CART, UNKNOWN_PRODUCT, ...). */
 export const fetchMallQuote = async (request: QuoteRequest): Promise<MallQuote> => {
   try {
@@ -252,10 +166,11 @@ export const fetchMallQuote = async (request: QuoteRequest): Promise<MallQuote> 
     ) {
       throw err;
     }
-    console.warn('[mallPricing] Remote /mall/quote failed, applying fallback pricing:', err?.message || err);
-    return computeFallbackQuote(request);
+    console.warn('[mallPricing] Remote /mall/quote failed:', err?.message || err);
+    // Never invent prices client-side: the server quote is the only source of truth.
+    throw err;
   }
-  return computeFallbackQuote(request);
+  throw new Error('Could not get a price for your bag. Please try again.');
 };
 
 /** A fresh quote attached to a 409 PRICE_CHANGED (or NO_PAYMENT_REQUIRED) error, if any. */

@@ -108,6 +108,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [canReview, setCanReview] = useState(false);
   const [reviewsList, setReviewsList] = useState<ReviewItem[]>([]);
   const [stats, setStats] = useState<ReviewStats>({
     total: 0,
@@ -125,69 +126,12 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
   // ── Fetch Reviews from Live Backend ──
   const fetchReviews = useCallback(async (isRefresh = false) => {
-    const getFallbackMocks = (): ReviewItem[] => !__DEV__ ? [] : [
-      {
-        id: 'mock_rev_1',
-        name: 'Aarav Mehta',
-        verified: true,
-        date: '2 days ago',
-        rating: 5,
-        title: `Authentic ${product.brand || 'Official'} product & outstanding quality!`,
-        comment: `Received in pristine condition with original brand seal and invoice. The build quality of this ${product.title || 'item'} is exceptional. Super fast delivery via Cikka Mall!`,
-        helpfulYes: 28,
-        helpfulNo: 0,
-        hasPhoto: false,
-        photos: [],
-      },
-      {
-        id: 'mock_rev_2',
-        name: 'Pooja Sharma',
-        verified: true,
-        date: '5 days ago',
-        rating: 5,
-        title: 'Worth every single rupee • 10/10 recommend',
-        comment: 'Exceeded all my expectations! Premium texture and finish, works seamlessly out of the box. Absolutely love ordering on Cikka.',
-        helpfulYes: 19,
-        helpfulNo: 1,
-        hasPhoto: false,
-        photos: [],
-      },
-      {
-        id: 'mock_rev_3',
-        name: 'Rohan Verma',
-        verified: true,
-        date: '1 week ago',
-        rating: 5,
-        title: 'Instant CI Points credited + Flawless packaging',
-        comment: 'Super fast dispatch, top-notch protective packaging, and earning reward CI Points on this purchase makes it unbeatable value.',
-        helpfulYes: 14,
-        helpfulNo: 0,
-        hasPhoto: false,
-        photos: [],
-      },
-      {
-        id: 'mock_rev_4',
-        name: 'Neha Kapoor',
-        verified: true,
-        date: '2 weeks ago',
-        rating: 4,
-        title: 'Very happy with the purchase',
-        comment: 'Great aesthetics and solid build. Delivered right on time. Customer support was very responsive regarding delivery status.',
-        helpfulYes: 9,
-        helpfulNo: 0,
-        hasPhoto: false,
-        photos: [],
-      },
-    ];
+    const getFallbackMocks = (): ReviewItem[] => [];
+    const EMPTY_STATS: ReviewStats = { average: 0, total: 0, breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 }, photosCount: 0 };
 
     if (!product?.id || !isDbProductId(product.id)) {
       setReviewsList(getFallbackMocks());
-      setStats({
-        average: product.rating || (__DEV__ ? 4.9 : 0),
-        total: product.reviews || (__DEV__ ? 2840 : 0),
-        breakdown: __DEV__ ? { "5": 2414, "4": 284, "3": 142, "2": 0, "1": 0 } : { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 },
-        photosCount: 0,
-      });
+      setStats(EMPTY_STATS);
       setLoading(false);
       setRefreshing(false);
       return;
@@ -227,6 +171,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         };
       }>(`/products/${product.id}/reviews`);
 
+      setCanReview(Boolean((res as any)?.data?.canReview));
       if (res?.success && ((res.reviews && res.reviews.length > 0) || (res.data?.reviews && res.data.reviews.length > 0))) {
         const rawReviews = res.reviews || res.data?.reviews || [];
         const mapped: ReviewItem[] = rawReviews.map((r: any) => ({
@@ -234,7 +179,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           name: r.userName || r.name || 'Verified Customer',
           verified: r.isVerified ?? r.verified ?? true,
           date: r.createdAt ? formatRelativeDate(r.createdAt) : (r.date || 'Recent'),
-          rating: r.rating || 5,
+          rating: r.rating || 0,
           title: r.title,
           comment: r.comment || '',
           helpfulYes: r.helpfulYes || 0,
@@ -254,12 +199,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         }
       } else {
         setReviewsList(getFallbackMocks());
-        setStats({
-          average: product.rating || (__DEV__ ? 4.9 : 0),
-          total: product.reviews || (__DEV__ ? 2840 : 0),
-          breakdown: __DEV__ ? { "5": 2414, "4": 284, "3": 142, "2": 0, "1": 0 } : { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 },
-          photosCount: 0,
-        });
+        setStats(EMPTY_STATS);
       }
     }, async (err) => {
       console.warn('[RatingsReviewsScreen] Error fetching reviews:', err);
@@ -313,7 +253,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
   }, [activeFilter, reviewsList]);
 
   const totalReviews = stats.total || reviewsList.length;
-  const ratingScore = stats.average > 0 ? stats.average.toFixed(1) : (totalReviews > 0 ? '5.0' : '0.0');
+  const ratingScore = stats.average > 0 ? stats.average.toFixed(1) : '0.0';
   const fiveStarCount = stats.breakdown?.['5'] || 0;
   const fourStarCount = stats.breakdown?.['4'] || 0;
   const threeStarCount = stats.breakdown?.['3'] || 0;
@@ -390,7 +330,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         </View>
 
         {/* 2. 📊 Overall Rating & Breakdown Card */}
-        <View style={styles.breakdownCard}>
+        <View style={[styles.breakdownCard, totalReviews === 0 && { display: 'none' }]}>
           <View style={styles.scoreCol}>
             <Text style={styles.bigRatingText}>{ratingScore}</Text>
             <View style={styles.starsRow}>
@@ -506,14 +446,14 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
               </Svg>
             </View>
             <Text style={styles.emptyTitle}>
-              {reviewsList.length === 0 ? 'No Reviews Yet' : 'No matching reviews'}
+              {reviewsList.length === 0 ? 'Be the first to review this product' : 'No matching reviews'}
             </Text>
             <Text style={styles.emptySubtitle}>
               {reviewsList.length === 0
-                ? 'Be the first verified customer to share your thoughts, photos, or unboxing video of this luxury item.'
+                ? (canReview ? 'Share your thoughts, photos, or an unboxing video.' : 'Reviews come from customers who bought and received this product.')
                 : 'Try selecting a different filter above to view more feedback.'}
             </Text>
-            {reviewsList.length === 0 && (
+            {reviewsList.length === 0 && canReview && (
               <TouchableOpacity
                 style={styles.emptyActionBtn}
                 activeOpacity={0.85}
@@ -525,6 +465,11 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           </View>
         ) : (
           <View style={styles.reviewsList}>
+            {canReview && (
+              <TouchableOpacity style={styles.emptyActionBtn} activeOpacity={0.85} onPress={() => setIsAddReviewModalVisible(true)}>
+                <Text style={styles.emptyActionBtnText}>Write a Review</Text>
+              </TouchableOpacity>
+            )}
             {filteredReviews.map((rev) => {
               const currentVote = votes[rev.id];
               const yesCount = rev.helpfulYes + (currentVote === 'yes' ? 1 : 0);
@@ -636,7 +581,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
       {/* ── ADD REVIEW MODAL ── */}
       <AddReviewModal
-        visible={isAddReviewModalVisible}
+        visible={isAddReviewModalVisible && canReview}
         onClose={() => setIsAddReviewModalVisible(false)}
         productId={product.id}
         productTitle={product.title}

@@ -1789,7 +1789,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return CATEGORY_SHOWCASE_ITEMS.map((item) => {
       const matchedCount = filterLocalCategory(pool, item.key).length;
       const partnerCount =
-        allCatalogBrands.length > 0 && matchedCount > 0 ? matchedCount : item.fallbackCount;
+        allCatalogBrands.length > 0 && matchedCount > 0 ? matchedCount : 0;
       return {
         id: `cat_${item.key}`,
         catKey: item.key,
@@ -1797,7 +1797,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         bgColor: item.bgColor,
         image: item.image,
         text: item.label,
-        subtitle: `${partnerCount} ${partnerCount === 1 ? 'partner' : 'partners'}`,
+        subtitle: partnerCount > 0 ? `${partnerCount} ${partnerCount === 1 ? "partner" : "partners"}` : "",
         alt: item.label,
       };
     });

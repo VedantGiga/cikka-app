@@ -625,10 +625,10 @@ export function MallShareModal({
             <Text style={[styles.shotBrandText, isRewardStore && styles.shotBrandTextReward]} numberOfLines={1}>
               {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
             </Text>
-            <View style={styles.shotRatingWrap}>
+            <View style={[styles.shotRatingWrap, !(Number(product.reviews) > 0) && { display: 'none' }]}>
               <Text style={styles.shotStar}>★</Text>
               <Text style={[styles.shotRatingScore, isRewardStore && styles.shotRatingScoreReward]}>
-                {product.rating ? product.rating.toFixed(1) : '4.9'}
+                {product.rating ? product.rating.toFixed(1) : ''}
               </Text>
             </View>
           </View>
