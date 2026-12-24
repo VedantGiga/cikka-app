@@ -178,6 +178,15 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen
+        name="referral-terms"
+        options={{
+          presentation: 'transparentModal',
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 120,
+          contentStyle: { backgroundColor: 'transparent', flex: 1 },
+        }}
+      />
+      <Stack.Screen
         name="saved-cards"
         options={{
           presentation: 'transparentModal',

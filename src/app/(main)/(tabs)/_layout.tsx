@@ -193,7 +193,7 @@ function TabsLayoutInner() {
   React.useEffect(() => {
     prefetchMallCatalog();
 
-    const order: MainTabName[] = ['mall', 'pay', 'rewards', 'home', 'profile'];
+    const order: MainTabName[] = ['pay', 'rewards', 'mall'];
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let idleHandle: any = null;
@@ -203,7 +203,7 @@ function TabsLayoutInner() {
 
     const whenIdle = (cb: () => void) => {
       if (typeof ric === 'function') {
-        idleHandle = ric(cb, { timeout: 60 });
+        idleHandle = ric(cb, { timeout: 250 });
       } else {
         cb();
       }
@@ -211,19 +211,22 @@ function TabsLayoutInner() {
 
     const mountNext = (i: number) => {
       if (cancelled || i >= order.length) return;
-      whenIdle(() => {
+      InteractionManager.runAfterInteractions(() => {
         if (cancelled) return;
-        const tab = order[i];
-        React.startTransition(() => {
-          if (tab === 'mall') {
-            setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
-          }
-          setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        whenIdle(() => {
+          if (cancelled) return;
+          const tab = order[i];
+          React.startTransition(() => {
+            if (tab === 'mall') {
+              setReadyTabs((prev) => (prev.mall ? prev : { ...prev, mall: true }));
+            }
+            setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+          });
+          timer = setTimeout(() => mountNext(i + 1), 350);
         });
-        timer = setTimeout(() => mountNext(i + 1), 60);
       });
     };
-    timer = setTimeout(() => mountNext(0), 40);
+    timer = setTimeout(() => mountNext(0), 300);
 
     return () => {
       cancelled = true;
@@ -595,13 +598,6 @@ function TabsLayoutInner() {
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
 
-  React.useEffect(() => {
-    if (!isTabsFocused || Platform.OS === 'web') return;
-    // Bar style only; translucency is set once by the declarative <StatusBar translucent />.
-    // Re-calling setTranslucent on every tab switch forces an Android insets relayout.
-    StatusBar.setBarStyle(tabStatusBarStyle, false);
-  }, [isTabsFocused, tabStatusBarStyle]);
-
   // Opacity is driven on the UI thread by <StageLayer>; this only sets stacking (+ web visibility).
   const getLayerVisibilityStyle = (isVisible: boolean, zIndex: number): any => ({
     zIndex,
@@ -610,15 +606,18 @@ function TabsLayoutInner() {
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    const task = InteractionManager.runAfterInteractions(() => {
+    // Defer StatusBar & Android NavBar system calls until after the 165ms pill glide finishes
+    // so Android never triggers a window-insets pass mid-slide.
+    const t = setTimeout(() => {
+      StatusBar.setBarStyle(tabStatusBarStyle, false);
       if (activeTab === 'rewards') {
         setAndroidNavBarLight();
       } else {
         setAndroidNavBarDark();
       }
-    });
-    return () => task.cancel();
-  }, [isTabsFocused, activeTab]);
+    }, 185);
+    return () => clearTimeout(t);
+  }, [isTabsFocused, tabStatusBarStyle, activeTab]);
 
   return (
     <View style={[styles.container, isLightTab && { backgroundColor: '#FFFFFF' }]}>

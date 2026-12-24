@@ -87,7 +87,7 @@ const GENIE_CONFIG: Record<number, GenieItem[]> = {
 
 // Near-critically damped luxury spring (~0.86 damping ratio): crisp, buttery glide with zero wall bounce
 const NAV_HOLD_MS = 230;
-export const NAV_PILL_TIMING = { duration: 150, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) };
+export const NAV_PILL_TIMING = { duration: 190, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) };
 const NAV_PILL_SPRING = { damping: 32, stiffness: 520, mass: 0.6, overshootClamping: true };
 const NAV_TAB_RELEASE_SPRING = { damping: 20, stiffness: 420, mass: 0.6 };
 const NAV_DRAG_SCALE_SPRING = { damping: 22, stiffness: 360, mass: 0.65 };
@@ -477,10 +477,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const navContainerAnimatedStyle = useAnimatedStyle(() => {
     const p = navVisibleProgressSV.value;
     return {
-      opacity: p,
+      opacity: interpolate(p, [0, 0.18], [0, 1], Extrapolation.CLAMP),
       transform: [
         { translateY: interpolate(p, [0, 1], [96, 0], Extrapolation.CLAMP) },
-        { scale: interpolate(p, [0, 1], [0.96, 1], Extrapolation.CLAMP) },
+        { scale: interpolate(p, [0, 1], [0.94, 1], Extrapolation.CLAMP) },
       ],
     };
   });
@@ -717,13 +717,16 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   }, [cancelTabHoldTimer, openGenieCapsule]);
 
   const onCommitTabJS = useCallback((targetIdx: number) => {
+    // A newer tap already moved the pill elsewhere: this commit is stale (queued while tapping fast).
+    // Applying it would yank the pill/page back to the old tab before the latest one lands.
+    if (uiTargetSV.value !== targetIdx) return;
     touchActiveRef.current = false;
     cancelTabHoldTimer();
     if (genieOpenRef.current) closeGenieCapsule();
     if (quickMenuOpenRef.current) closeQuickMenuInstantly();
     targetTabRef.current = targetIdx;
     onTabPress(targetIdx);
-  }, [cancelTabHoldTimer, closeGenieCapsule, closeQuickMenuInstantly, onTabPress]);
+  }, [cancelTabHoldTimer, closeGenieCapsule, closeQuickMenuInstantly, onTabPress, uiTargetSV]);
 
   const onCommitGenieItemJS = useCallback((tabIdx: number, itemIdx: number) => {
     touchActiveRef.current = false;
@@ -871,7 +874,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           if (endedCleanly && hitIdx >= 0) {
             genieProgressSV.value = withTiming(0, { duration: 110, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) });
             uiTargetSV.value = startTab;
-            pillIndexSV.value = withSpring(startTab, NAV_PILL_SPRING);
+            pillIndexSV.value = withTiming(startTab, NAV_PILL_TIMING);
             if ((mountedMaskSV.value >> startTab) & 1) {
               visibleTabSV.value = startTab;
             }
@@ -899,28 +902,50 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           const velTabs = Math.max(-7, Math.min(7, (e.velocityX || 0) / tW));
           const projected = pillIndexSV.value + Math.max(-0.42, Math.min(0.42, velTabs * 0.055));
           const targetIdx = Math.max(0, Math.min(3, Math.round(projected)));
+          const isMounted = Boolean((mountedMaskSV.value >> targetIdx) & 1);
           uiTargetSV.value = targetIdx;
-          pillIndexSV.value = withSpring(targetIdx, {
-            ...NAV_PILL_SPRING,
-            velocity: velTabs,
-          });
-          if ((mountedMaskSV.value >> targetIdx) & 1) {
+          if (isMounted) {
             visibleTabSV.value = targetIdx;
           }
-          runOnJS(onCommitTabJS)(targetIdx);
+          if (Math.abs(pillIndexSV.value - targetIdx) < 0.01) {
+            pillIndexSV.value = targetIdx;
+            runOnJS(onCommitTabJS)(targetIdx);
+          } else {
+            pillIndexSV.value = withSpring(
+              targetIdx,
+              {
+                ...NAV_PILL_SPRING,
+                velocity: velTabs,
+              },
+              (finished) => {
+                if (finished) {
+                  runOnJS(onCommitTabJS)(targetIdx);
+                }
+              }
+            );
+          }
           return;
         }
 
-        // CASE 3: Quick tap (0ms UI-thread pill slide + instant layer reveal!)
+        // CASE 3: Quick tap (0ms UI-thread pill slide + instant layer reveal, React syncs after glide!)
         const tW = Math.max(1, tabWidthSV.value);
         const isValidTap = Math.abs(dx) < Math.max(tW * 0.9, 60) && Math.abs(dy) < 48;
         if (isValidTap) {
+          const isMounted = Boolean((mountedMaskSV.value >> startTab) & 1);
           uiTargetSV.value = startTab;
-          pillIndexSV.value = withTiming(startTab, NAV_PILL_TIMING);
-          if ((mountedMaskSV.value >> startTab) & 1) {
+          if (isMounted) {
             visibleTabSV.value = startTab;
           }
-          runOnJS(onCommitTabJS)(startTab);
+          if (Math.abs(pillIndexSV.value - startTab) < 0.005) {
+            pillIndexSV.value = startTab;
+            runOnJS(onCommitTabJS)(startTab);
+          } else {
+            pillIndexSV.value = withTiming(startTab, NAV_PILL_TIMING, (finished) => {
+              if (finished) {
+                runOnJS(onCommitTabJS)(startTab);
+              }
+            });
+          }
         } else {
           const fallback = activeTabSV.value;
           uiTargetSV.value = fallback;
@@ -1030,7 +1055,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 onPress={() => {
                   const targetTab = genieTab ?? 2;
                   uiTargetSV.value = targetTab;
-                  pillIndexSV.value = withSpring(targetTab, NAV_PILL_SPRING);
+                  pillIndexSV.value = withTiming(targetTab, NAV_PILL_TIMING);
                   if ((mountedMaskSV.value >> targetTab) & 1) {
                     visibleTabSV.value = targetTab;
                   }

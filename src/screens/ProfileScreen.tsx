@@ -2364,35 +2364,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* ─── SECTION 4: FEEDBACK ─── */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>FEEDBACK</Text>
-          </View>
-          <View style={styles.menuGroup}>
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('RateUs')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                </Svg>
-                <Text style={styles.menuTitle}>Rate Cikka</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <View style={[styles.rateRewardPill, appRatingClaimed && styles.rateRewardPillClaimed]}>
-                  <Text style={[styles.rateRewardPillText, appRatingClaimed && styles.rateRewardPillTextClaimed]}>
-                    {appRatingClaimed ? '150 Points ✓' : 'Earn 150 Points'}
-                  </Text>
-                </View>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-          </View>
-
           {/* ─── SUPPORT & PLATFORM (THE THREE TOGGLES) ─── */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionLabel}>SUPPORT &amp; PLATFORM</Text>
