@@ -7,6 +7,7 @@ import {
   DeviceSecurityStatus,
 } from '../services/security.service';
 import { useAuth } from './AuthContext';
+import { isSystemPromptBusy } from '@/utils/systemPromptGate';
 
 import { runTryAsync } from '@/utils/tryFlow';
 export interface DeviceLockChoiceResult {
@@ -52,6 +53,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   // lock the app. Returning from Recents keeps the live runtime unlocked.
   const coldBootEvaluatedRef = useRef(false);
   const isPromptingRef = useRef(false);
+  const lastPromptEndRef = useRef(0);
 
   const refreshDeviceCapabilities = useCallback(async (force = false): Promise<DeviceSecurityStatus> => {
     const status = await SecurityService.getDeviceSecurityStatus(force);
@@ -156,10 +158,15 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (result.notEnrolled) {
-        setHasDeviceLock(false);
+        // Only believe "no device lock" if a fresh check agrees; some phones report it when the prompt
+        // is merely dismissed, and flipping this flag made the lock screen flicker.
+        const fresh = await SecurityService.getDeviceSecurityStatus(true);
+        if (!fresh.hasDeviceLock) setHasDeviceLock(false);
+        else return { success: false, error: 'Could not verify. Try again.' };
       }
       return result;
     }, null, async () => {
+      lastPromptEndRef.current = Date.now();
       isPromptingRef.current = false;
       setIsPrompting(false);
     });
@@ -227,23 +234,35 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (Platform.OS === 'web') return;
 
+    let shieldTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearShieldTimer = () => { if (shieldTimer) { clearTimeout(shieldTimer); shieldTimer = null; } };
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
       if (nextAppState === 'background' || nextAppState === 'inactive') {
-        if (!isPromptingRef.current) {
-          setIsBackgrounded(true);
-        }
+        // Android reports 'inactive' for dialogs/permission sheets/system prompts: not a real backgrounding.
+        if (Platform.OS === 'android' && nextAppState === 'inactive') return;
+        if (isPromptingRef.current || isSystemPromptBusy()) return;
+        // Debounce: a quick background->active blip must not flash the privacy shield.
+        clearShieldTimer();
+        shieldTimer = setTimeout(() => {
+          shieldTimer = null;
+          if (!isPromptingRef.current && !isSystemPromptBusy() && AppState.currentState !== 'active') {
+            setIsBackgrounded(true);
+          }
+        }, 250);
       } else if (nextAppState === 'active') {
-        setIsBackgrounded(false);
+        clearShieldTimer();
+        setIsBackgrounded((prev) => (prev ? false : prev));
         // Only refresh device capabilities if returning from external settings,
         // NEVER while or immediately after an in-app biometric/PIN prompt completes!
-        if (!isPromptingRef.current) {
+        // The system prompt closing also fires 'active'; ignore that burst so status doesn't churn.
+        if (!isPromptingRef.current && !isSystemPromptBusy() && Date.now() - lastPromptEndRef.current > 1500) {
           refreshDeviceCapabilities(true).catch(() => {});
         }
       }
     };
 
     const sub = AppState.addEventListener('change', handleAppStateChange);
-    return () => sub.remove();
+    return () => { clearShieldTimer(); sub.remove(); };
   }, [refreshDeviceCapabilities]);
 
   const securityContextValue = useMemo(

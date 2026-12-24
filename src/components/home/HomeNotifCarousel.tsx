@@ -28,7 +28,6 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
   onPressSlide,
 }: HomeNotifCarouselProps) {
   const [viewportWidth, setViewportWidth] = useState(0);
-  const [index, setIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   const translateX = useSharedValue(0);
@@ -38,45 +37,51 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
   const totalSV = useSharedValue(total);
   const indexSV = useSharedValue(0);
 
+  const displaySlides = useMemo(
+    () => (total > 1 ? [...slides, slides[0]] : slides),
+    [slides, total]
+  );
+
   useEffect(() => {
     viewportWidthSV.value = viewportWidth;
   }, [viewportWidth, viewportWidthSV]);
 
   useEffect(() => {
     totalSV.value = total;
-  }, [total, totalSV]);
-
-  useEffect(() => {
-    indexSV.value = index;
-  }, [index, indexSV]);
-
-  useEffect(() => {
-    if (index >= total && total > 0) {
-      setIndex(0);
+    if (indexSV.value >= total) {
+      indexSV.value = 0;
       translateX.value = 0;
+    } else if (viewportWidth > 0) {
+      translateX.value = -indexSV.value * viewportWidth;
     }
-  }, [index, total, translateX]);
-
-  useEffect(() => {
-    if (viewportWidth <= 0) return;
-    translateX.value = withTiming(-index * viewportWidth, {
-      duration: 350,
-      easing: SLIDE_EASING,
-    });
-  }, [index, viewportWidth, translateX]);
+  }, [total, viewportWidth, totalSV, indexSV, translateX]);
 
   useEffect(() => {
     if (!isActive || isDragging || total <= 1 || viewportWidth <= 0) return;
     const timer = setInterval(() => {
-      setIndex((prev) => (prev + 1) % total);
+      const cur = indexSV.value;
+      if (cur >= total - 1) {
+        indexSV.value = 0;
+        translateX.value = withTiming(
+          -total * viewportWidth,
+          { duration: 350, easing: SLIDE_EASING },
+          (finished) => {
+            if (finished) {
+              translateX.value = 0;
+            }
+          }
+        );
+      } else {
+        const next = cur + 1;
+        indexSV.value = next;
+        translateX.value = withTiming(-next * viewportWidth, {
+          duration: 350,
+          easing: SLIDE_EASING,
+        });
+      }
     }, 3500);
     return () => clearInterval(timer);
-  }, [isActive, isDragging, total, viewportWidth]);
-
-  const commitSlide = useCallback((nextIdx: number) => {
-    setIndex(nextIdx);
-    setIsDragging(false);
-  }, []);
+  }, [isActive, isDragging, total, viewportWidth, indexSV, translateX]);
 
   const panGesture = useMemo(
     () =>
@@ -91,7 +96,14 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
           const vw = viewportWidthSV.value;
           const cnt = totalSV.value;
           if (vw <= 0 || cnt <= 1) return;
-          translateX.value = dragStartX.value + e.translationX;
+          const raw = dragStartX.value + e.translationX;
+          if (raw > 0) {
+            translateX.value = -cnt * vw + raw;
+          } else if (raw < -cnt * vw) {
+            translateX.value = raw + cnt * vw;
+          } else {
+            translateX.value = raw;
+          }
         })
         .onEnd((e) => {
           const vw = viewportWidthSV.value;
@@ -101,19 +113,63 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
             return;
           }
           const threshold = 32;
-          let next = indexSV.value;
+          const cur = indexSV.value;
           if (e.translationX < -threshold || e.velocityX < -300) {
-            next = (indexSV.value + 1) % cnt;
+            if (cur >= cnt - 1) {
+              indexSV.value = 0;
+              translateX.value = withTiming(
+                -cnt * vw,
+                { duration: 320, easing: SLIDE_EASING },
+                (finished) => {
+                  if (finished) translateX.value = 0;
+                }
+              );
+            } else {
+              const next = cur + 1;
+              indexSV.value = next;
+              translateX.value = withTiming(-next * vw, {
+                duration: 320,
+                easing: SLIDE_EASING,
+              });
+            }
           } else if (e.translationX > threshold || e.velocityX > 300) {
-            next = (indexSV.value - 1 + cnt) % cnt;
+            if (cur <= 0) {
+              const prev = cnt - 1;
+              indexSV.value = prev;
+              if (translateX.value > -vw) {
+                translateX.value = -cnt * vw + Math.max(0, translateX.value);
+              }
+              translateX.value = withTiming(-prev * vw, {
+                duration: 320,
+                easing: SLIDE_EASING,
+              });
+            } else {
+              const prev = cur - 1;
+              indexSV.value = prev;
+              translateX.value = withTiming(-prev * vw, {
+                duration: 320,
+                easing: SLIDE_EASING,
+              });
+            }
+          } else {
+            if (cur === 0 && translateX.value < -(cnt - 0.5) * vw) {
+              translateX.value = withTiming(
+                -cnt * vw,
+                { duration: 240, easing: SLIDE_EASING },
+                (finished) => {
+                  if (finished) translateX.value = 0;
+                }
+              );
+            } else {
+              translateX.value = withTiming(-cur * vw, {
+                duration: 240,
+                easing: SLIDE_EASING,
+              });
+            }
           }
-          translateX.value = withTiming(-next * vw, {
-            duration: 320,
-            easing: SLIDE_EASING,
-          });
-          runOnJS(commitSlide)(next);
+          runOnJS(setIsDragging)(false);
         }),
-    [commitSlide, dragStartX, indexSV, totalSV, translateX, viewportWidthSV]
+    [dragStartX, indexSV, totalSV, translateX, viewportWidthSV]
   );
 
   const trackStyle = useAnimatedStyle(() => ({
@@ -139,13 +195,13 @@ export const HomeNotifCarousel = React.memo(function HomeNotifCarousel({
             <Animated.View
               style={[
                 styles.track,
-                viewportWidth > 0 ? { width: viewportWidth * Math.max(1, total) } : null,
+                viewportWidth > 0 ? { width: viewportWidth * Math.max(1, displaySlides.length) } : null,
                 trackStyle,
               ]}
             >
-              {slides.map((slide) => (
+              {displaySlides.map((slide, idx) => (
                 <Pressable
-                  key={slide.id}
+                  key={idx === total ? `${slide.id}-clone` : slide.id}
                   onPress={() => onPressSlide(slide)}
                   style={[styles.slide, viewportWidth > 0 ? { width: viewportWidth } : styles.slideFallback]}
                 >
