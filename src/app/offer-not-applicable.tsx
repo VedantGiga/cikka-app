@@ -1,196 +1,165 @@
 import React from 'react';
 import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, ClipPath, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  G,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 
 /**
  * Shown when an EXISTING Cikka user opens / applies a referral invite.
  * Referral rewards are only for brand-new users.
  */
 
-const CIKKA_PURPLE = '#7C3AED';
-
-/** Gift box (body, lid, ribbon). Ribbon colour is configurable. */
-const Gift = ({ transform, color, ribbon = '#508df1' }: { transform: string; color: string; ribbon?: string }) => (
-  <G transform={transform}>
-    <Rect x={15} y={19} width={136} height={112} rx={6} fill={color} />
-    <Path fill="#603800" opacity={0.16} d="M15 24h136v10H15Z" />
-    <Rect width={167} height={28} rx={6} fill={color} />
-    <Path
-      fill={ribbon}
-      d="M73 0L40 -2Q33 -3 36 -12L41 -24Q43 -30 50 -26L83 -8L116 -26Q123 -30 125 -23L131 -10Q133 -2 125 -2L94 0V131H73Z"
-    />
-  </G>
-);
-
-/** Price tag — Cikka purple (the reference used another brand's logo colours here). */
-const Tag = ({ transform }: { transform: string }) => (
-  <G transform={transform}>
-    <Path fill="#FFFFFF" d="M0 18L25 0 51 18V67Q51 73 45 73H6Q0 73 0 67Z" />
-    <Circle cx={25} cy={13} r={4} fill="#ffbe33" />
-    <Path
-      d="M17 40h17M17 50h12"
-      stroke={CIKKA_PURPLE}
-      strokeWidth={7}
-      strokeLinecap="round"
-    />
-  </G>
-);
-
-const Tree = ({ transform }: { transform: string }) => (
-  <G transform={transform} fill="#80a04a">
-    <Path stroke="#79914f" strokeWidth={2} d="M0 0v31" />
-    <Circle r={17} />
-  </G>
-);
-
-const House = ({ transform }: { transform: string }) => (
-  <G transform={transform}>
-    <Path fill="#e0ebff" d="M-32 0v-43L0 -77 32 -43V0Z" />
-    <Path stroke="#86b0f5" strokeWidth={9} fill="none" d="M-38 -42L0 -77 38 -42" />
-    <Path fill="#90b9f7" d="M-10 0v-19a10 10 0 0 1 20 0V0Z" />
-  </G>
-);
-
-const Shop = ({ transform }: { transform: string }) => (
-  <G transform={transform}>
-    <Path fill="#e0ebff" d="M0 0h46v44H0Z" />
-    <Path fill="#9fc4fd" d="M15 44V25h16v19M0 0h46l3 15q0 10-49 4Z" />
-    <Path fill="#87aff2" d="M0 0h10v15a6 6 0 0 1-12 0Zm17 0h12v15a6 6 0 0 1-12 0Zm18 0h11l3 15a7 7 0 0 1-14 0Z" />
-  </G>
-);
-
-const Cloud = ({ transform }: { transform: string }) => (
-  <Path transform={transform} fill="#FFFFFF" d="M0 50Q5 17 39 26C52 -8 98 -6 110 25Q147 18 151 50Z" />
-);
-
-/** Small gift/tag badge above the title. */
-const Badge = ({ size }: { size: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 80 80">
+const OfferTicketIllustration = () => (
+  <Svg width={220} height={170} viewBox="0 0 220 170" fill="none">
     <Defs>
-      <ClipPath id="badgeCircle">
-        <Circle cx={40} cy={40} r={40} />
-      </ClipPath>
+      <RadialGradient id="ticketShadow" cx="50%" cy="50%" r="50%">
+        <Stop offset="0%" stopColor="#6D28D9" stopOpacity="0.16" />
+        <Stop offset="60%" stopColor="#8B5CF6" stopOpacity="0.06" />
+        <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+      </RadialGradient>
+      <LinearGradient id="ticketBody" x1="0%" y1="0%" x2="100%" y2="100%">
+        <Stop offset="0%" stopColor="#D8C8FF" />
+        <Stop offset="55%" stopColor="#C4ADFF" />
+        <Stop offset="100%" stopColor="#A98BFF" />
+      </LinearGradient>
+      <LinearGradient id="ticketDepth" x1="0%" y1="0%" x2="0%" y2="100%">
+        <Stop offset="0%" stopColor="#9B7AF7" />
+        <Stop offset="100%" stopColor="#8661EE" />
+      </LinearGradient>
+      <LinearGradient id="badgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <Stop offset="0%" stopColor="#6D28D9" />
+        <Stop offset="100%" stopColor="#4C1D95" />
+      </LinearGradient>
     </Defs>
-    <G clipPath="url(#badgeCircle)">
-      <Circle cx={40} cy={40} r={40} fill="#d7e6ff" />
-      <Path fill="#ffbc31" d="M40 4l8 8-8 8-8-8Z" />
-      <Path fill="#FFFFFF" d="M24 8l4 4-4 4-4-4zm32 0 4 4-4 4-4-4z" />
-      <Gift transform="translate(7 30) scale(.4)" color="#ffbd2f" />
-      <Tag transform="translate(43 34) scale(.4)" />
+
+    {/* Soft ambient floor shadow */}
+    <Rect x={26} y={128} width={168} height={28} rx={14} fill="url(#ticketShadow)" />
+
+    {/* Tilted 3D Ticket */}
+    <G transform="translate(110 80) rotate(-9) translate(-72 -48)">
+      {/* 3D bottom/edge depth */}
+      <Path
+        d="M14 4 H130 A12 12 0 0 1 142 16 V34 A11 11 0 0 0 142 62 V80 A12 12 0 0 1 130 92 H14 A12 12 0 0 1 2 80 V62 A11 11 0 0 0 2 34 V16 A12 12 0 0 1 14 4 Z"
+        transform="translate(2, 5)"
+        fill="url(#ticketDepth)"
+      />
+      {/* Ticket face */}
+      <Path
+        d="M14 4 H130 A12 12 0 0 1 142 16 V34 A11 11 0 0 0 142 62 V80 A12 12 0 0 1 130 92 H14 A12 12 0 0 1 2 80 V62 A11 11 0 0 0 2 34 V16 A12 12 0 0 1 14 4 Z"
+        fill="url(#ticketBody)"
+      />
+
+      {/* Top perforation dots */}
+      {[20, 34, 48, 62, 76, 90, 104, 118].map((x) => (
+        <Circle key={`t-${x}`} cx={x} cy={14} r={2.1} fill="#8F6FF0" opacity={0.6} />
+      ))}
+      {/* Bottom perforation dots */}
+      {[20, 34, 48, 62, 76, 90, 104, 118].map((x) => (
+        <Circle key={`b-${x}`} cx={x} cy={82} r={2.1} fill="#8F6FF0" opacity={0.6} />
+      ))}
+
+      {/* Center white 3D gift box */}
+      <G transform="translate(50 26)">
+        {/* Shadow */}
+        <Rect x={5} y={18} width={34} height={24} rx={4} fill="#8B6BE8" opacity={0.28} />
+        {/* Box body */}
+        <Rect x={4} y={16} width={34} height={23} rx={4} fill="#FFFFFF" />
+        {/* Lid */}
+        <Rect x={1} y={11} width={40} height={8} rx={3} fill="#F8FAFC" />
+        {/* Vertical ribbon */}
+        <Rect x={19} y={11} width={4} height={28} fill="#E5DEFF" />
+        {/* Bow loops */}
+        <Path
+          d="M21 11 C17 3, 9 4, 11 10 C12 12, 18 11, 21 11 Z"
+          fill="#FFFFFF"
+        />
+        <Path
+          d="M21 11 C25 3, 33 4, 31 10 C30 12, 24 11, 21 11 Z"
+          fill="#FFFFFF"
+        />
+      </G>
     </G>
-  </Svg>
-);
 
-/** A golden bird carrying a gift over a hillside village. */
-const Scene = ({ width }: { width: number }) => (
-  <Svg width={width} height={(width * 664) / 720} viewBox="0 0 720 664">
-    <Defs>
-      <Pattern id="windows" width={11} height={16} patternUnits="userSpaceOnUse">
-        <Rect width={6} height={10} rx={2} fill="#b3cef9" />
-      </Pattern>
-    </Defs>
-    <Path fill="#FFFFFF" d="M0 110L363 74 0 197Z" />
-    <Cloud transform="translate(587 109)" />
-    <Cloud transform="translate(139 208) scale(.62)" />
-    {/* bird */}
-    <Path fill="#efa000" d="M347 42C342 -25 370 17 379 57Z" />
-    <Path fill="#ffcf69" d="M399 57L377 50 362 52C333 12 273 -5 302 30Q320 54 324 70Q286 55 304 91C309 104 375 91 387 72Z" />
-    <Circle cx={380} cy={60} r={2.2} fill="#000" />
-    <Path fill="#1457bb" d="M387 58l12 -1 12 22-21 -3Z" />
-    <Path fill="#508df1" d="M387 59L383 161H403L399 57Z" />
-    <Gift transform="translate(302 148) rotate(10)" color="#ffbd2f" />
-    <Path d="M394 164Q411 164 409 185" stroke="#eeeeee" strokeWidth={2} fill="none" />
-    <Tag transform="translate(383 172)" />
-    {/* hills & town */}
-    <Path fill="#FFFFFF" d="M210 501Q254 366 370 461Q405 428 449 454Q475 386 544 387Q594 270 720 287V530H210Z" />
-    <Path fill="#dfedc9" d="M0 258Q25 269 131 381V521H0ZM458 520Q562 382 720 411V521Z" />
-    <Path fill="#c7e8d1" d="M0 413Q214 337 306 451L376 518H0Z" />
-    <Path fill="#dfebff" d="M0 501v-95h26v-51l38 9v56h24v37h34v44ZM97 390v-66h41v28h43v38Z" />
-    <Path fill="url(#windows)" d="M0 501v-90h25v90Zm65 0v-77h20v77Zm29 0v-40h24v40Zm7-158v-14h34v14Z" />
-    <Path stroke="#a8c9fa" strokeWidth={4} d="M34 370v131M41 372v129M48 374v127M55 376v125M97 325h41M138 353h44" />
-    <Shop transform="translate(547 457)" />
-    <Path fill="#c9df97" d="M0 501H720V664H0Z" />
-    <Path fill="#deedc8" d="M370 501C450 547 243 532 304 604Q339 638 333 664H454C434 603 281 592 394 541Q432 527 387 501Z" />
-    <Gift transform="translate(197 453) scale(.37)" color="#e94c49" ribbon="#ffbc30" />
-    <Shop transform="translate(252 457)" />
-    <House transform="translate(449 513) scale(.58)" />
-    <Gift transform="translate(103 495) scale(.38 .61)" color="#5091f5" ribbon="#ee504e" />
-    <House transform="translate(99 607)" />
-    <Gift transform="translate(599 495) scale(.5)" color="#38bd68" />
-    <Shop transform="translate(652 535) scale(1 1.11)" />
-    <Tree transform="translate(310 493)" />
-    <Tree transform="translate(567 540)" />
-    <Tree transform="translate(184 479) scale(.7)" />
-    <Tree transform="translate(694 479) scale(.7)" />
-    <Tree transform="translate(649 601)" />
-    <Tree transform="translate(649 584) scale(.75)" />
-    <Tree transform="translate(33 526) scale(1.1)" />
-    <Tree transform="translate(33 505) scale(.85)" />
+    {/* Overlapping Info Badge ("i") */}
+    <G transform="translate(132 92)">
+      <Circle cx={22} cy={24} r={21} fill="#4C1D95" opacity={0.22} />
+      <Circle cx={22} cy={22} r={21} fill="url(#badgeGrad)" />
+      {/* White 'i' dot & stem */}
+      <Circle cx={22} cy={13.5} r={2.4} fill="#FFFFFF" />
+      <Rect x={19.8} y={19} width={4.4} height={13} rx={2.2} fill="#FFFFFF" />
+    </G>
   </Svg>
 );
 
 export default function OfferNotApplicableScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  // Phone-portrait proportions from the design (also keeps tablets sensible).
-  const w = Math.min(width, height * 0.5625);
 
   const handleClose = () => {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/(main)' as any);
+      router.replace('/(main)/(tabs)/home' as any);
     }
   };
 
-  const handleSeeOffers = () => {
-    router.replace('/(main)/rewards' as any);
+  const handleBackToHome = () => {
+    router.replace('/(main)/(tabs)/home' as any);
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ecf3ff" />
+    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 12, 24) }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      <View style={[styles.inner, { width: w, paddingTop: insets.top }]}>
+      {/* Top-right circular close button */}
+      <View style={styles.topRow}>
         <Pressable
           onPress={handleClose}
-          style={styles.closeBtn}
+          style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Close"
         >
-          <Svg width={w * 0.045} height={w * 0.045} viewBox="0 0 32 32">
-            <Path d="M5 5L27 27M27 5L5 27" stroke="#40474b" strokeWidth={3} />
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#374151" strokeWidth={2.4} strokeLinecap="round">
+            <Path d="M18 6L6 18M6 6l12 12" />
           </Svg>
         </Pressable>
+      </View>
 
-        <View style={[styles.textBlock, { marginTop: height * 0.035 }]}>
-          <Badge size={w * 0.112} />
-          <Text style={[styles.title, { fontSize: w * 0.0508, lineHeight: w * 0.0508 * 1.27, marginTop: height * 0.035 }]}>
-            This offer isn't available for your account
-          </Text>
-          <Text style={[styles.subtitle, { fontSize: w * 0.0385, lineHeight: w * 0.0385 * 1.45 }]}>
-            Referral rewards are only for new Cikka users. Since you already have a Cikka account, this invite can't be applied.
-          </Text>
+      {/* Centered content */}
+      <View style={styles.centerContent}>
+        <View style={styles.illustrationWrap}>
+          <OfferTicketIllustration />
         </View>
 
-        <View style={styles.sceneWrap} pointerEvents="none" accessible accessibilityLabel="A golden bird carries a gift over a village">
-          <Scene width={w} />
-        </View>
+        <Text style={styles.title}>
+          {"This offer isn't available\nfor your account"}
+        </Text>
 
-        <View style={[styles.nav, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <Pressable
-            onPress={handleSeeOffers}
-            style={({ pressed }) => [styles.action, { width: w * 0.89 }, pressed && styles.actionPressed]}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.actionText, { fontSize: Math.max(14, w * 0.0335) }]}>See more offers</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.subtitle}>
+          {"Referral rewards are for new Cikka users\nonly. Since you already have an account,\nthis invite can't be applied."}
+        </Text>
+      </View>
+
+      {/* Bottom primary button */}
+      <View style={styles.bottomWrap}>
+        <Pressable
+          onPress={handleBackToHome}
+          style={({ pressed }) => [styles.actionBtn, pressed && styles.actionBtnPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Back to home"
+        >
+          <Text style={styles.actionBtnText}>Back to home</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -199,53 +168,69 @@ export default function OfferNotApplicableScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ecf3ff',
-    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
   },
-  inner: {
-    flex: 1,
+  topRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 20,
+    paddingTop: 10,
   },
   closeBtn: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-  },
-  textBlock: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  title: {
-    color: '#202427',
-    textAlign: 'center',
-    fontWeight: '400',
-    letterSpacing: -0.2,
-  },
-  subtitle: {
-    color: '#41494e',
-    textAlign: 'center',
-    marginTop: 10,
-  },
-  sceneWrap: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  nav: {
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    paddingTop: 16,
-  },
-  action: {
-    backgroundColor: '#0c58cc',
-    borderRadius: 50,
-    height: 48,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionPressed: {
-    backgroundColor: '#084ab1',
+  centerContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingBottom: 32,
   },
-  actionText: {
+  illustrationWrap: {
+    marginBottom: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 25,
+    fontWeight: '800',
+    lineHeight: 31,
+    color: '#111018',
+    textAlign: 'center',
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    marginTop: 14,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: '#52525B',
+    textAlign: 'center',
+  },
+  bottomWrap: {
+    paddingHorizontal: 20,
+  },
+  actionBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: '#5B21B6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnPressed: {
+    backgroundColor: '#4C1D95',
+  },
+  actionBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
     color: '#FFFFFF',
-    fontWeight: '600',
+    letterSpacing: -0.1,
   },
 });
