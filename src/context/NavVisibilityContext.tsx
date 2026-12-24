@@ -64,7 +64,7 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const lastVisibilityToggleTime = useRef(0);
 
   const navProgress = useSharedValue(1);
-  const visibleTab = useSharedValue(-1);
+  const visibleTab = useSharedValue(0);
   const mountedMask = useSharedValue(0);
   const driverRef = useRef<NavAnimDriver | null>(null);
   if (!driverRef.current) {

@@ -58,8 +58,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  LayoutAnimation,
 } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
+import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal, usePhoneViewport } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
@@ -730,6 +731,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const addressSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const lastKbShiftRef = useRef(0);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [kbHeightState, setKbHeightState] = useState(0);
+  const { scale: viewportScale } = usePhoneViewport();
+  const viewportScaleRef = useRef(viewportScale || 1);
+  viewportScaleRef.current = viewportScale || 1;
 
   // New address form fields (prefilled with profile name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
@@ -1317,6 +1322,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Allow the full content of bottom sheets to show completely in one view without scrolling
   const maxModalContentHeight = Math.min(SCREEN_HEIGHT * 0.85, 720);
 
+  // Height available to a bottom sheet's scrolling form: everything below the status bar, minus the sheet's own
+  // chrome (handle + header + bottom padding), and minus the keyboard while it is open - so the last button is
+  // never clipped, with or without the keyboard.
+  const SHEET_CHROME = 150;
+  const sheetScrollMax = Math.max(
+    200,
+    Math.min(SCREEN_HEIGHT - Math.max(insets.top, 24) - SHEET_CHROME - kbHeightState - Math.max(insets.bottom, 12), 720),
+  );
+  // Address sheet also has the pinned Save button (50 + 10 gap) under its scroll area while the form is open.
+  const addressScrollMax = Math.max(200, sheetScrollMax - (showNewAddressForm ? 100 : 0));
+
   // Smooth native-driven keyboard avoidance for bottom sheets (instant & zero fluctuation)
   useEffect(() => {
     let hideTimer: any = null;
@@ -1324,7 +1340,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       clearTimeout(hideTimer);
       const kh = e?.endCoordinates?.height || 280;
       if (kh <= 0) return;
+      // Animate the form's height change so it eases together with the sheet lift instead of jumping.
+      LayoutAnimation.configureNext(LayoutAnimation.create(170, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
       setIsKeyboardOpen(true);
+      setKbHeightState(kh / viewportScaleRef.current);
       const bottomInset = Platform.OS === 'ios' ? 24 : 0;
       const targetShift = -Math.max(0, kh - bottomInset);
       if (Math.abs(targetShift - lastKbShiftRef.current) < 4) return;
@@ -1342,7 +1361,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const onKeyboardHide = (e: any) => {
       clearTimeout(hideTimer);
       lastKbShiftRef.current = 0;
+      LayoutAnimation.configureNext(LayoutAnimation.create(150, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
       setIsKeyboardOpen(false);
+      setKbHeightState(0);
       keyboardShiftAnim.stopAnimation();
       if (isResuming()) {
         keyboardShiftAnim.setValue(0);
@@ -3614,12 +3635,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
             <ScrollView
               style={{
-                maxHeight: Math.min(SCREEN_HEIGHT * 0.62, 540),
+                maxHeight: addressScrollMax,
               }}
-              scrollEnabled={isKeyboardOpen}
+              scrollEnabled
               contentContainerStyle={{ paddingBottom: 18 }}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode="none"
               showsVerticalScrollIndicator={false}
               bounces={false}
               overScrollMode="never"
@@ -3840,34 +3861,36 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         </View>
                       </View>
                     </View>
-
-                    {/* Save to Profile Toggle */}
-                    <TouchableOpacity
-                      style={styles.consentRow}
-                      onPress={() => setSaveToProfile(!saveToProfile)}
-                      activeOpacity={0.8}
-                    >
-                      <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
-                        {saveToProfile && <CikkaIcon name="Check" size={12} color="#ffffff" />}
-                      </View>
-                      <Text style={styles.consentText}>Save address to profile for future orders</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.sheetSaveBtn}
-                      onPress={() => {
-                        Keyboard.dismiss();
-                        handleSaveAddress();
-                      }}
-                      activeOpacity={0.88}
-                    >
-                      <CikkaIcon name="CheckCircle" size={17} color="#ffffff" />
-                      <Text style={styles.sheetSaveBtnText}>Save Delivery Address</Text>
-                    </TouchableOpacity>
                   </View>
                 )}
               </View>
             </ScrollView>
+            {showNewAddressForm && (
+              // Pinned footer (tick + Save): stays directly above the keyboard while the form above it scrolls.
+              <View style={{ paddingTop: 6 }}>
+                <TouchableOpacity
+                  style={styles.consentRow}
+                  onPress={() => setSaveToProfile(!saveToProfile)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
+                    {saveToProfile && <CikkaIcon name="Check" size={12} color="#ffffff" />}
+                  </View>
+                  <Text style={styles.consentText}>Save address to profile for future orders</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.sheetSaveBtn, { marginTop: 0 }]}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    handleSaveAddress();
+                  }}
+                  activeOpacity={0.88}
+                >
+                  <CikkaIcon name="CheckCircle" size={17} color="#ffffff" />
+                  <Text style={styles.sheetSaveBtnText}>Save Delivery Address</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </Animated.View>
         </View>
       </Modal>
@@ -3911,9 +3934,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
             <ScrollView
               style={{
-                maxHeight: Math.min(SCREEN_HEIGHT * 0.62, 540),
+                maxHeight: sheetScrollMax,
               }}
-              scrollEnabled={isKeyboardOpen}
+              scrollEnabled
               contentContainerStyle={{ paddingBottom: 18 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
