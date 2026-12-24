@@ -537,6 +537,24 @@ export default function PayScreen({
     setCardIinState(v);
   };
   const currentHasArt = !!currentGlobalCard?.artId || !!(currentCard && cardArtMap[currentCard.id]);
+  // The first card added in onboarding has no art yet: its Card Art button shows a "1" until the user picks one.
+  const artHintStorageKey = user?.id ? 'first_card_art_hint:' + user.id : null;
+  const [firstCardArtHint, setFirstCardArtHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!artHintStorageKey) return;
+    let alive = true;
+    AsyncStorage.getItem(artHintStorageKey).then((v) => { if (alive) setFirstCardArtHint(v || null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [artHintStorageKey, cards.length]);
+  const currentCardKey = currentCard ? `${String((currentGlobalCard as any)?.bankName || currentCard.name || '').toLowerCase().trim()}:${String(currentCard.last4 || '').slice(-4)}` : '';
+  const showFirstCardArtBadge = !!firstCardArtHint && firstCardArtHint === currentCardKey && !currentHasArt;
+  useEffect(() => {
+    // Art picked for that card: the hint is done for good.
+    if (artHintStorageKey && firstCardArtHint && firstCardArtHint === currentCardKey && currentHasArt) {
+      AsyncStorage.removeItem(artHintStorageKey).catch(() => {});
+      setFirstCardArtHint(null);
+    }
+  }, [artHintStorageKey, firstCardArtHint, currentCardKey, currentHasArt]);
   const cardFormBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
   const [cardFormOpen, setCardFormOpen] = useState(false);
   // The card form sits inside this screen, so hide the floating tab nav while it is open.
@@ -1099,6 +1117,7 @@ export default function PayScreen({
                 }
                 onCardArt={handleCardArt}
                 cardArtLabel={currentHasArt ? 'Customize Art' : 'Add Card Art'}
+                cardArtBadge={showFirstCardArtBadge ? '1' : undefined}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
