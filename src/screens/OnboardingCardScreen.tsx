@@ -25,7 +25,6 @@ import {
   Easing,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   LayoutAnimation,
   Platform,
   ScrollView,
@@ -38,7 +37,10 @@ import {
   Vibration,
   View,
 } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
+import {
+  ScaledKeyboardAvoidingView as KeyboardAvoidingView,
+  useScaledWindowDimensions as useWindowDimensions,
+} from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -190,56 +192,56 @@ export default function OnboardingCardScreen({
     const onKeyboardShow = (e: any) => {
       const height = (e?.endCoordinates?.height || 280) / vpScaleRef.current;
       setKeyboardHeight(height);
-      if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-        UIManager.setLayoutAnimationEnabledExperimental(true);
+      if (Platform.OS === 'android') {
+        if (UIManager.setLayoutAnimationEnabledExperimental) {
+          UIManager.setLayoutAnimationEnabledExperimental(true);
+        }
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       }
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setIsKeyboardOpen(true);
       Animated.timing(keyboardAnim, {
         toValue: 1,
-        duration: 250,
+        duration: Platform.OS === 'ios' ? (e?.duration || 250) : 250,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
     };
 
-    const onKeyboardHide = () => {
-      if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-        UIManager.setLayoutAnimationEnabledExperimental(true);
+    const onKeyboardHide = (e: any) => {
+      if (Platform.OS === 'android') {
+        if (UIManager.setLayoutAnimationEnabledExperimental) {
+          UIManager.setLayoutAnimationEnabledExperimental(true);
+        }
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       }
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setIsKeyboardOpen(false);
       setKeyboardHeight(0);
       Animated.timing(keyboardAnim, {
         toValue: 0,
-        duration: 220,
+        duration: Platform.OS === 'ios' ? (e?.duration || 220) : 220,
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: true,
       }).start();
     };
 
-    const subShow1 = Keyboard.addListener('keyboardWillShow', onKeyboardShow);
-    const subShow2 = Keyboard.addListener('keyboardDidShow', onKeyboardShow);
-    const subHide1 = Keyboard.addListener('keyboardWillHide', onKeyboardHide);
-    const subHide2 = Keyboard.addListener('keyboardDidHide', onKeyboardHide);
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvt, onKeyboardShow);
+    const subHide = Keyboard.addListener(hideEvt, onKeyboardHide);
 
     return () => {
-      subShow1.remove();
-      subShow2.remove();
-      subHide1.remove();
-      subHide2.remove();
+      subShow.remove();
+      subHide.remove();
     };
   }, []);
 
   const handleFieldFocus = (field: 'last4' | 'cardholder') => {
     setFocusedField(field);
-    later(() => {
-      if (field === 'cardholder') {
+    if (field === 'cardholder') {
+      later(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
-      } else if (field === 'last4') {
-        scrollViewRef.current?.scrollTo({ y: 35, animated: true });
-      }
-    }, 120);
+      }, 120);
+    }
   };
 
   // 3D floating and metallic sheen physics engine
@@ -457,7 +459,7 @@ export default function OnboardingCardScreen({
         setIsFetchingBill(false);
         setReflectingModalVisible(false);
         setCardModalType('duplicate');
-        setDuplicateModalVisible(true);
+        later(() => setDuplicateModalVisible(true), Platform.OS === 'ios' ? 260 : 0);
         return;
       }
       console.warn('[OnboardingCard] Card submission error:', e);
@@ -587,7 +589,7 @@ export default function OnboardingCardScreen({
     setIsSubmitting(false);
     setIsFetchingBill(false);
     setCardModalType('not_found');
-    setDuplicateModalVisible(true);
+    later(() => setDuplicateModalVisible(true), Platform.OS === 'ios' ? 260 : 0);
   };
 
   const handleCloseReflectingModal = () => {
@@ -699,9 +701,11 @@ export default function OnboardingCardScreen({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: isKeyboardOpen ? Math.max(insets.top, 16) + 4 : topPadding,
+              paddingTop: isKeyboardOpen
+                ? Math.max(insets.top, Platform.OS === 'ios' ? 44 : 16) + 4
+                : topPadding,
               paddingBottom: isKeyboardOpen
-                ? (Platform.OS === 'ios' ? 40 : Math.max(keyboardHeight * 0.45, 60))
+                ? (Platform.OS === 'ios' ? 16 : Math.max(keyboardHeight * 0.45, 60))
                 : bottomPadding + 28,
             },
           ]}
@@ -731,8 +735,9 @@ export default function OnboardingCardScreen({
           <Animated.View
             style={[
               styles.cardStage,
+              isKeyboardOpen && { marginVertical: 4 },
               {
-                height: cardHeight + 14,
+                height: cardHeight + (isKeyboardOpen ? 8 : 14),
                 opacity: cardOpacity,
                 transform: [
                   { scale: cardScale },

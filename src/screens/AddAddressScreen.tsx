@@ -8,7 +8,6 @@ import {
   BackHandler,
   Easing,
   Keyboard,
-  KeyboardAvoidingView,
   LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -22,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { ScaledKeyboardAvoidingView as KeyboardAvoidingView } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';

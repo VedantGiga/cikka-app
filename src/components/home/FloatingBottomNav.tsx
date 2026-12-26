@@ -79,10 +79,7 @@ const GENIE_CONFIG: Record<number, GenieItem[]> = {
     { id: 'cart', label: 'Cart', icon: 'cart' },
     { id: 'favourites', label: 'Favourites', icon: 'favourites' },
   ],
-  3: [
-    { id: 'real-products', label: 'Products', icon: 'real-products' },
-    { id: 'coupons', label: 'Coupons', icon: 'coupons' },
-  ],
+  3: [],
 };
 
 // Near-critically damped luxury spring (~0.86 damping ratio): crisp, buttery glide with zero wall bounce

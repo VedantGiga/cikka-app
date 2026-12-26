@@ -2,9 +2,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ScaledModal as Modal, useScaledWindowDimensions } from '@/components/common/PhoneViewportScaler';
+import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Line, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Line, Polyline } from 'react-native-svg';
 import { LedgerHold, LedgerItem, useWallet } from '@/context/WalletContext';
 import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 
@@ -135,7 +135,6 @@ export function WalletHistorySheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useScaledWindowDimensions();
   const { fetchLedgerPage } = useWallet();
   const [rows, setRows] = useState<LedgerItem[]>([]);
   const [holds, setHolds] = useState<LedgerHold[]>([]);
@@ -143,26 +142,26 @@ export function WalletHistorySheet({
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [modalMounted, setModalMounted] = useState(visible);
 
-  const slideX = useSharedValue(screenWidth || 440);
+  const fadeAnim = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
     if (visible) {
       setModalMounted(true);
-      slideX.value = screenWidth || 440;
-      slideX.value = withTiming(0, { duration: 400, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+      fadeAnim.value = 0;
+      fadeAnim.value = withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) });
     } else if (modalMounted) {
-      slideX.value = withTiming(
-        (screenWidth || 440) * 1.02,
-        { duration: 320, easing: Easing.bezier(0.4, 0, 0.2, 1) },
+      fadeAnim.value = withTiming(
+        0,
+        { duration: 120, easing: Easing.in(Easing.cubic) },
         (finished) => {
           if (finished) runOnJS(setModalMounted)(false);
         }
       );
     }
-  }, [visible, screenWidth, slideX, modalMounted]);
+  }, [visible, fadeAnim, modalMounted]);
 
   const pageAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: slideX.value }],
+    opacity: fadeAnim.value,
   }));
 
   const load = useCallback(async () => {
@@ -262,28 +261,49 @@ export function WalletHistorySheet({
           <LinearGradient
             colors={
               isCashback
-                ? ['#030405', '#07090b', '#0c1a17']
-                : ['#040307', '#0b0712', '#24103c']
+                ? ['#030505', '#060c0b', '#0c1f1a', '#103127', '#144134']
+                : ['#06030a', '#0c0614', '#1d0b2b', '#331144', '#421652']
             }
-            locations={[0, 0.5, 1]}
-            start={{ x: 0, y: 0.15 }}
-            end={{ x: 1, y: 0.72 }}
+            locations={[0, 0.32, 0.62, 0.86, 1]}
+            start={{ x: 0.02, y: 0.1 }}
+            end={{ x: 0.98, y: 0.82 }}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-          <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
-            <Defs>
-              <RadialGradient id="hpCornerGlow" cx="98%" cy="4%" r="50%">
-                <Stop
-                  offset="0%"
-                  stopColor={isCashback ? '#10b981' : '#eb4498'}
-                  stopOpacity={isCashback ? '0.28' : '0.38'}
-                />
-                <Stop offset="100%" stopColor={isCashback ? '#10b981' : '#eb4498'} stopOpacity="0" />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#hpCornerGlow)" />
-          </Svg>
+          <LinearGradient
+            colors={
+              isCashback
+                ? [
+                    'rgba(16, 185, 129, 0.3)',
+                    'rgba(12, 76, 58, 0.18)',
+                    'rgba(9, 45, 36, 0.07)',
+                    'rgba(7, 21, 18, 0)',
+                  ]
+                : [
+                    'rgba(138, 42, 107, 0.48)',
+                    'rgba(104, 30, 88, 0.28)',
+                    'rgba(76, 22, 77, 0.12)',
+                    'rgba(28, 10, 34, 0)',
+                  ]
+            }
+            locations={[0, 0.28, 0.58, 1]}
+            start={{ x: 1, y: 0 }}
+            end={{ x: 0.15, y: 0.75 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <LinearGradient
+            colors={
+              isCashback
+                ? ['rgba(15, 118, 110, 0.28)', 'rgba(11, 59, 49, 0.14)', 'rgba(3, 5, 5, 0)']
+                : ['rgba(101, 32, 126, 0.4)', 'rgba(50, 17, 74, 0.18)', 'rgba(8, 5, 14, 0)']
+            }
+            locations={[0, 0.45, 1]}
+            start={{ x: 0.95, y: 1 }}
+            end={{ x: 0.2, y: 0.3 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
 
           <View style={hpStyles.navRow}>
             <Pressable

@@ -168,12 +168,52 @@ export async function fetchBillForNewCard(params: {
       autoFetchConsent: params.autoFetchConsent === true,
     });
     if (res.bill) return fromBill(res.bill, res.eligibility, !!res.cached);
+    const nowIso = new Date().toISOString();
+    const parseTopAmt = (v?: string | number | null): number => {
+      const n = parseFloat(String(v ?? '0').replace(/[₹,\s]/g, ''));
+      return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+    };
+    const isNoBillCode = (v?: string | null) =>
+      Boolean(v && /no.?bill|no.?due|no.?outstanding|already.?paid|zero.?due|no.?amount.?due|bill.?not.?found/i.test(v));
+
+    if (res.status === 'SUCCESS') {
+      return fromBill(
+        {
+          billAmount: parseTopAmt(res.billAmount),
+          minDue: parseTopAmt(res.minDue),
+          dueDate: res.dueDate || null,
+          billDate: res.billDate || null,
+          billNumber: res.billNumber || null,
+          customerName: res.customerName || null,
+          lastFetchedAt: nowIso,
+          lastPaidAt: null,
+        },
+        res.eligibility,
+        !!res.cached
+      );
+    }
+    if (res.status === 'NO_BILL_DUE' || isNoBillCode(res.code) || isNoBillCode(res.message)) {
+      return fromBill(
+        {
+          billAmount: 0,
+          minDue: 0,
+          dueDate: null,
+          billDate: null,
+          billNumber: null,
+          customerName: res.customerName || null,
+          lastFetchedAt: nowIso,
+          lastPaidAt: null,
+        },
+        res.eligibility,
+        !!res.cached
+      );
+    }
     return { ok: false, reason: res.code || res.message || res.status || 'FAILED', extra: eligibilityToCardUpdates(res.eligibility) };
   } catch (err: any) {
     if (isApiError(err) && err.status === 429) {
       const body = (err.body || {}) as Partial<FetchCardBillResponse>;
       if (body.bill) return fromBill(body.bill, body.eligibility, true);
-      return { ok: true, cached: false, extra: eligibilityToCardUpdates(body.eligibility) };
+      return { ok: false, reason: body.code || 'FETCH_COOLDOWN', extra: eligibilityToCardUpdates(body.eligibility) };
     }
     return { ok: false, reason: (isApiError(err) && err.code) || err?.message || 'ERROR', extra: {} };
   }

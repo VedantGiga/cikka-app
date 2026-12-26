@@ -515,9 +515,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         cardAddedReadyRef.current = false;
         pendingExitRef.current = false;
+        setRevealVisible(false);
         setIsFetchingBill(false);
         setCardModalType('duplicate');
-        setDuplicateModalVisible(true);
+        // On iOS, wait for WalletCardRevealModal's 260ms dismiss animation before presenting another Modal.
+        later(() => setDuplicateModalVisible(true), Platform.OS === 'ios' ? 320 : 0);
         return;
       }
       console.warn('Card submission error:', e);
@@ -599,7 +601,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       setLockedArt(
         testCard?.art ? [testCard.art] : saved ? [saved] : confidentSuggestion ? [confidentSuggestion] : []
       );
-      setVariantSheetVisible(true);
+      // On iOS, ensure WalletCardRevealModal finishes unmounting before presenting CardVariantPickerSheet.
+      if (Platform.OS === 'ios') {
+        later(() => setVariantSheetVisible(true), 320);
+      } else {
+        setVariantSheetVisible(true);
+      }
     } catch {
       leaveScreen();
     }
@@ -650,7 +657,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     }
     setRevealVisible(true);
 
-    if (testCardForBankLast4(selectedBank.name, cleanLast4)) {
+    if (testCard || testCardForBankLast4(selectedBank.name, cleanLast4)) {
       // TEMPORARY test card: skip the Setu proxy; added when the wallet animation ends.
       testCardPendingRef.current = true;
       return;
@@ -700,10 +707,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     hasCompletedLinkingRef.current = false;
     cardAddedReadyRef.current = false;
     pendingExitRef.current = false;
+    setRevealVisible(false);
     setIsFetchingBill(false);
     setProxySessionUrl(null);
     setCardModalType('not_found');
-    setDuplicateModalVisible(true);
+    // On iOS, wait for WalletCardRevealModal's 260ms close transition so UIKit never drops the error Modal.
+    later(() => setDuplicateModalVisible(true), Platform.OS === 'ios' ? 320 : 0);
   };
 
   return (
