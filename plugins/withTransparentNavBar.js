@@ -43,6 +43,13 @@ function withTransparentNavBar(config) {
       value: 'true',
     });
 
+    config.modResults = AndroidConfig.Styles.assignStylesValue(config.modResults, {
+      add: true,
+      parent: AndroidConfig.Styles.getAppThemeGroup(),
+      name: 'android:windowLayoutInDisplayCutoutMode',
+      value: 'shortEdges',
+    });
+
     // 2. Also apply to Theme.App.SplashScreen to avoid any cold-start flash
     const splashTheme = { name: 'Theme.App.SplashScreen', parent: 'Theme.SplashScreen' };
     config.modResults = AndroidConfig.Styles.assignStylesValue(config.modResults, {

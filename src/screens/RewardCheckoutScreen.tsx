@@ -2028,6 +2028,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         <Animated.View
           style={[
             styles.sheetContainer,
+            { paddingBottom: Math.max(insets.bottom + 14, Platform.OS === 'ios' ? 36 : 24) },
             {
               transform: [
                 { translateY: addressSheetAnim },
@@ -2272,6 +2273,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         <Animated.View
           style={[
             styles.sheetContainer,
+            { paddingBottom: Math.max(insets.bottom + 14, Platform.OS === 'ios' ? 36 : 24) },
             { transform: [{ translateY: cardSheetAnim }] },
           ]}
         >

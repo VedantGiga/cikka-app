@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
 
 // Premium palette: champagne golds, brand violets and soft rose, with a little white sparkle.
 const COLORS = ['#F5D77A', '#E8B84A', '#FFF3C4', '#8B5CF6', '#B79CFF', '#FF7AB6', '#FFFFFF', '#5EEAD4'];

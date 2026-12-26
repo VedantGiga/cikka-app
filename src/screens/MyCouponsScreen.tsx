@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path } from 'react-native-svg';
 
@@ -64,6 +65,7 @@ export interface MyCouponsScreenProps {
 
 export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const gridCardWidth = Math.max(132, Math.floor((screenWidth - 52) / 2));
   const offscreenH = Math.max(screenHeight, 800);
@@ -521,6 +523,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
           <Animated.View
             style={[
               styles.modalContent,
+              { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'ios' ? 36 : 24) },
               { transform: [{ translateY: sheetAnim }] },
             ]}
           >

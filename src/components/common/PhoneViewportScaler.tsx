@@ -318,8 +318,14 @@ export const PhoneModalScaler: React.FC<{ children: React.ReactNode }> = ({ chil
  * Renders directly with zero wrapper overhead on 440pt+, tablets, and desktop.
  */
 export const ScaledModal: React.FC<ModalProps> = ({ children, ...props }) => {
+  // Android: always draw behind the status AND navigation bar (navigationBarTranslucent requires
+  // statusBarTranslucent). Otherwise a sheet stops above the 3-button bar and leaves a black/void strip.
+  const androidBars =
+    Platform.OS === 'android'
+      ? { statusBarTranslucent: props.statusBarTranslucent ?? true, navigationBarTranslucent: props.navigationBarTranslucent ?? true }
+      : null;
   return (
-    <RNModal {...props}>
+    <RNModal {...props} {...androidBars}>
       <PhoneModalScaler>{children}</PhoneModalScaler>
     </RNModal>
   );
@@ -341,7 +347,9 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'transparent',
-    overflow: 'hidden',
+    // visible: sheet "skirts" (bottom:-N filler under a sheet) may paint into the nav-bar area
+    // on devices where the dialog content frame is shorter than the physical window.
+    overflow: 'visible',
   },
   modalScaled: {
     position: 'absolute',

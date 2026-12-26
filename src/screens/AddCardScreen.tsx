@@ -760,7 +760,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         </View>
 
         {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
-        <View style={[styles.stageViewAddCard, { paddingTop: topPadding + 4 }]}>
+        <View style={[styles.stageViewAddCard, { paddingTop: topPadding + 4, paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
           <Animated.View
             style={[
               styles.addCardTopBar,
@@ -897,7 +897,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            { paddingBottom: 28 },
+            { paddingBottom: 28 + Math.max(insets.bottom, 12) },
           ]}
           showsVerticalScrollIndicator={false}
           scrollEnabled={false}

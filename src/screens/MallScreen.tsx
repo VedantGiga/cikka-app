@@ -1869,6 +1869,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
   const [searchDraft, setSearchDraft] = useState('');
   const deferredSearch = search;
   const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
+  const navigatingFromSearchRef = useRef(false);
   const overlaySearchInputRef = useRef<TextInput>(null);
   const searchFocusTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -1940,7 +1941,9 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
     if (!isActive) {
       Keyboard.dismiss();
       overlaySearchInputRef.current?.blur();
-      setIsSearchOverlayOpen(false);
+      if (!navigatingFromSearchRef.current) {
+        setIsSearchOverlayOpen(false);
+      }
       if (!search) {
         searchTickerOpacity.setValue(1);
       }
@@ -3075,9 +3078,10 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
         {isSearchOverlayOpen && (
           <Modal
             visible
-            animationType="fade"
-            transparent={false}
+            animationType="none"
+            transparent
             statusBarTranslucent
+            navigationBarTranslucent
             onShow={focusOverlaySearchInput}
             onRequestClose={closeSearchOverlayBack}
           >
@@ -3191,13 +3195,21 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                           onPress={() => {
                             clearSearchFocusTimers();
                             if (item.type === 'product' && item.product) {
+                              navigatingFromSearchRef.current = true;
                               Keyboard.dismiss();
                               handleProductPress(item.product);
-                              setTimeout(() => setIsSearchOverlayOpen(false), 180);
+                              setTimeout(() => {
+                                navigatingFromSearchRef.current = false;
+                                setIsSearchOverlayOpen(false);
+                              }, 260);
                             } else if (item.type === 'category' && item.categoryId) {
+                              navigatingFromSearchRef.current = true;
                               Keyboard.dismiss();
                               handleCategoryPress(item.categoryId);
-                              setTimeout(() => setIsSearchOverlayOpen(false), 180);
+                              setTimeout(() => {
+                                navigatingFromSearchRef.current = false;
+                                setIsSearchOverlayOpen(false);
+                              }, 260);
                             } else {
                               submitSearchQuery(item.label);
                             }

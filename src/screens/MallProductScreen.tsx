@@ -73,10 +73,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const screenWidth = windowWidth > 0 ? windowWidth : 390;
   const screenHeight = windowHeight > 0 ? windowHeight : 844;
   const heroImageHeight = Math.round(screenHeight * (screenHeight < 720 ? 0.50 : 0.58));
-  const safeBottomPadding = Math.max(
-    insets.bottom,
-    Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)
-  ) + 8;
+  const safeBottomPadding = Math.max(insets.bottom, 12) + 16;
   const maxExpandedHeroHeight = screenHeight - (safeBottomPadding + 68);
 
   const { isFavorite, toggleWishlist } = useWishlist();

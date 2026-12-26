@@ -18,6 +18,7 @@ import {
   FlatList,
   TouchableWithoutFeedback,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { Image } from 'expo-image';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
@@ -171,6 +172,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
   const { width: windowWidth } = useWindowDimensions();
+  const bottomInset = useSafeAreaInsets().bottom;
   const sanitizeParam = (val: any): string | undefined => {
     if (val === undefined || val === null) return undefined;
     if (Array.isArray(val)) return sanitizeParam(val[0]);
@@ -780,7 +782,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
-        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 + Math.max(bottomInset, 12) }} /> : null}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}
