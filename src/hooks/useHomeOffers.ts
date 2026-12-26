@@ -16,6 +16,8 @@ const OFFERS_PER_SLOT = 2;
 /** Offers never go below 1,100 CI Points; the gap between offers is at most 2,000 and shrinks for small balances. */
 export const OFFER_LADDER_START = 1100;
 export const OFFER_LADDER_STEP = 2000;
+/** A new / 0-point user is never shown anything above this. */
+export const OFFER_CEILING_MIN = 1600;
 
 interface CatalogOffer {
   id: string;
@@ -31,6 +33,54 @@ interface StoredSlot {
   history: string[];
   /** How many 2000-point steps of the ladder earlier slots have already used. */
   cursor?: number;
+}
+
+
+/** Highest advertised price for a balance. 0 points => 1,600 (hard cap); grows only as the balance grows. */
+export function offerCeiling(points: number): number {
+  const p = Math.max(0, Math.floor(points));
+  return Math.max(OFFER_CEILING_MIN, Math.ceil((p * 1.5 + 500) / 100) * 100);
+}
+
+/**
+ * Two rewards for the two home ad slots. Window = [1,100, offerCeiling(points)].
+ * Order: rewards the user can already afford (priciest first), then the closest ones above the balance.
+ * Every 12h the pair advances through that list so the ads rotate.
+ */
+export function pickHomeOffers(
+  catalog: CatalogOffer[],
+  points: number,
+  used: Set<string>,
+  slotIndex: number
+): string[] {
+  const ceil = offerCeiling(points);
+  const pool = catalog.filter((o) => o.points >= OFFER_LADDER_START && o.points <= ceil && !used.has(o.id));
+  const affordable = pool.filter((o) => o.points <= points).sort((x, y) => y.points - x.points);
+  const upcoming = pool.filter((o) => o.points > points).sort((x, y) => x.points - y.points);
+  const ordered = [...affordable, ...upcoming];
+  if (ordered.length === 0) return [];
+  const start = (slotIndex * OFFERS_PER_SLOT) % ordered.length;
+  const first = ordered[start];
+  // Second ad: next in rotation whose price differs from the first by at least the balance-scaled gap.
+  const gap = offerMinGap(points);
+  const rest: CatalogOffer[] = [];
+  for (let i = 1; i < ordered.length; i++) rest.push(ordered[(start + i) % ordered.length]);
+  let second = rest.find((o) => Math.abs(o.points - first.points) >= gap);
+  // Window too tight for the full gap: take the most different price, but never an equal one.
+  if (!second) {
+    second = rest
+      .filter((o) => o.points !== first.points)
+      .sort((x, y) => Math.abs(y.points - first.points) - Math.abs(x.points - first.points))[0];
+  }
+  if (!second) return [first.id];
+  // Always show the cheaper reward first and the pricier one second.
+  return first.points <= second.points ? [first.id, second.id] : [second.id, first.id];
+}
+
+/** Minimum price difference between the two ads: 200 for a new user, 15% of the balance as it grows (max 2,000). */
+export function offerMinGap(points: number): number {
+  const p = Math.max(0, Math.floor(points));
+  return Math.min(2000, Math.max(200, Math.round((p * 0.15) / 100) * 100));
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-IN');
@@ -160,83 +210,22 @@ export function useHomeOffers(isActive: boolean) {
     }, [isActive, refresh])
   );
 
-  // Pick / rotate the two offers for the current 12h slot.
-  useEffect(() => {
-    if (!slotLoaded || !userId || catalog.length === 0) return;
-    const now = Date.now();
-    const byId = new Map(catalog.map((o) => [o.id, o]));
-    const stale = !!slot && (slot.cursor === undefined || slot.ids.some((id) => !byId.has(id)));
-    const expired = !slot || stale || now - slot.slotStart >= OFFER_SLOT_MS;
-
-    const maxPoints = Math.max(...catalog.map((o) => o.points));
-    // Offers depend on what the user already holds:
-    //  - the first offer is the nearest goal: at least 1,100, and just above the user's balance;
-    //  - the gap between offers grows with the balance (500 for a new user, up to 2,000 for big balances).
-    const firstRung = Math.max(OFFER_LADDER_START, Math.floor(points) + 1);
-    const step = Math.min(OFFER_LADDER_STEP, Math.max(500, Math.round((points * 0.5) / 100) * 100));
-
-    const pick = (exclude: Set<string>, cursor: number): string[] => {
-      const taken = new Set(exclude);
-      const ids: string[] = [];
-      for (let i = 0; i < OFFERS_PER_SLOT; i++) {
-        const target = firstRung + (cursor + i) * step;
-        let best: CatalogOffer | null = null;
-        // Cheapest voucher at or above the rung, so the first offer is never below 1,100 CI Points.
-        for (const o of catalog) {
-          if (taken.has(o.id) || o.points < target) continue;
-          if (!best || o.points < best.points) best = o;
-        }
-        // Nothing that expensive left: take the closest one below.
-        if (!best) {
-          for (const o of catalog) {
-            if (taken.has(o.id)) continue;
-            if (!best || o.points > best.points) best = o;
-          }
-        }
-        if (best) {
-          ids.push(best.id);
-          taken.add(best.id);
-        }
-      }
-      return ids;
-    };
-
-    let next = slot;
-    if (expired) {
-      const history = stale ? [] : (slot?.history || []).slice(-40);
-      let cursor = stale ? 0 : (slot?.cursor || 0) + (slot ? OFFERS_PER_SLOT : 0);
-      // Ran past the most expensive voucher: climb the ladder from the bottom again.
-      if (firstRung + cursor * step > maxPoints + step) cursor = 0;
-      let ids = pick(new Set([...usedBrandIds, ...history]), cursor);
-      let newHistory = history;
-      if (ids.length < OFFERS_PER_SLOT) {
-        // Seen everything once: start the cycle again.
-        cursor = 0;
-        ids = pick(new Set(usedBrandIds), cursor);
-        newHistory = [];
-      }
-      next = { slotStart: now, ids, history: [...newHistory, ...ids], cursor };
-    } else if (slot) {
-      // Same slot: just drop anything that no longer exists in the catalog.
-      const ids = slot.ids.filter((id) => byId.has(id));
-      if (ids.length !== slot.ids.length) next = { ...slot, ids };
-    }
-    if (next && next !== slot) {
-      setSlot(next);
-      if (slotKey) AsyncStorage.setItem(slotKey, JSON.stringify(next)).catch(() => {});
-    }
-  }, [slotLoaded, userId, catalog, slot, usedBrandIds, points, slotKey]);
-
-  // Re-check when the 12h slot rolls over while the app stays open.
-  const [, setTick] = useState(0);
+  // Re-render when the 12h rotation slot rolls over while the app stays open.
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!isActive) return;
     const t = setInterval(() => setTick((n) => n + 1), 60 * 1000);
     return () => clearInterval(t);
   }, [isActive]);
-  useEffect(() => {
-    if (slot && Date.now() - slot.slotStart >= OFFER_SLOT_MS) setSlot({ ...slot });
-  });
+
+  // Balance-based recommendation, recomputed whenever the CI Points balance (or catalog) changes.
+  // Nothing is persisted, so a stale pick can never outlive a balance change.
+  const offerIds = useMemo(
+    () => pickHomeOffers(catalog, points, usedBrandIds, Math.floor(Date.now() / OFFER_SLOT_MS)),
+    // `tick` makes the memo re-evaluate once the 12h slot index changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog, points, usedBrandIds, tick]
+  );
 
   const slides = useMemo<HomeNotifSlide[]>(() => {
     const out: HomeNotifSlide[] = [];
@@ -271,7 +260,7 @@ export function useHomeOffers(isActive: boolean) {
       });
     }
     const byId = new Map(catalog.map((o) => [o.id, o]));
-    for (const id of slot?.ids || []) {
+    for (const id of offerIds) {
       const o = byId.get(id);
       if (!o || usedBrandIds.has(id)) continue;
       const canRedeem = points >= o.points;
@@ -288,7 +277,7 @@ export function useHomeOffers(isActive: boolean) {
       });
     }
     return out;
-  }, [hasPaid, profileStatus, catalog, slot, usedBrandIds, points]);
+  }, [hasPaid, profileStatus, catalog, offerIds, usedBrandIds, points]);
 
   return slides;
 }
