@@ -2150,23 +2150,25 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const flipTicketTo = (side: 'redeem' | 'terms') => {
+    ticketFlipAnim.stopAnimation();
     setTicketBackSide(side);
     Animated.timing(ticketFlipAnim, {
       toValue: side === 'redeem' ? 1 : -1,
-      duration: 540,
+      duration: 400,
       easing: Easing.inOut(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     }).start();
   };
 
   const flipTicketBack = () => {
+    ticketFlipAnim.stopAnimation();
     Animated.timing(ticketFlipAnim, {
       toValue: 0,
-      duration: 520,
+      duration: 380,
       easing: Easing.inOut(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
-    }).start(() => {
-      setTicketBackSide('none');
+    }).start(({ finished }) => {
+      if (finished) setTicketBackSide('none');
     });
   };
 
@@ -3676,20 +3678,29 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <Text style={[styles.heroPointsCaption, isTablet && { fontSize: Math.round(14 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 12 }]}>
                 Available CI Points
               </Text>
-              <Text
-                style={[
-                  styles.heroPointsBigValue,
-                  isCompactPhone && { fontSize: 52, lineHeight: 56 },
-                  isTablet && {
-                    fontSize: Math.round(72 * Math.min(1.32, rScale)),
-                    lineHeight: Math.round(78 * Math.min(1.32, rScale)),
-                  },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {availablePointsFormatted}
-              </Text>
+              {(() => {
+                const len = availablePointsFormatted.length;
+                const baseFontSize = isTablet
+                  ? Math.round((len >= 10 ? 54 : len >= 8 ? 62 : 72) * Math.min(1.32, rScale))
+                  : isCompactPhone
+                    ? (len >= 10 ? 40 : len >= 8 ? 46 : 52)
+                    : (len >= 10 ? 46 : len >= 8 ? 54 : 66);
+                const computedLineHeight = Math.round(baseFontSize * 1.16);
+                return (
+                  <Text
+                    style={[
+                      styles.heroPointsBigValue,
+                      {
+                        fontSize: baseFontSize,
+                        lineHeight: computedLineHeight,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {availablePointsFormatted}
+                  </Text>
+                );
+              })()}
             </View>
           </View>
 
@@ -3877,20 +3888,26 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           const ticketHeroUri = resolveApiImageUrl(
             selectedBrand.thumbnailUrl || selectedBrand.iconImageUrl || selectedBrand.logoUrl
           );
-          const frontRotateY = ticketFlipAnim.interpolate({
-            inputRange: [-1, 0, 1],
-            outputRange: ['-180deg', '0deg', '180deg'],
+          // Pure 2D horizontal card flip (scaleX + subtle scaleY) keeps z = 0 on iOS CoreAnimation,
+          // preventing 3D Z-plane intersection/clipping with the LinearGradient backdrop & header.
+          const frontScaleX = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [0.02, 0.02, 1, 0.02, 0.02],
           });
-          const backRotateY = ticketFlipAnim.interpolate({
-            inputRange: [-1, 0, 1],
-            outputRange: ['0deg', '180deg', '360deg'],
+          const backScaleX = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [1, 0.02, 0.02, 0.02, 1],
+          });
+          const flipLiftScale = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [1, 0.96, 1, 0.96, 1],
           });
           const frontOpacity = ticketFlipAnim.interpolate({
-            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            inputRange: [-1, -0.501, -0.499, 0, 0.499, 0.501, 1],
             outputRange: [0, 0, 1, 1, 1, 0, 0],
           });
           const backOpacity = ticketFlipAnim.interpolate({
-            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            inputRange: [-1, -0.501, -0.499, 0, 0.499, 0.501, 1],
             outputRange: [1, 1, 0, 0, 0, 1, 1],
           });
           const activeBackSide = ticketBackSide === 'terms' ? 'terms' : 'redeem';
@@ -3947,9 +3964,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     style={[
                       styles.ticketCardShell,
                       {
-                        backfaceVisibility: 'hidden',
                         opacity: frontOpacity,
-                        transform: [{ perspective: 1200 }, { rotateY: frontRotateY }],
+                        transform: [{ scaleX: frontScaleX }, { scaleY: flipLiftScale }],
                       },
                     ]}
                   >
@@ -4234,15 +4250,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </View>
                   </Animated.View>
 
-                  {/* BACKSIDE OF TICKET (3D flipped left for Terms, right for How to Redeem) */}
+                  {/* BACKSIDE OF TICKET (flipped for Terms / How to Redeem) */}
                   <Animated.View
                     pointerEvents={ticketBackSide !== 'none' ? 'auto' : 'none'}
                     style={[
                       styles.ticketBackShell,
                       {
-                        backfaceVisibility: 'hidden',
                         opacity: backOpacity,
-                        transform: [{ perspective: 1200 }, { rotateY: backRotateY }],
+                        transform: [{ scaleX: backScaleX }, { scaleY: flipLiftScale }],
                       },
                     ]}
                   >
@@ -4431,20 +4446,26 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         }}
       >
         {generatedVoucher && (() => {
-          const frontRotateY = ticketFlipAnim.interpolate({
-            inputRange: [-1, 0, 1],
-            outputRange: ['-180deg', '0deg', '180deg'],
+          // Pure 2D horizontal card flip (scaleX + subtle scaleY) keeps z = 0 on iOS CoreAnimation,
+          // preventing 3D Z-plane intersection/clipping with the LinearGradient backdrop & header.
+          const frontScaleX = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [0.02, 0.02, 1, 0.02, 0.02],
           });
-          const backRotateY = ticketFlipAnim.interpolate({
-            inputRange: [-1, 0, 1],
-            outputRange: ['0deg', '180deg', '360deg'],
+          const backScaleX = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [1, 0.02, 0.02, 0.02, 1],
+          });
+          const flipLiftScale = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.5, 0, 0.5, 1],
+            outputRange: [1, 0.96, 1, 0.96, 1],
           });
           const frontOpacity = ticketFlipAnim.interpolate({
-            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            inputRange: [-1, -0.501, -0.499, 0, 0.499, 0.501, 1],
             outputRange: [0, 0, 1, 1, 1, 0, 0],
           });
           const backOpacity = ticketFlipAnim.interpolate({
-            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            inputRange: [-1, -0.501, -0.499, 0, 0.499, 0.501, 1],
             outputRange: [1, 1, 0, 0, 0, 1, 1],
           });
           const activeBackSide = ticketBackSide === 'terms' ? 'terms' : 'redeem';
@@ -4519,9 +4540,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     style={[
                       styles.ticketCardShell,
                       {
-                        backfaceVisibility: 'hidden',
                         opacity: frontOpacity,
-                        transform: [{ perspective: 1200 }, { rotateY: frontRotateY }],
+                        transform: [{ scaleX: frontScaleX }, { scaleY: flipLiftScale }],
                       },
                     ]}
                   >
@@ -4665,15 +4685,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </View>
                   </Animated.View>
 
-                  {/* BACKSIDE OF TICKET (3D flipped left for Terms, right for How to Redeem) */}
+                  {/* BACKSIDE OF TICKET (flipped for Terms / How to Redeem) */}
                   <Animated.View
                     pointerEvents={ticketBackSide !== 'none' ? 'auto' : 'none'}
                     style={[
                       styles.ticketBackShell,
                       {
-                        backfaceVisibility: 'hidden',
                         opacity: backOpacity,
-                        transform: [{ perspective: 1200 }, { rotateY: backRotateY }],
+                        transform: [{ scaleX: backScaleX }, { scaleY: flipLiftScale }],
                       },
                     ]}
                   >
@@ -5420,11 +5439,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   heroPointsBigValue: {
+    width: '100%',
+    textAlign: 'center',
     color: '#FFFFFF',
     fontSize: 66,
-    lineHeight: 72,
+    lineHeight: 76,
     fontWeight: '900',
-    letterSpacing: -2.2,
+    letterSpacing: -1.5,
     textShadowColor: 'rgba(14, 78, 158, 0.18)',
     textShadowOffset: { width: 0, height: 4 },
     textShadowRadius: 12,

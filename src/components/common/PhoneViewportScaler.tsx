@@ -1,5 +1,10 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
+  KeyboardAvoidingView as RNKeyboardAvoidingView,
+  KeyboardAvoidingViewProps,
+  KeyboardEvent,
+  LayoutAnimation,
   Modal as RNModal,
   ModalProps,
   Platform,
@@ -271,6 +276,97 @@ export const ScaledModal: React.FC<ModalProps> = ({ children, ...props }) => {
     <RNModal {...props}>
       <PhoneModalScaler>{children}</PhoneModalScaler>
     </RNModal>
+  );
+};
+
+/**
+ * Drop-in replacement for React Native's <KeyboardAvoidingView> inside PhoneViewportScaler.
+ *
+ * React Native's KeyboardAvoidingView computes `frame.y + frame.height - keyboard.screenY`,
+ * which mixes the scaled canvas's virtual height (e.g. ~952pt) with iOS's real screenY
+ * (e.g. ~540pt) — adding ~70-100pt of excess bottom padding (visible as a black gap above the
+ * keyboard that clips content). When scaled on iOS with behavior="padding", this converts the
+ * real keyboard overlap into virtual coordinates (`overlapReal / scale`) so content sits flush
+ * above the keyboard.
+ */
+export const ScaledKeyboardAvoidingView: React.FC<KeyboardAvoidingViewProps> = ({
+  behavior,
+  enabled = true,
+  keyboardVerticalOffset = 0,
+  style,
+  children,
+  ...rest
+}) => {
+  const { scale, isScaled, realHeight } = usePhoneViewport();
+  const [bottomPad, setBottomPad] = useState(0);
+
+  const useScaledIosPadding =
+    Platform.OS === 'ios' && isScaled && behavior === 'padding' && enabled;
+
+  useEffect(() => {
+    if (!useScaledIosPadding) {
+      setBottomPad(0);
+      return;
+    }
+
+    const animateNext = (e?: KeyboardEvent, fallbackDuration = 250) => {
+      const duration =
+        typeof e?.duration === 'number' && e.duration > 10 ? e.duration : fallbackDuration;
+      const easingType =
+        (e?.easing && (LayoutAnimation.Types as Record<string, any>)[e.easing]) ||
+        LayoutAnimation.Types.keyboard;
+      LayoutAnimation.configureNext({
+        duration,
+        update: { duration, type: easingType },
+      });
+    };
+
+    const handleFrameChange = (e: KeyboardEvent) => {
+      const end = e?.endCoordinates;
+      if (!end) return;
+      const overlapReal =
+        end.screenY >= realHeight - 1 || end.height <= 0
+          ? 0
+          : Math.max(0, Math.min(end.height, realHeight - end.screenY));
+      const nextPad = overlapReal > 0 ? Math.max(0, overlapReal / scale) : 0;
+      animateNext(e, 250);
+      setBottomPad(nextPad);
+    };
+
+    const handleHide = (e?: KeyboardEvent) => {
+      animateNext(e, 220);
+      setBottomPad(0);
+    };
+
+    const subChange = Keyboard.addListener('keyboardWillChangeFrame', handleFrameChange);
+    const subHide = Keyboard.addListener('keyboardWillHide', handleHide);
+    const subDidHide = Keyboard.addListener('keyboardDidHide', () => setBottomPad(0));
+
+    return () => {
+      subChange.remove();
+      subHide.remove();
+      subDidHide.remove();
+    };
+  }, [useScaledIosPadding, realHeight, scale]);
+
+  if (!useScaledIosPadding) {
+    return (
+      <RNKeyboardAvoidingView
+        behavior={behavior}
+        enabled={enabled}
+        keyboardVerticalOffset={keyboardVerticalOffset}
+        style={style}
+        {...rest}
+      >
+        {children}
+      </RNKeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <View style={[style, { paddingBottom: bottomPad }]} {...rest}>
+      {children}
+    </View>
   );
 };
 

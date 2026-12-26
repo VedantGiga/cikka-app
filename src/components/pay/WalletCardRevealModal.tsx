@@ -195,15 +195,22 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
 
   const backdropAnim = useState(() => new Animated.Value(0))[0];
   const sheetSlideAnim = useState(() => new Animated.Value(slideOutOffset))[0];
+  const slideOutOffsetRef = useRef(slideOutOffset);
+  slideOutOffsetRef.current = slideOutOffset;
+  const renderedRef = useRef(rendered);
+  renderedRef.current = rendered;
+  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
     if (visible) {
+      if (wasVisibleRef.current) return;
+      wasVisibleRef.current = true;
       setWebViewReady(false);
       setWalletDone(false);
       setRunKey((k) => k + 1);
       setRendered(true);
       backdropAnim.setValue(0);
-      sheetSlideAnim.setValue(slideOutOffset);
+      sheetSlideAnim.setValue(slideOutOffsetRef.current);
 
       Animated.parallel([
         Animated.timing(backdropAnim, {
@@ -219,7 +226,9 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
           useNativeDriver: true,
         }),
       ]).start();
-    } else if (rendered) {
+    } else {
+      wasVisibleRef.current = false;
+      if (!renderedRef.current) return;
       Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 0,
@@ -228,18 +237,18 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
           useNativeDriver: true,
         }),
         Animated.timing(sheetSlideAnim, {
-          toValue: slideOutOffset,
+          toValue: slideOutOffsetRef.current,
           duration: 260,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start(({ finished }) => {
-        if (finished) {
+      ]).start(() => {
+        if (!wasVisibleRef.current) {
           setRendered(false);
         }
       });
     }
-}, [visible, rendered, slideOutOffset, backdropAnim, sheetSlideAnim]);
+  }, [visible, backdropAnim, sheetSlideAnim]);
 
 const handleMessageData = useCallback(
   (rawData: unknown) => {

@@ -14,7 +14,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions } from '@/components/common/PhoneViewportScaler';
+import {
+  usePhoneViewport,
+  useScaledWindowDimensions as useWindowDimensions,
+} from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Easing as ReanimatedEasing,
   useAnimatedStyle,
@@ -419,6 +422,24 @@ export default function AllCouponCategoriesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { realWidth } = usePhoneViewport();
+  const [containerWidth, setContainerWidth] = useState<number>(0);
+
+  const handleContainerLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = Math.floor(e.nativeEvent.layout.width);
+    if (w > 0) {
+      setContainerWidth((prev) => (Math.abs(prev - w) >= 1 ? w : prev));
+    }
+  }, []);
+
+  // On iOS, this screen is presented as a native transparentModal (outside PhoneViewportScaler's
+  // scaled transform), so its actual layout width is `realWidth` rather than the virtual 440pt width.
+  const effectiveWidth =
+    containerWidth > 0
+      ? containerWidth
+      : Platform.OS === 'ios'
+        ? Math.min(width, realWidth)
+        : width;
 
   const [brands, setBrands] = useState<BrandItem[]>(() => getCachedHubbleBrands());
   const [loading, setLoading] = useState<boolean>(() => getCachedHubbleBrands().length === 0);
@@ -593,17 +614,17 @@ export default function AllCouponCategoriesScreen() {
     setActiveDetailBrandId(brand.id);
   }, []);
 
-  // Responsive layout sizing for phones & tablets
-  const isTablet = width >= 768;
+  // Responsive layout sizing for phones & tablets (based on actual rendered container width)
+  const isTablet = effectiveWidth >= 768;
   const horizontalPad = isTablet ? 22 : 14;
-  const numColumns = width >= 960 ? 5 : width >= 680 ? 4 : 3;
+  const numColumns = effectiveWidth >= 960 ? 5 : effectiveWidth >= 680 ? 4 : 3;
   const gridGap = isTablet ? 14 : 10;
-  const innerWidth = width - horizontalPad * 2;
+  const innerWidth = Math.max(240, effectiveWidth - horizontalPad * 2);
   const lightCardWidth = Math.floor((innerWidth - gridGap * (numColumns - 1)) / numColumns);
-  const darkSpotlightCols = width >= 680 ? 4 : 3;
+  const darkSpotlightCols = effectiveWidth >= 680 ? 4 : 3;
   const darkSpotlightGap = isTablet ? 14 : 10;
   const darkCardWidth = Math.floor(
-    (width - horizontalPad * 2 - darkSpotlightGap * (darkSpotlightCols - 1)) / darkSpotlightCols
+    (innerWidth - darkSpotlightGap * (darkSpotlightCols - 1)) / darkSpotlightCols
   );
   const shortcutTileWidth = Math.max(114, Math.min(144, Math.floor((innerWidth - 18) / 3.12)));
 
@@ -1078,7 +1099,7 @@ export default function AllCouponCategoriesScreen() {
   const keyExtractor = useCallback((item: FeedRowItem) => item.id, []);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={handleContainerLayout}>
       {/* Background: Royal blue to soft periwinkle gradient */}
       <LinearGradient
         colors={['#1B2E63', '#233D82', '#3156A6', '#547DC4', '#8DAAD9', '#C5D3EB']}
@@ -1138,6 +1159,7 @@ export default function AllCouponCategoriesScreen() {
           <FlatList
             ref={flatListRef}
             data={feedRows}
+            extraData={effectiveWidth}
             keyExtractor={keyExtractor}
             renderItem={renderFeedItem}
             contentContainerStyle={[

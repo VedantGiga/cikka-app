@@ -297,6 +297,8 @@ const dedupeCardsById = (list: AppCardItem[]): AppCardItem[] => {
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
   const [cards, setCards] = useState<AppCardItem[]>([]);
+  const cardsRef = useRef<AppCardItem[]>(cards);
+  cardsRef.current = cards;
 
   const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.CARDS, user.id) : null;
   const activeStorageKeyRef = useRef<string | null>(storageKey);
@@ -649,16 +651,28 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const isMockCard = (c: AppCardItem) =>
       c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
-    const realCards = cards.filter((c) => !isMockCard(c));
+    const currentRealCards = cardsRef.current.filter((c) => !isMockCard(c));
 
-    if (isDuplicateCard(realCards, bankName, cleanLast4, bankType)) {
+    if (isDuplicateCard(currentRealCards, bankName, cleanLast4, bankType)) {
       const error = new Error('This card is already linked to your account. To update it, remove the existing card first.');
       (error as any).code = 'CARD_ALREADY_EXISTS';
       throw error;
     }
 
-    const updated = [...realCards, fullCard];
-    await saveCards(updated);
+    const targetKey = activeStorageKeyRef.current || 'cikka_saved_cards';
+    let persistedList: AppCardItem[] = dedupeCardsById([...currentRealCards, fullCard]);
+    setCards((prev) => {
+      const realPrev = prev.filter((c) => !isMockCard(c));
+      const next = dedupeCardsById([...realPrev, fullCard]);
+      cardsRef.current = next;
+      persistedList = next;
+      return next;
+    });
+    try {
+      await AsyncStorage.setItem(targetKey, JSON.stringify(persistedList));
+    } catch (err) {
+      console.warn('Failed to persist cards:', err);
+    }
 
     // Persist Setu-fetched non-sensitive card details + last4 to user's backend account
     // Never invent card data: only sync when the real last4 is known.
@@ -674,7 +688,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           cardholderName: fullCard.cardholder,
           ...(/^\d{2}$/.test(expM || '') && /^\d{2}$/.test(expY || '') ? { expiryMonth: expM, expiryYear: expY } : {}),
           ...(user.phone ? { phone: user.phone } : {}),
-          isDefault: realCards.length === 0,
+          isDefault: currentRealCards.length === 0,
         }),
       })
         .then((res) => {

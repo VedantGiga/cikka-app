@@ -11,9 +11,9 @@ import {
   StatusBar,
   Alert,
   ActivityIndicator,
-  KeyboardAvoidingView,
   Keyboard,
 } from 'react-native';
+import { ScaledKeyboardAvoidingView as KeyboardAvoidingView } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Line, Circle } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

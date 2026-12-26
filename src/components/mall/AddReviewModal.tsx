@@ -10,11 +10,14 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  KeyboardAvoidingView,
   Animated,
   Easing,
 } from 'react-native';
-import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
+import {
+  ScaledKeyboardAvoidingView as KeyboardAvoidingView,
+  ScaledModal as Modal,
+  useScaledWindowDimensions as useWindowDimensions,
+} from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
