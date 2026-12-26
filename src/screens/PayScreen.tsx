@@ -1,4 +1,4 @@
-import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
+import { BillpayHistoryItem, cleanTxnId, getBillpayHistory } from '@/api/billpay';
 import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
@@ -166,7 +166,11 @@ export default function PayScreen({
           isFailed,
           statusLabel,
           paymentMethod: 'UPI',
-          referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
+          referenceId:
+            cleanTxnId(item.bbpsTxnId, item.mobileNumber) ||
+            cleanTxnId(item.refId, item.mobileNumber) ||
+            cleanTxnId(item.setuOrderId, item.mobileNumber) ||
+            '—',
         };
       });
     }

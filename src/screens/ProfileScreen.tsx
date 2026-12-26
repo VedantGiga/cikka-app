@@ -82,6 +82,10 @@ import SupportConciergeScreen from './SupportConciergeScreen';
 import { hitSlopFor } from '@/constants/touch';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 const CARD_GAP = 14;
+// Profile photo is stored on the account as a base64 data URI. The API accepts JSON bodies up to 1 MB,
+// so keep the photo well under that (about 700 KB of base64).
+const PROFILE_PIC_QUALITY = 0.4;
+const MAX_PROFILE_PIC_CHARS = 700 * 1024;
 
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -514,6 +518,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           if (isMounted) {
             setPhotoUri(savedPic || null);
           }
+          // Photo exists only on this phone (earlier upload failed): push it to the account so other devices get it.
+          if (savedPic && savedPic.length <= MAX_PROFILE_PIC_CHARS && !user?.profilePic) {
+            updateUserProfile({ profilePic: savedPic }).catch(() => {});
+          }
         } catch {
           if (isMounted) setPhotoUri(null);
         }
@@ -538,8 +546,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
     // Clean up any old global un-scoped key
     await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => { });
-    await updateUserProfile({ profilePic: newUri });
+    const synced = await updateUserProfile({ profilePic: newUri });
     setPhotoSheetVisible(false);
+    if (synced === false) showToast('⚠️ Photo saved on this phone only. Check your connection and try again.');
   };
 
   const handlePickFromGallery = async () => {
@@ -575,19 +584,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: PROFILE_PIC_QUALITY,
         base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        if (asset.fileSize && asset.fileSize > 2 * 1024 * 1024) {
-          showToast('⚠️ Image limit exceeded (Max 2MB allowed)');
-          return;
-        }
         const finalUri = asset.base64
           ? `data:image/jpeg;base64,${asset.base64}`
           : asset.uri;
+        if (finalUri.length > MAX_PROFILE_PIC_CHARS) {
+          showToast('⚠️ Photo is too large. Please choose a smaller one.');
+          return;
+        }
         await saveUserPhoto(finalUri);
       }
     } catch (err) {
@@ -605,7 +614,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: PROFILE_PIC_QUALITY,
         base64: true,
       });
 
@@ -614,6 +623,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         const finalUri = asset.base64
           ? `data:image/jpeg;base64,${asset.base64}`
           : asset.uri;
+        if (finalUri.length > MAX_PROFILE_PIC_CHARS) {
+          showToast('⚠️ Photo is too large. Please choose a smaller one.');
+          return;
+        }
         await saveUserPhoto(finalUri);
       }
     } catch (err) {

@@ -519,8 +519,8 @@ export default function CardStatementsScreen({
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No statements yet for •••• {last4}</Text>
             <Text style={styles.emptySub}>
-              Bill payments and Cikka Mall purchases made with your {bankName} card will appear
-              here.
+              Only the bill payments and Cikka Mall purchases made with your {bankName} card will
+              appear here.
             </Text>
           </View>
         ) : (
