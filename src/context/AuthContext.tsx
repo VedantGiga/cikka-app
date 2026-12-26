@@ -34,7 +34,7 @@ interface AuthContextType {
     /** NONE | APPLIED | INVALID | NOT_ELIGIBLE */
     referralStatus?: string;
   }>;
-  updateUserProfile: (updates: Partial<User>) => Promise<void>;
+  updateUserProfile: (updates: Partial<User>) => Promise<boolean>;
   /** Re-fetches the profile from the server (e.g. to get the real referral code). */
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -195,8 +195,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           });
         }
       }
+      return true;
     } catch (err: any) {
       console.warn('[AuthContext] Backend profile update note:', err?.message);
+      return false;
     }
   }, []);
 
