@@ -117,6 +117,9 @@ function scheduleNavBarStyle(style: 'dark' | 'light', force = false): void {
   // Already applied: skip. Every native system-bar call can trigger an Android
   // window-insets relayout, which drops frames mid tab-switch animation.
   if (!force && hasInitializedBarLayout && lastScheduledStyle === style) return;
+  if (force) {
+    hasInitializedBarLayout = false;
+  }
   lastScheduledStyle = style;
 
   clearNavBarTimers();
@@ -191,7 +194,7 @@ if (Platform.OS === 'android') {
     // Re-apply only after a real resume, never during/just after the OS biometric prompt (its AppState
     // bursts made every restyle relayout the whole window).
     if (nextAppState === 'active' && !isSystemPromptBusy()) {
-      scheduleNavBarStyle(currentAppliedStyle, false);
+      scheduleNavBarStyle(currentAppliedStyle, true);
     }
   });
 }

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import {
+  LayoutChangeEvent,
   Modal as RNModal,
   ModalProps,
   Platform,
@@ -12,6 +13,7 @@ import {
   EdgeInsets,
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
+  useSafeAreaFrame,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
@@ -128,17 +130,48 @@ export function usePhoneViewport(): PhoneViewportState {
 export const PhoneViewportScaler: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const raw = useRNWindowDimensions();
   const rawInsets = useSafeAreaInsets();
+  const safeFrame = useSafeAreaFrame();
+  const [layoutSize, setLayoutSize] = useState<{ width: number; height: number } | null>(null);
+
+  const handleOuterLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width <= 0 || height <= 0) return;
+    setLayoutSize((prev) => {
+      if (prev && Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5) {
+        return prev;
+      }
+      return { width, height };
+    });
+  }, []);
+
+  // On Android devices with a 3-button / 2-button system navigation bar,
+  // Dimensions.get('window').height excludes the navigation bar even in edge-to-edge mode,
+  // whereas SafeAreaProvider / flex:1 root fills the full screen behind the translucent/transparent bar.
+  // Using SafeAreaFrame + onLayout ensures the scaled canvas always covers 100% of the screen
+  // with no black gap above the system navigation bar.
+  const effectiveWidth =
+    layoutSize && layoutSize.width > 0
+      ? layoutSize.width
+      : safeFrame.width > 0
+        ? safeFrame.width
+        : raw.width;
+  const effectiveHeight =
+    layoutSize && layoutSize.height > 0
+      ? layoutSize.height
+      : safeFrame.height > 0
+        ? safeFrame.height
+        : raw.height;
 
   const state = useMemo(
     () =>
       computeViewport(
-        raw.width,
-        raw.height,
+        effectiveWidth,
+        effectiveHeight,
         raw.scale,
         raw.fontScale,
         rawInsets || DEFAULT_INSETS
       ),
-    [raw.width, raw.height, raw.scale, raw.fontScale, rawInsets]
+    [effectiveWidth, effectiveHeight, raw.scale, raw.fontScale, rawInsets]
   );
 
   const scaledFrame = useMemo(
@@ -160,13 +193,8 @@ export const PhoneViewportScaler: React.FC<{ children: React.ReactNode }> = ({ c
   return (
     <PhoneViewportContext.Provider value={state}>
       <View
-        style={[
-          styles.outerShell,
-          {
-            width: state.realWidth,
-            height: state.realHeight,
-          },
-        ]}
+        style={styles.outerShell}
+        onLayout={handleOuterLayout}
       >
         <View
           style={{
@@ -199,17 +227,45 @@ export const PhoneModalScaler: React.FC<{ children: React.ReactNode }> = ({ chil
   const ctx = useContext(PhoneViewportContext);
   const raw = useRNWindowDimensions();
   const rawInsets = useSafeAreaInsets();
+  const safeFrame = useSafeAreaFrame();
+  const [layoutSize, setLayoutSize] = useState<{ width: number; height: number } | null>(null);
+
+  const handleModalLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width <= 0 || height <= 0) return;
+    setLayoutSize((prev) => {
+      if (prev && Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5) {
+        return prev;
+      }
+      return { width, height };
+    });
+  }, []);
 
   const state = useMemo(() => {
-    if (ctx) return ctx;
+    const w =
+      layoutSize && layoutSize.width > 0
+        ? layoutSize.width
+        : ctx
+          ? ctx.realWidth
+          : safeFrame.width > 0
+            ? safeFrame.width
+            : raw.width;
+    const h =
+      layoutSize && layoutSize.height > 0
+        ? layoutSize.height
+        : ctx
+          ? ctx.realHeight
+          : safeFrame.height > 0
+            ? safeFrame.height
+            : raw.height;
     return computeViewport(
-      raw.width,
-      raw.height,
-      raw.scale,
-      raw.fontScale,
+      w,
+      h,
+      ctx?.pixelRatio ?? raw.scale,
+      ctx?.fontScale ?? raw.fontScale,
       rawInsets || DEFAULT_INSETS
     );
-  }, [ctx, raw.width, raw.height, raw.scale, raw.fontScale, rawInsets]);
+  }, [ctx, layoutSize, safeFrame.width, safeFrame.height, raw.width, raw.height, raw.scale, raw.fontScale, rawInsets]);
 
   const scaledFrame = useMemo(
     () => ({ x: 0, y: 0, width: state.virtualWidth, height: state.virtualHeight }),
@@ -226,13 +282,8 @@ export const PhoneModalScaler: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <PhoneViewportContext.Provider value={state}>
       <View
-        style={[
-          styles.modalOuter,
-          {
-            width: state.realWidth,
-            height: state.realHeight,
-          },
-        ]}
+        style={styles.modalOuter}
+        onLayout={handleModalLayout}
         pointerEvents="box-none"
       >
         <View
@@ -276,6 +327,9 @@ export const ScaledModal: React.FC<ModalProps> = ({ children, ...props }) => {
 
 const styles = StyleSheet.create({
   outerShell: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
     overflow: 'hidden',
     backgroundColor: '#09090B',
     ...(Platform.OS === 'web' ? ({ flexShrink: 0 } as any) : null),
