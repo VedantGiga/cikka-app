@@ -1,4 +1,5 @@
 import { attachKycNameFromCard } from '@/api/kyc';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import { lookupCardIin, type CardIinInfo } from '@/api/cardIin';
 import { bankIdFromName } from '@/constants/cardArtLibrary';
 import { testCardArtFor } from '@/utils/cardBin';
@@ -185,10 +186,11 @@ export default function OnboardingCardScreen({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const keyboardAnim = useState(() => new Animated.Value(0))[0];
+  const vpScaleRef = useViewportScaleRef();
 
   useEffect(() => {
     const onKeyboardShow = (e: any) => {
-      const height = e?.endCoordinates?.height || 280;
+      const height = (e?.endCoordinates?.height || 280) / vpScaleRef.current;
       setKeyboardHeight(height);
       if (Platform.OS === 'android') {
         if (UIManager.setLayoutAnimationEnabledExperimental) {

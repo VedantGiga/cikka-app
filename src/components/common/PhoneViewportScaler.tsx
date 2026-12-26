@@ -119,6 +119,17 @@ export function useScaledWindowDimensions(): ScaledSize {
   };
 }
 
+/**
+ * Ref holding the current UI scale (1 on normal phones, <1 on narrow phones). Keyboard events report the keyboard
+ * height in real pixels, but inside the scaled canvas layout values are virtual units, so divide by this.
+ */
+export function useViewportScaleRef() {
+  const ctx = useContext(PhoneViewportContext);
+  const ref = React.useRef(1);
+  ref.current = ctx?.scale || 1;
+  return ref;
+}
+
 export function usePhoneViewport(): PhoneViewportState {
   const ctx = useContext(PhoneViewportContext);
   const raw = useRNWindowDimensions();

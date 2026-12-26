@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import { useRouter } from 'expo-router';
 import { useAppResumeGuard } from '@/utils/useAppResumeGuard';
 import {
@@ -468,12 +469,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   }, [panName, welcomePhone10]);
 
+  const vpScaleRef = useViewportScaleRef();
   // Keyboard listeners: shrink main hero cleanly & scroll focused field above keyboard (and shift modals)
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
       (e) => {
-        const h = e.endCoordinates.height;
+        const h = e.endCoordinates.height / vpScaleRef.current;
         currentKeyboardHeightRef.current = h;
         setCurrentKeyboardHeight(h);
         const shiftAmount = -Math.max(0, h - (Platform.OS === 'ios' ? 24 : 16));

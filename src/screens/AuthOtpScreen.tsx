@@ -1,4 +1,5 @@
 import { CikkaToastAlert } from '@/components/CikkaComponents';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSmsOtpAutofill, logSmsRetrieverHash } from '../hooks/useSmsOtpAutofill';
@@ -68,6 +69,7 @@ export default function AuthOtpScreen({
 
   // Keyboard elevation animation for Continue button
   const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
+  const vpScaleRef = useViewportScaleRef();
 
   const maskedPhone =
     phone.length >= 10
@@ -89,7 +91,7 @@ export default function AuthOtpScreen({
   // Keyboard show / hide listener to lift the Continue button above the keyboard
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
-      const keyboardHeight = e?.endCoordinates?.height || 280;
+      const keyboardHeight = (e?.endCoordinates?.height || 280) / vpScaleRef.current;
       const lift = Math.max(keyboardHeight - (Platform.OS === 'android' ? 0 : insets.bottom) + 8, 0);
       const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
 

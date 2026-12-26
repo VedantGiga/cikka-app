@@ -1,4 +1,5 @@
 import { CardShowcase } from '@/components/auth/CardShowcase';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import '@/utils/applyGlobalFont';
@@ -288,9 +289,10 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     });
   };
 
+  const vpScaleRef = useViewportScaleRef();
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
-      const keyboardHeight = e?.endCoordinates?.height || 300;
+      const keyboardHeight = (e?.endCoordinates?.height || 300) / vpScaleRef.current;
       // Lift the compact sheet cleanly above the software keyboard including the bottom T&C disclaimer line
       const lift = Math.max(keyboardHeight - (Platform.OS === 'android' ? 0 : insets.bottom) + 16, 0);
       const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
