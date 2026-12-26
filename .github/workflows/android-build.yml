@@ -59,6 +59,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Give Gradle more memory
+        # Free runners have ~7 GB RAM. Without this, lint ran out of Metaspace.
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError" >> ~/.gradle/gradle.properties
+          echo "org.gradle.daemon=false" >> ~/.gradle/gradle.properties
+
       - name: Build (local)
         run: |
           if [ "${{ inputs.profile }}" = "production" ]; then EXT=aab; else EXT=apk; fi

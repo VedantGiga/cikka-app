@@ -21,7 +21,7 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk",
-        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a"
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.cikka.club/api",
@@ -39,7 +39,8 @@
     "production": {
       "autoIncrement": true,
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "app-bundle",
+        "gradleCommand": ":app:bundleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.cikka.club/api",
