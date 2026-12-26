@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
-import { Stack, useRouter } from 'expo-router';
-import { Platform } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
+import { BackHandler, Platform } from 'react-native';
 import { cancelLegacyLocalDueReminders, subscribeToNotificationTaps } from '@/services/pushNotifications.service';
 import { routeNotificationData, trackNotificationOpened } from '@/utils/notificationNavigation';
 
 export default function MainLayout() {
   const isWeb = Platform.OS === 'web';
   const router = useRouter();
+  const segments = useSegments();
 
   useEffect(() => {
     void cancelLegacyLocalDueReminders();
@@ -18,6 +19,23 @@ export default function MainLayout() {
       routeNotificationData(router as any, { url, screen, params });
     });
   }, [router]);
+
+  // Never allow hardware back on a non-tab sub-screen to exit the app directly
+  // when there is no stack history (e.g. after router.replace or deep-link); return to Home instead.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const inTabs = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
+      if (inTabs) return false;
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      router.replace('/(main)/(tabs)/home' as any);
+      return true;
+    });
+    return () => sub.remove();
+  }, [router, segments]);
 
   return (
     <Stack

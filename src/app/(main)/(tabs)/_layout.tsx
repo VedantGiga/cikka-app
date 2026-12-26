@@ -2,9 +2,9 @@ import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import { MallSkeleton, markMallPlaceholderShown } from '../../../components/mall/MallSkeleton';
 import { prefetchMallCatalog } from '../../../hooks/useMallProducts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import React, { useState } from 'react';
-import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -240,6 +240,11 @@ function TabsLayoutInner() {
   const [mallRouteData, setMallRouteData] = useState<any>(null);
   const [rewardsRouteData, setRewardsRouteData] = useState<any>(null);
   const [profileRouteData, setProfileRouteData] = useState<any>(null);
+  const [showExitHint, setShowExitHint] = useState(false);
+  const lastHomeBackPressRef = React.useRef<number>(0);
+  const exitHintTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitHintOpacity = useSharedValue(0);
+  const insets = useSafeAreaInsets();
 
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
   const activeTabRef = React.useRef<MainTabName>(activeTab);
@@ -485,11 +490,40 @@ function TabsLayoutInner() {
     handleTabPress(target);
   }, [handleTabPress]);
 
-  // Android hardware back handler when (tabs) has an in-app back target.
-  // When on Home with no overlay open, leave BackHandler unregistered so Android
-  // predictive back-to-home gesture animates and exits the app smoothly.
+  const triggerExitHint = React.useCallback(() => {
+    if (exitHintTimerRef.current) {
+      clearTimeout(exitHintTimerRef.current);
+      exitHintTimerRef.current = null;
+    }
+    setShowExitHint(true);
+    exitHintOpacity.value = withTiming(1, { duration: 150 });
+    exitHintTimerRef.current = setTimeout(() => {
+      exitHintOpacity.value = withTiming(0, { duration: 180 });
+      setTimeout(() => {
+        setShowExitHint(false);
+      }, 190);
+      exitHintTimerRef.current = null;
+    }, 2000);
+  }, [exitHintOpacity]);
+
   React.useEffect(() => {
-    if (!isTabsFocused || (activeTab === 'home' && !isAddCardOpen)) return;
+    return () => {
+      if (exitHintTimerRef.current) {
+        clearTimeout(exitHintTimerRef.current);
+      }
+    };
+  }, []);
+
+  const exitHintStyle = useAnimatedStyle(() => ({
+    opacity: exitHintOpacity.value,
+    transform: [{ translateY: (1 - exitHintOpacity.value) * 8 }],
+  }));
+
+  // Android hardware back handler:
+  // - On any non-Home tab or overlay: return to the previous/Home screen (never exit directly).
+  // - On Home: first back shows "Tap again to exit"; second back within 2s exits the app.
+  React.useEffect(() => {
+    if (!isTabsFocused || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isTabsFocusedRef.current) return false;
       if (addCardOpenRef.current) {
@@ -509,10 +543,25 @@ function TabsLayoutInner() {
         handleTabPress('home');
         return true;
       }
-      return false;
+
+      const now = Date.now();
+      if (now - lastHomeBackPressRef.current < 2000) {
+        lastHomeBackPressRef.current = 0;
+        if (exitHintTimerRef.current) {
+          clearTimeout(exitHintTimerRef.current);
+          exitHintTimerRef.current = null;
+        }
+        setShowExitHint(false);
+        BackHandler.exitApp();
+        return true;
+      }
+
+      lastHomeBackPressRef.current = now;
+      triggerExitHint();
+      return true;
     });
     return () => sub.remove();
-  }, [isTabsFocused, activeTab, isAddCardOpen, handleProfileBack, handleTabPress]);
+  }, [isTabsFocused, handleProfileBack, handleTabPress, triggerExitHint]);
 
   const handleNavTabPress = React.useCallback((idx: number) => {
     handleTabPress(INDEX_TAB_MAP[idx] || 'home');
@@ -758,6 +807,19 @@ function TabsLayoutInner() {
         onTabPress={handleNavTabPress}
         onActionSelect={handleNavActionSelect}
       />
+
+      {showExitHint && (
+        <Reanimated.View
+          pointerEvents="none"
+          style={[
+            styles.exitHintToast,
+            { bottom: Math.max(insets.bottom + 18, 28) },
+            exitHintStyle,
+          ]}
+        >
+          <Text style={styles.exitHintText}>Tap again to exit</Text>
+        </Reanimated.View>
+      )}
     </View>
   );
 }
@@ -783,5 +845,26 @@ const styles = StyleSheet.create({
   },
   stageLayer: {
     ...StyleSheet.absoluteFillObject,
+  },
+  exitHintToast: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 9999,
+    backgroundColor: '#26282E',
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  exitHintText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500',
   },
 });
