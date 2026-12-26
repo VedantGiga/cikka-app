@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 /**
  * Android SMS Retriever auto-fill for the login OTP.
@@ -16,6 +16,8 @@ import { Platform } from 'react-native';
 export function useSmsOtpAutofill(onCode: (code: string) => void, enabled = true, digits = 6, restartKey = 0) {
   useEffect(() => {
     if (!enabled || Platform.OS !== 'android') return;
+    // Metro reports a throwing require() as a fatal red screen even inside try/catch, so check first.
+    if (!NativeModules.OtpVerify) return;
     let stopped = false;
     let module: typeof import('react-native-otp-verify') | null = null;
     try {
@@ -60,7 +62,7 @@ export function useSmsOtpAutofill(onCode: (code: string) => void, enabled = true
 
 /** Dev helper: prints this build's SMS Retriever hash (the value the SMS template must end with). */
 export async function logSmsRetrieverHash(): Promise<string[] | null> {
-  if (Platform.OS !== 'android') return null;
+  if (Platform.OS !== 'android' || !NativeModules.OtpVerify) return null;
   try {
     const { getHash } = require('react-native-otp-verify');
     const hashes: string[] = await getHash();
