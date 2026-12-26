@@ -1,4 +1,5 @@
 import AppVersionLabel from '@/components/common/AppVersionLabel';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -231,6 +232,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   const [isTyping, setIsTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
   const [searchVisible, setSearchVisible] = useState(false);
@@ -254,7 +256,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   // Sync Input Bar and Viewport with Mobile Soft Keyboard across Android & iOS
   useEffect(() => {
     const onShow = (e: any) => {
-      const kbH = e?.endCoordinates?.height || 0;
+      const kbH = (e?.endCoordinates?.height || 0) / vpScaleRef.current;
       setKeyboardHeight(kbH);
       keyboardHeightRef.current = kbH;
 

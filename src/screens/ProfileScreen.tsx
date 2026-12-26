@@ -1,4 +1,5 @@
 import { getAppVersionLabel } from '@/utils/appVersion';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import Reanimated, {
   Easing as ReanimatedEasing,
   runOnJS,
@@ -218,12 +219,13 @@ function SmoothDrawerModal({
   const sheetY = useSharedValue(SCREEN_HEIGHT || 750);
   const keyboardShiftY = useSharedValue(0);
   const [rendered, setRendered] = useState(visible);
+  const vpScaleRef = useViewportScaleRef();
 
   useEffect(() => {
     // Only listen while open — ~15 drawers are mounted on this screen.
     if (!visible) return;
     const handleKeyboardShow = (e: any) => {
-      const h = e?.endCoordinates?.height || 260;
+      const h = (e?.endCoordinates?.height || 260) / vpScaleRef.current;
       const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 160;
       keyboardShiftY.value = withTiming(h, {
         duration,

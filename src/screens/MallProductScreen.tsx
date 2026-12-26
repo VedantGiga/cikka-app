@@ -1532,7 +1532,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.8}>
                 <Polyline points="20 6 9 17 4 12" />
               </Svg>
-              <Text style={styles.addedToBagText}>Added to Bag • View Cart</Text>
+              <Text style={styles.addedToBagText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>Added to Bag • View Cart</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -2508,6 +2508,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
+    flexShrink: 1,
+    marginRight: 10,
   },
   pointsCoinIcon: {
     width: 28,
@@ -2533,6 +2535,7 @@ const styles = StyleSheet.create({
   },
   addToBagCTA: {
     height: 44,
+    flexShrink: 0,
     paddingHorizontal: 22,
     borderRadius: 22,
     backgroundColor: '#09090b',
@@ -2552,7 +2555,8 @@ const styles = StyleSheet.create({
   },
   addedToBagBtn: {
     height: 44,
-    paddingHorizontal: 22,
+    flexShrink: 1,
+    paddingHorizontal: 16,
     borderRadius: 22,
     backgroundColor: '#059669',
     flexDirection: 'row',
@@ -2565,6 +2569,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   addedToBagText: {
+    flexShrink: 1,
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',

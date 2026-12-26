@@ -1,4 +1,5 @@
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -204,6 +205,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
 
   type FocusFieldKey = 'name' | 'phone' | 'flatNo' | 'street' | 'city' | 'stateVal' | 'pincode';
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
   const keyboardHeightRef = useRef(0);
   const animatedKbPad = useState(() => new Animated.Value(0))[0];
   const focusedFieldRef = useRef<FocusFieldKey | null>(null);
@@ -379,7 +381,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
     let scrollTimer: ReturnType<typeof setTimeout> | null = null;
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
-      const reportedHeight = e.endCoordinates?.height || 0;
+      const reportedHeight = (e.endCoordinates?.height || 0) / vpScaleRef.current;
       const numericActive = isNumericField(focusedFieldRef.current);
       const androidBottomAllowance =
         Platform.OS === 'android'

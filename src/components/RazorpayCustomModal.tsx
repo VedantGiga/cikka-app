@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import {
   ActivityIndicator,
   Animated,
@@ -498,6 +499,7 @@ export const RazorpayCustomBridge = React.forwardRef<
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const [kbHeight, setKbHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
   const [overlayHeight, setOverlayHeight] = useState(0);
   const slideAnim = useRef(new Animated.Value(screenHeight || 844)).current;
   const cardScrollRef = useRef<ScrollView>(null);
@@ -509,7 +511,7 @@ export const RazorpayCustomBridge = React.forwardRef<
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const subShow = Keyboard.addListener(showEvt, (e) => {
-      setKbHeight(e?.endCoordinates?.height || 0);
+      setKbHeight((e?.endCoordinates?.height || 0) / vpScaleRef.current);
       setTimeout(() => cardScrollRef.current?.scrollToEnd({ animated: true }), 120);
     });
     const subHide = Keyboard.addListener(hideEvt, () => {

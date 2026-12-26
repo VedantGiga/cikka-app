@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import {
   ActivityIndicator,
   Keyboard,
@@ -105,12 +106,13 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
   const [statusText, setStatusText] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const s1 = Keyboard.addListener(showEvent, (e) => {
-      setKeyboardHeight(e.endCoordinates?.height || 0);
+      setKeyboardHeight((e.endCoordinates?.height || 0) / vpScaleRef.current);
     });
     const s2 = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);

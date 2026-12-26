@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, BackHandler, Keyboard, Platform, StyleSheet, Text, TouchableOpacity, TextInput, TouchableWithoutFeedback, View } from 'react-native';
@@ -39,6 +40,7 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
   // The sheet lives in a Modal that the OS does not resize for the keyboard, so lift it ourselves:
   // bottom padding follows the keyboard height, and the art banner collapses when the space left is tight.
   const [kbHeight, setKbHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
   const kb = useSharedValue(0);
   useEffect(() => {
     if (!visible) {
@@ -47,7 +49,7 @@ export function SaveCardOneTapSheet({ visible, bankName, last4, busy, error, onC
       return;
     }
     const show = (e: any) => {
-      const h = Math.round(e?.endCoordinates?.height || 0);
+      const h = Math.round((e?.endCoordinates?.height || 0) / vpScaleRef.current);
       setKbHeight(h);
       kb.value = withTiming(h, { duration: Platform.OS === 'ios' ? Math.round(e?.duration || 250) : 200, easing: OPEN_EASING });
     };

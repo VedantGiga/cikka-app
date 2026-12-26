@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import {
   StyleSheet,
   Text,
@@ -70,6 +71,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState<boolean>(false);
   const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+  const vpScaleRef = useViewportScaleRef();
   const [isInputFocused, setIsInputFocused] = useState<boolean>(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const textInputRef = useRef<TextInput>(null);
@@ -81,7 +83,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
       setKeyboardVisible(true);
-      const kh = e.endCoordinates ? e.endCoordinates.height : 260;
+      const kh = (e.endCoordinates ? e.endCoordinates.height : 260) / vpScaleRef.current;
       setKeyboardHeight(kh);
       later(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });

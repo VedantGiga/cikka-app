@@ -2,6 +2,7 @@
  * Complete Profile — collects email, address and (optionally) an alternate number.
  * All completion state, reward figures, and boost labels come strictly from the production API.
  */
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import { isApiError } from '@/api/client';
 import {
   getProfileCompletion,
@@ -199,6 +200,7 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
   const [altBusy, setAltBusy] = useState(false);
   const [altError, setAltError] = useState<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const vpScaleRef = useViewportScaleRef();
 
   const scrollRef = useRef<ScrollView>(null);
   const emailInputRef = useRef<TextInput>(null);
@@ -223,7 +225,7 @@ export default function CompleteProfileScreen({ onNavigate, onBack }: CompletePr
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvent, (e) => {
-      const h = e?.endCoordinates?.height || 0;
+      const h = (e?.endCoordinates?.height || 0) / vpScaleRef.current;
       setKeyboardHeight(h);
       if (openRef.current) {
         setTimeout(() => scrollOpenFieldIntoView(openRef.current), 60);

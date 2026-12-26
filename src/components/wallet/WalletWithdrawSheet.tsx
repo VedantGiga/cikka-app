@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useViewportScaleRef } from '@/components/common/PhoneViewportScaler';
 import {
   ActivityIndicator,
   Keyboard,
@@ -91,6 +92,7 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
 
   const slideY = useSharedValue(520);
   const keyboardHeight = useSharedValue(0);
+  const vpScaleRef = useViewportScaleRef();
   const backdropOpacity = useSharedValue(0);
   const ringScale = useSharedValue(0.4);
   const ringOpacity = useSharedValue(0);
@@ -103,7 +105,7 @@ export const WalletWithdrawSheet = React.memo(function WalletWithdrawSheet({
     }
     const openEase = Easing.bezier(0.22, 1, 0.36, 1);
     const show = (e: any) => {
-      const h = Math.max(0, Math.round(e?.endCoordinates?.height || 0));
+      const h = Math.max(0, Math.round((e?.endCoordinates?.height || 0) / vpScaleRef.current));
       keyboardHeight.value = withTiming(h, {
         duration: Platform.OS === 'ios' ? Math.round(e?.duration || 250) : 200,
         easing: openEase,
