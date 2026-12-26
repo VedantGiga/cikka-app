@@ -751,9 +751,9 @@ function TabsLayoutInner() {
         )}
       </View>
 
-      {/* Global Floating Bottom Navigation Dock Bar — kept mounted so Home -> Pay/Mall/Rewards glides up identically to Rewards coupon back */}
+      {/* Global Floating Bottom Navigation Dock Bar — kept mounted so Home -> Pay/Mall/Rewards and sub-route returns glide smoothly */}
       <ManagedFloatingBottomNav
-        hidden={activeTab === 'home' || activeTab === 'profile' || isAddCardOpen}
+        hidden={!isTabsFocused || activeTab === 'home' || activeTab === 'profile' || isAddCardOpen}
         activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
         onTabPress={handleNavTabPress}
         onActionSelect={handleNavActionSelect}
