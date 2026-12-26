@@ -43,7 +43,7 @@ export const STORAGE_BASE_KEYS = {
  * does not have to be re-downloaded needlessly.
  */
 export const PRESERVED_PUBLIC_CACHE_KEYS = [
-  '@cikka_mall_live_products_cache_v3',
+  '@cikka_mall_live_products_cache_v4',
   '@cikka_mall_cache_timestamp_v3',
 ] as const;
 

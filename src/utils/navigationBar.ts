@@ -1,5 +1,6 @@
 import * as NavigationBar from 'expo-navigation-bar';
 import { useEffect } from 'react';
+import { isSystemPromptBusy } from './systemPromptGate';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 
 /**
@@ -116,6 +117,9 @@ function scheduleNavBarStyle(style: 'dark' | 'light', force = false): void {
   // Already applied: skip. Every native system-bar call can trigger an Android
   // window-insets relayout, which drops frames mid tab-switch animation.
   if (!force && hasInitializedBarLayout && lastScheduledStyle === style) return;
+  if (force) {
+    hasInitializedBarLayout = false;
+  }
   lastScheduledStyle = style;
 
   clearNavBarTimers();
@@ -187,7 +191,9 @@ export function useAdaptiveAndroidNavBar(screenOrTheme?: string | boolean): void
 // Global AppState listener to re-apply transparent navigation bar when returning from background
 if (Platform.OS === 'android') {
   AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-    if (nextAppState === 'active') {
+    // Re-apply only after a real resume, never during/just after the OS biometric prompt (its AppState
+    // bursts made every restyle relayout the whole window).
+    if (nextAppState === 'active' && !isSystemPromptBusy()) {
       scheduleNavBarStyle(currentAppliedStyle, true);
     }
   });

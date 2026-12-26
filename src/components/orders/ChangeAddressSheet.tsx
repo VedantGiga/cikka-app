@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, isApiError } from '@/api/client';
 import { UserAddressItem, useAddress } from '@/context/AddressContext';
 
@@ -29,6 +30,7 @@ const lineOf = (a: UserAddressItem) =>
 export const ChangeAddressSheet: React.FC<Props> = ({
   visible, orderId, currentAddress, onClose, onChanged, onAddNewAddress, onContactSupport,
 }) => {
+  const insets = useSafeAreaInsets();
   const { addresses, refreshAddresses } = useAddress() as any;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -78,7 +80,7 @@ export const ChangeAddressSheet: React.FC<Props> = ({
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 20 }]}>
         <View style={styles.handle} />
         <Text style={styles.title}>Change delivery address</Text>
         <Text style={styles.sub}>

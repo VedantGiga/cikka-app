@@ -10,13 +10,14 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Keyboard,
   Animated,
   Easing,
 } from 'react-native';
 import {
-  ScaledKeyboardAvoidingView as KeyboardAvoidingView,
-  ScaledModal as Modal,
   useScaledWindowDimensions as useWindowDimensions,
+  ScaledModal as Modal,
+  usePhoneViewport,
 } from '@/components/common/PhoneViewportScaler';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
@@ -77,6 +78,38 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
   const blurDropAnim = useState(() => new Animated.Value(-SCREEN_HEIGHT))[0];
   const blurOpacityAnim = useState(() => new Animated.Value(0))[0];
   const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
+
+  // Keyboard handling (same approach as the checkout "add new card" sheet): lift the whole sheet by the
+  // keyboard height with a native-driven animation, and cap its height so the form stays reachable.
+  const { scale: viewportScale } = usePhoneViewport();
+  const [kbHeight, setKbHeight] = useState(0);
+  const [overlayHeight, setOverlayHeight] = useState(0);
+  const kbLiftAnim = useState(() => new Animated.Value(0))[0];
+  const bodyScrollRef = useRef<ScrollView>(null);
+  const kbVirtual = kbHeight / (viewportScale || 1);
+  // If the OS already resized the window for the keyboard (adjustResize), don't lift a second time.
+  const windowResized = kbVirtual > 0 && overlayHeight > 0 && overlayHeight < SCREEN_HEIGHT - kbVirtual / 2;
+  const kbLift = kbVirtual > 0 && !windowResized ? kbVirtual : 0;
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvt, (e) => {
+      setKbHeight(e?.endCoordinates?.height || 0);
+      setTimeout(() => bodyScrollRef.current?.scrollToEnd({ animated: true }), 140);
+    });
+    const subHide = Keyboard.addListener(hideEvt, () => setKbHeight(0));
+    return () => { subShow.remove(); subHide.remove(); };
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(kbLiftAnim, {
+      toValue: -kbLift,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [kbLift, kbLiftAnim]);
 
   useEffect(() => {
     if (visible) {
@@ -321,7 +354,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
       onRequestClose={handleClose}
       statusBarTranslucent
     >
-      <View style={styles.modalOverlay}>
+      <View style={styles.modalOverlay} onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}>
         {/* Top-Down Dropping Blur Backdrop */}
         <Animated.View
           style={[
@@ -343,14 +376,12 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
         </Animated.View>
 
         {/* Luxury White Bottom Sheet */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardContainer}
-        >
+        <View style={styles.keyboardContainer}>
           <Animated.View
             style={[
               styles.sheetContainer,
-              { transform: [{ translateY: sheetAnim }] },
+              kbVirtual > 0 ? { maxHeight: Math.max(280, (windowResized ? overlayHeight : SCREEN_HEIGHT - kbLift) - Math.max(insets.top, 24) - 8) } : null,
+              { transform: [{ translateY: Animated.add(sheetAnim, kbLiftAnim) }] },
             ]}
           >
             <View style={styles.dragHandle} />
@@ -375,7 +406,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            <ScrollView ref={bodyScrollRef} style={styles.scrollBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {/* Product Snapshot */}
               <View style={styles.productSnapshotRow}>
                 {productImage ? (
@@ -525,7 +556,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
               <View style={{ height: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }} />
             </ScrollView>
           </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );

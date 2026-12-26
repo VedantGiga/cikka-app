@@ -586,7 +586,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
               activeOpacity={1}
               onPress={() => setShowTopicPicker(false)}
             >
-              <BottomSlideSheet visible={showTopicPicker} style={styles.modalContent}>
+              <BottomSlideSheet visible={showTopicPicker} style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
                 <View style={styles.modalHeader}>
                   <Text style={styles.modalTitle}>Select Issue Topic</Text>
                   <TouchableOpacity accessibilityLabel="Close"

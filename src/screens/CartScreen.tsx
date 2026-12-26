@@ -520,10 +520,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                               <Text style={styles.similarBrand} numberOfLines={1}>
                                 {sim.brand?.toUpperCase() || 'OFFICIAL'}
                               </Text>
-                              <View style={styles.similarRatingWrap}>
+                              <View style={[styles.similarRatingWrap, !(Number((sim as any).reviews) > 0) && { display: 'none' }]}>
                                 <Text style={styles.similarStar}>★</Text>
                                 <Text style={styles.similarRatingScore}>
-                                  {sim.rating ? Number(sim.rating).toFixed(1) : '4.9'}
+                                  {sim.rating ? Number(sim.rating).toFixed(1) : ''}
                                 </Text>
                               </View>
                             </View>

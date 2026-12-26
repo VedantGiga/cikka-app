@@ -18,6 +18,7 @@ import {
   FlatList,
   TouchableWithoutFeedback,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScaledWindowDimensions as useWindowDimensions, ScaledModal as Modal } from '@/components/common/PhoneViewportScaler';
 import { Image } from 'expo-image';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
@@ -130,9 +131,9 @@ const MallCategoryProductCard = React.memo(({
             <Text style={styles.cardBrandText} numberOfLines={1}>
               {item.brand?.toUpperCase() || 'OFFICIAL'}
             </Text>
-            <View style={styles.cardRatingWrap}>
+            <View style={[styles.cardRatingWrap, !(Number(item.reviews) > 0) && { display: 'none' }]}>
               <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{Number(item.rating || 4.9).toFixed(1)}</Text>
+              <Text style={styles.cardRatingScore}>{Number(item.rating || 0).toFixed(1)}</Text>
             </View>
           </View>
 
@@ -171,6 +172,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   useRewardsConfig(); // re-render when the dashboard publishes new reward settings
   useAdaptiveAndroidNavBar('light');
   const { width: windowWidth } = useWindowDimensions();
+  const bottomInset = useSafeAreaInsets().bottom;
   const sanitizeParam = (val: any): string | undefined => {
     if (val === undefined || val === null) return undefined;
     if (Array.isArray(val)) return sanitizeParam(val[0]);
@@ -780,7 +782,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
-        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 + Math.max(bottomInset, 12) }} /> : null}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}

@@ -23,6 +23,8 @@ interface CikkaPayFlightControlsProps {
   onStatement: () => void;
   onCardArt: () => void;
   cardArtLabel?: string;
+  /** Small attention badge on the Card art button (e.g. "1" for the first onboarded card). */
+  cardArtBadge?: string;
   onRemoveCard?: () => void;
   canRemoveCard?: boolean;
   onClose?: () => void;
@@ -66,6 +68,7 @@ export function CikkaPayFlightControls({
   onStatement,
   onCardArt,
   cardArtLabel = 'Add Card Art',
+  cardArtBadge,
   onRemoveCard,
   canRemoveCard = true,
   progressAnim,
@@ -365,6 +368,11 @@ export function CikkaPayFlightControls({
               { width: circleSize, height: circleSize, borderRadius: circleSize / 2 },
             ]}
           >
+            {cardArtBadge ? (
+              <View style={styles.artBadge} pointerEvents="none">
+                <Text style={styles.artBadgeText}>{cardArtBadge}</Text>
+              </View>
+            ) : null}
             <LinearGradient
               colors={['#8B5CF6', '#A855F7', '#F59E0B', '#F97316', '#EF4444']}
               locations={[0, 0.24, 0.56, 0.78, 1]}
@@ -630,6 +638,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 8,
   },
+  artBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    zIndex: 5,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    backgroundColor: '#EF4444',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  artBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', lineHeight: 13, includeFontPadding: false },
   artGradientRing: {
     alignItems: 'center',
     justifyContent: 'center',

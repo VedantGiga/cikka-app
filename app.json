@@ -17,6 +17,8 @@
       "supportsTablet": true,
       "associatedDomains": [
         "applinks:cikka.club",
+        "applinks:www.cikka.club",
+        "applinks:cikka.club",
         "applinks:www.cikka.club"
       ],
       "infoPlist": {
@@ -30,12 +32,45 @@
           "paytmmp",
           "upi",
           "gpay",
+          "bhim",
+          "tez",
+          "phonepe",
+          "paytmmp",
+          "upi",
+          "gpay",
           "bhim"
         ]
       },
       "requireFullScreen": true,
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "0A2A.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
+          },
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
             "NSPrivacyAccessedAPITypeReasons": [
@@ -139,13 +174,95 @@
             "BROWSABLE",
             "DEFAULT"
           ]
+        },
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/mall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/cikkamall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewards"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewardstore"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/gift-cards"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/mall"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/cikkamall"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/rewards"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/rewardstore"
+            },
+            {
+              "scheme": "https",
+              "host": "www.cikka.club",
+              "pathPrefix": "/gift-cards"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "permissions": [
         "CAMERA",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "blockedPermissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_CONTACTS",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_SMS",
+        "RECEIVE_SMS",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "READ_CONTACTS",
@@ -248,6 +365,12 @@
         "projectId": "78340aa3-d896-4628-ab61-3a9f53bff5f7"
       }
     },
-    "owner": "vedant_6691"
+    "owner": "vedant_6691",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/78340aa3-d896-4628-ab61-3a9f53bff5f7"
+    }
   }
 }

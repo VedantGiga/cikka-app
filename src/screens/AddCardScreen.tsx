@@ -286,16 +286,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const showSub = Keyboard.addListener(showEvent, (e) => {
+    const showSub = Keyboard.addListener(showEvent, () => {
       isKeyboardOpenRef.current = true;
-      setKeyboardHeight(e.endCoordinates.height);
-      animateSheetExpansion(true);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
       isKeyboardOpenRef.current = false;
-      setKeyboardHeight(0);
-      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
-      animateSheetExpansion(false);
       if (closePendingRef.current) {
         finishClose();
       }
@@ -307,11 +302,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     };
   }, []);
 
-  const handleInputFocus = (offsetY: number) => {
-    animateSheetExpansion(true);
-    later(() => {
-      sheetScrollRef.current?.scrollTo({ y: offsetY, animated: true });
-    }, 60);
+  const handleInputFocus = (_offsetY: number) => {
+    // Keep the white sheet stationary when the keyboard opens.
   };
 
   // Card continuous float and metallic sheen sweep
@@ -777,7 +769,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         </View>
 
         {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
-        <View style={[styles.stageViewAddCard, { paddingTop: topPadding + 4 }]}>
+        <View style={[styles.stageViewAddCard, { paddingTop: topPadding + 4, paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
           <Animated.View
             style={[
               styles.addCardTopBar,
@@ -914,11 +906,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 28 },
+            { paddingBottom: 28 + Math.max(insets.bottom, 12) },
           ]}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={keyboardHeight > 0 && !isDraggingSheet}
-          bounces={keyboardHeight > 0}
+          scrollEnabled={false}
+          bounces={false}
           overScrollMode="never"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -1018,7 +1010,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             ) : null}
 
             <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 12, color: '#71717A', textAlign: 'center', marginBottom: 10 }}>
-              Your full number is never stored. Only the last 4 digits stay.
+              No CVV. No PIN. Just your card number to fetch bills.
             </Text>
             {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity

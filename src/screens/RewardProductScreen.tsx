@@ -117,7 +117,7 @@ const mapMallProductToRewardItem = (p: MallProduct) => {
     pointsSaved,
     boostPercent,
     cash: '₹0 CASH',
-    rating: p.rating || 5,
+    rating: Number(p.reviews) > 0 ? p.rating || 0 : 0,
     desc: p.description || DEFAULT_ITEM.desc,
     images: p.images && p.images.length > 0 ? p.images : [p.image || DEFAULT_ITEM.images[0]],
     colors:

@@ -1,7 +1,9 @@
 import { attachKycNameFromCard } from '@/api/kyc';
-import { testCardForBankLast4 } from '@/utils/cardBin';
+import { lookupCardIin, type CardIinInfo } from '@/api/cardIin';
+import { bankIdFromName } from '@/constants/cardArtLibrary';
+import { testCardArtFor } from '@/utils/cardBin';
 import { presetArtKey, savePresetArt } from '@/components/card/LifestyleCardArt';
-import { BANK_IMAGE_MAP, BankItem, BankPickerModal } from '@/components/home/BankPickerModal';
+import { BANK_IMAGE_MAP, BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
@@ -15,7 +17,7 @@ import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard, ShieldCheck } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -67,19 +69,61 @@ export default function OnboardingCardScreen({
   const { cards, addCard } = useCards();
   const { user, updateUserProfile } = useAuth();
 
-  // Zero PCI-DSS scope: the user picks their BANK and types only the LAST 4 DIGITS.
-  // The full card number is never asked for or handled. The bank selects the BBPS biller.
-  const [pickedBank, setPickedBank] = useState<BankItem | null>(null);
-  const [last4, setLast4] = useState('');
-  const [bankPickerVisible, setBankPickerVisible] = useState(false);
-  const formComplete = Boolean(pickedBank) && /^\d{4}$/.test(last4);
+  // The user types the full card number so the bank can be detected (no bank selector). PCI: the full number
+  // stays in this component's memory only. Only the first 8 digits (the IIN) are sent for the bank lookup;
+  // only the last 4 digits are used from here on. It is never stored, logged or sent anywhere else.
+  const [cardNumber, setCardNumber] = useState('');
+  const [iinState, setIinState] = useState<{ prefix: string; status: 'loading' | 'ok' | 'not_found' | 'unavailable'; info?: CardIinInfo } | null>(null);
+  const digits = cardNumber.replace(/\D/g, '');
+  const fullLength = /^3[47]/.test(digits) ? 15 : 16;
+  const numberComplete = digits.length === fullLength;
+  const last4 = numberComplete ? digits.slice(-4) : '';
+  // The bank shows as soon as 6 digits are typed (refined at 8), not only once the number is complete.
+  const iinPrefix = digits.length >= 8 ? digits.slice(0, 8) : digits.length >= 6 ? digits.slice(0, 6) : null;
+  // Keep showing the 6-digit result while the 8-digit one loads (no flicker); drop it once the typed digits no longer match.
+  const iinCurrent = iinState && digits.startsWith(iinState.prefix) ? iinState : null;
+  // Test cards (allow-listed accounts only) are recognised on the device.
+  const testCard = numberComplete ? testCardArtFor(digits) : undefined;
+  const pickedBank: BankItem | null = useMemo(() => {
+    if (testCard) {
+      const norm = (v: string) => v.toLowerCase().replace(/bank|card|ltd|limited|[^a-z0-9]/g, '');
+      return CIKKA_BANKS.find((b) => norm(b.name) === norm(testCard.bankName)) || null;
+    }
+    if (iinCurrent?.status !== 'ok' || !iinCurrent.info) return null;
+    const id = iinCurrent.info.bankId || bankIdFromName(iinCurrent.info.issuerName);
+    return (id && CIKKA_BANKS.find((b) => b.id === id)) || null;
+  }, [iinCurrent, testCard]);
+  const formComplete = Boolean(pickedBank) && numberComplete;
   const selectedBank: BankItem = pickedBank || {
     id: 'other',
-    name: 'Select your bank',
+    name: '',
     network: 'VISA',
     bgGradient: NEUTRAL_CARD_GRADIENT,
     logoComponent: <CreditCard size={18} color="#FFFFFF" />,
   };
+  useEffect(() => {
+    if (!iinPrefix || testCardArtFor(digits)) return;
+    let alive = true;
+    setIinState((prev) => (prev && prev.status === 'ok' && iinPrefix.startsWith(prev.prefix) ? prev : { prefix: iinPrefix, status: 'loading' }));
+    const t = setTimeout(() => {
+      (async () => {
+        let r = await lookupCardIin(iinPrefix);
+        // Some issuers are only registered with a 6-digit IIN: retry with the first 6 digits.
+        if (r.status !== 'ok' && iinPrefix.length > 6) {
+          const r6 = await lookupCardIin(iinPrefix.slice(0, 6));
+          if (r6.status === 'ok' || r.status === 'unavailable') r = r6;
+        }
+        if (!alive) return;
+        if (r.status === 'ok') {
+          setIinState({ prefix: iinPrefix, status: 'ok', info: r.info });
+        } else {
+          // A failed 8-digit refinement must not wipe a good 6-digit result.
+          setIinState((prev) => (prev && prev.status === 'ok' && iinPrefix.startsWith(prev.prefix) ? prev : { prefix: iinPrefix, status: r.status }));
+        }
+      })();
+    }, 100);
+    return () => { alive = false; clearTimeout(t); };
+  }, [iinPrefix]);
   const expiry = '';
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
@@ -402,7 +446,11 @@ export default function OnboardingCardScreen({
         ...(extra || {}),
       });
       // Remember on this device that the mandatory first card is done, so a reload never re-forces it.
-      if (user?.id) AsyncStorage.setItem('onboarding_card_done:' + user.id, '1').catch(() => {});
+      if (user?.id) AsyncStorage.setItem('onboarding_card_done:' + user.id, '1').catch(() => { });
+      // No card art is picked during onboarding. Remember this first card so Cikka Pay puts a "1" on its Card Art button.
+      if (user?.id && !cardArtRef.current) {
+        AsyncStorage.setItem('first_card_art_hint:' + user.id, presetArtKey({ bankName: selectedBank.name, name: selectedBank.name, last4 })).catch(() => { });
+      }
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsSubmitting(false);
@@ -480,9 +528,9 @@ export default function OnboardingCardScreen({
     }, LINKING_DEADLINE_MS);
 
     // Test cards (allow-listed test accounts only): no Setu fetch; the animation plays and the card is added.
-    const testCard = testCardForBankLast4(selectedBank.name, cleanLast4);
-    if (testCard) cardArtRef.current = testCard.art;
-    if (cardArtRef.current) {
+    // No card art is applied in onboarding, test cards included: the card is added without a bill and its art is
+    // chosen later in Cikka Pay (Card Art), like every other first card.
+    if (testCard) {
       finishCardAddition();
       return;
     }
@@ -798,57 +846,54 @@ export default function OnboardingCardScreen({
               { opacity: entranceAnim, transform: [{ translateY: formTranslateY }] },
             ]}
           >
-            {/* 1. Bank (selects the BBPS biller) */}
-            <TouchableOpacity
-              style={styles.bankPickerBtn}
-              activeOpacity={0.85}
-              onPress={() => {
-                Keyboard.dismiss();
-                setBankPickerVisible(true);
-              }}
-            >
-              <View style={styles.bankPickerLeft}>
-                {pickedBank && (
-                  <View style={styles.bankPickerLogoBox}>
-                    {pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id] ? (
-                      <Image source={pickedBank.logoSource || BANK_IMAGE_MAP[pickedBank.id]} style={styles.bankPickerLogoImg} resizeMode="contain" />
-                    ) : (
-                      pickedBank.logoComponent || <CreditCard size={16} color="#FFFFFF" />
-                    )}
-                  </View>
-                )}
-                <Text style={styles.bankPickerName} numberOfLines={1}>
-                  {pickedBank ? pickedBank.name : 'Select your bank'}
-                </Text>
-              </View>
-              <View style={styles.bankPickerRight}>
-                <Text style={styles.changeText}>{pickedBank ? 'Change' : 'Choose'}</Text>
-              </View>
-            </TouchableOpacity>
-
-            {/* 2. Last 4 digits only */}
+            {/* 1. Card number: the bank is detected from it (no bank selector) */}
             <View style={styles.maskedInputBox}>
-              <Text style={styles.dotsMask}>•••• •••• ••••</Text>
               <TextInput
                 ref={last4Ref}
-                value={last4}
-                onChangeText={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
-                placeholder="Last 4 digits"
+                value={digits.replace(/(\d{4})(?=\d)/g, '$1 ')}
+                onChangeText={(t) => setCardNumber(t.replace(/\D/g, '').slice(0, 16))}
+                placeholder="Card number"
                 placeholderTextColor="#52525B"
                 keyboardType="number-pad"
                 autoComplete="off"
                 textContentType="none"
                 importantForAutofill="noExcludeDescendants"
-                maxLength={4}
+                maxLength={19}
                 style={styles.last4TextInput}
                 returnKeyType="done"
                 onSubmitEditing={handleSubmit}
                 onFocus={() => handleFieldFocus('last4')}
                 onBlur={() => setFocusedField(null)}
+                editable={!isSubmitting && !isFetchingBill}
               />
             </View>
+            {digits.length >= 6 ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.detectText,
+                  pickedBank
+                    ? styles.detectOk
+                    : iinCurrent && iinCurrent.status !== 'loading' && iinCurrent.status !== 'ok'
+                      ? styles.detectBad
+                      : null,
+                ]}
+              >
+                {pickedBank
+                  ? `${pickedBank.name} detected`
+                  : iinCurrent?.status === 'loading'
+                    ? 'Detecting your bank…'
+                    : iinCurrent?.status === 'ok'
+                      ? (iinCurrent.info?.issuerName ? `${iinCurrent.info.issuerName} isn't supported yet` : "This bank isn't supported yet")
+                      : iinCurrent?.status === 'not_found'
+                        ? "We couldn't recognise this card number"
+                        : iinCurrent?.status === 'unavailable'
+                          ? "Couldn't detect the bank. Check your connection"
+                          : ''}
+              </Text>
+            ) : null}
 
-            {/* 3. Primary Action Button */}
+            {/* 2. Primary Action Button */}
             <TouchableOpacity
               style={[
                 styles.submitBtn,
@@ -882,7 +927,7 @@ export default function OnboardingCardScreen({
             <View style={styles.safeguardRow}>
               <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
               <Text style={styles.safeguardText}>
-                We only need your bank and last 4 digits. By continuing, you allow Cikka to fetch this card's bill once every billing cycle and remind you before it is due.
+                No CVV. No PIN. Just your card number to fetch bills.
               </Text>
             </View>
           </Animated.View>
@@ -891,18 +936,6 @@ export default function OnboardingCardScreen({
 
 
       {/* Duplicate Card Warning Modal */}
-      <BankPickerModal
-        visible={bankPickerVisible}
-        selectedBankId={pickedBank?.id || ''}
-        closeOnSelect
-        onSelectBank={(bank) => {
-          setPickedBank(bank);
-          setBankPickerVisible(false);
-          later(() => last4Ref.current?.focus(), 250);
-        }}
-        onClose={() => setBankPickerVisible(false)}
-      />
-
       <CardDuplicateModal
         visible={duplicateModalVisible}
         onClose={() => setDuplicateModalVisible(false)}
@@ -1215,6 +1248,9 @@ const styles = StyleSheet.create({
     color: '#52525B',
     letterSpacing: 2,
   },
+  detectText: { width: '100%', fontSize: 12, color: '#A1A1AA', marginTop: -6, marginBottom: 2, paddingHorizontal: 4 },
+  detectOk: { color: '#4ADE80' },
+  detectBad: { color: '#F87171' },
   last4TextInput: {
     flex: 1,
     height: '100%',

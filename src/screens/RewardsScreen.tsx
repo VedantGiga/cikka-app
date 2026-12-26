@@ -122,7 +122,7 @@ const RewardProductCard = React.memo(({
           <View style={[styles.cardBottomMeta, isTablet && { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16 }]}>
             <View style={styles.cardMetaTopRow}>
               <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(10 * rScale) }]} numberOfLines={1}>{item.cat}</Text>
-              <View style={styles.cardRatingPill}>
+              <View style={[styles.cardRatingPill, !item.rating && { display: 'none' }]}>
                 <CikkaIcon name="Star" color="#FBBF24" size={isTablet ? 13 : 11} />
                 <Text style={[styles.cardRatingText, isTablet && { fontSize: Math.round(10.5 * rScale) }]}>{item.rating}</Text>
               </View>
@@ -230,7 +230,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         ptsNum: points,
         mrpPrice: p.price,
         isSpecialSeller: isSpecial,
-        rating: p.rating || 5,
+        rating: Number(p.reviews) > 0 ? p.rating || 0 : 0,
         desc: p.description || '',
         image: p.image,
         images: p.images && p.images.length > 0 ? p.images : [p.image],

@@ -10,6 +10,7 @@
  * synchronously, so every screen follows the dashboard without per-screen changes.
  * The backend stays authoritative for what is actually credited.
  */
+import { isSystemPromptBusy } from '@/utils/systemPromptGate';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
@@ -213,6 +214,7 @@ export function startRewardsConfigSync(): () => void {
   let poll: ReturnType<typeof setInterval> | null = setInterval(() => refreshRewardsConfig(), POLL_MS);
   const sub = AppState.addEventListener('change', (state) => {
     if (state === 'active') {
+      if (isSystemPromptBusy()) return;
       refreshRewardsConfig(true);
       if (!poll) poll = setInterval(() => refreshRewardsConfig(), POLL_MS);
     } else if (poll) {

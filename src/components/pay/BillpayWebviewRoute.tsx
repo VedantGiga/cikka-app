@@ -3,7 +3,7 @@ import { getSetuCategoryName } from '@/constants/billpayCategories';
 import BillpayWebviewScreen from '@/screens/BillpayWebviewScreen';
 import { setGlobalLastActiveTab } from '@/utils/activeTabState';
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
-import { handleMainNavigate, navigateToMainTab } from '@/utils/mainNavigation';
+import { exitFlowToMainTab, handleMainNavigate } from '@/utils/mainNavigation';
 import { useRouter } from 'expo-router';
 import React, { useCallback } from 'react';
 
@@ -44,8 +44,14 @@ export default function BillpayWebviewRoute({
   const handleClose = useCallback(() => {
     // A payment or complaint may have happened inside Setu: let history screens refresh.
     notifyBillpayClosed();
+    // Switch the tabs layout to Pay NOW, while this (white) screen still covers it, so the Pay tab
+    // is already drawn underneath. Popping straight away revealed an empty dark layer for a moment.
     setGlobalLastActiveTab('pay');
-    navigateToMainTab(router, 'pay');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTimeout(() => exitFlowToMainTab(router, 'pay'), 40);
+      });
+    });
   }, [router]);
 
   const handleNavigate = useCallback(

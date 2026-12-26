@@ -209,7 +209,13 @@ function RootSecurityWrapper() {
       >
         <Stack.Screen name="index" options={{ animation: 'none' }} />
         <Stack.Screen name="(auth)" options={{ animation: 'none' }} />
-        <Stack.Screen name="(main)" options={{ animation: 'none' }} />
+        <Stack.Screen
+          name="(main)"
+          options={{
+            animation: 'none',
+            contentStyle: { backgroundColor: '#FFFFFF', width: '100%', flex: 1 },
+          }}
+        />
       </Stack>
 
       {/* Cold-Launch Native Biometric / Device Lock Overlay */}

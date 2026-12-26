@@ -391,7 +391,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
       {/* ── SCROLLABLE LIST ── */}
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 16 + Math.max(insets.bottom, 12) }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchOrders(true)} tintColor="#7c3aed" />}
       >
@@ -543,7 +543,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
           inModal
           onPress={() => setSelectedOrderForTracking(null)}
         />
-        <BottomSlideSheet visible={Boolean(selectedOrderForTracking)} style={styles.modalSheetContainer}>
+        <BottomSlideSheet visible={Boolean(selectedOrderForTracking)} style={[styles.modalSheetContainer, { paddingBottom: Math.max(insets.bottom, 12) + 16 }]}>
           <View style={styles.modalDragHandle} />
 
           <View style={styles.modalHeader}>

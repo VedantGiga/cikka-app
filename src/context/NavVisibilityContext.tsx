@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useMemo } from 'react';
 import { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
-import { Easing, SharedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Easing, SharedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 /**
  * PERF: UI-thread driver for the floating nav's show/hide animation.
@@ -21,11 +21,13 @@ export interface NavAnimDriver {
   /** Bitmask of tab layers that are mounted (bit i = layer i); taps only swap to mounted layers. */
   mountedMask: SharedValue<number>;
 }
-export const NAV_VISIBILITY_TIMING = { duration: 250, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+export const NAV_VISIBILITY_TIMING = { duration: 220, easing: Easing.bezier(0.4, 0, 0.2, 1) };
+// Reveal: soft, well-damped spring so the dock glides up from below and eases to rest (no hard stop).
+export const NAV_REVEAL_SPRING = { damping: 24, stiffness: 120, mass: 1, overshootClamping: true };
 export const driveNavTo = (driver: NavAnimDriver, target: number) => {
   if (driver.target === target) return;
   driver.target = target;
-  driver.progress.value = withTiming(target, NAV_VISIBILITY_TIMING);
+  driver.progress.value = target === 1 ? withSpring(1, NAV_REVEAL_SPRING) : withTiming(0, NAV_VISIBILITY_TIMING);
 };
 const NavAnimDriverContext = createContext<NavAnimDriver | null>(null);
 export const useNavAnimDriver = () => useContext(NavAnimDriverContext);
@@ -62,7 +64,7 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const lastVisibilityToggleTime = useRef(0);
 
   const navProgress = useSharedValue(1);
-  const visibleTab = useSharedValue(-1);
+  const visibleTab = useSharedValue(0);
   const mountedMask = useSharedValue(0);
   const driverRef = useRef<NavAnimDriver | null>(null);
   if (!driverRef.current) {

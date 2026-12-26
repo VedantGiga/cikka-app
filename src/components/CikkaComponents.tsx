@@ -4,6 +4,7 @@ import * as LucideIcons from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hitSlopFor } from '@/constants/touch';
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
@@ -141,6 +142,7 @@ export const BottomTabBar = ({
   activeTab: string;
   onTabPress: (tab: string) => void;
 }) => {
+  const tabInsets = useSafeAreaInsets();
   const tabs = [
     { key: 'home', label: 'Home', icon: 'Home' },
     { key: 'pay', label: 'Pay', icon: 'CreditCard' },
@@ -149,7 +151,7 @@ export const BottomTabBar = ({
   ];
 
   return (
-    <View style={styles.tabBarContainer}>
+    <View style={[styles.tabBarContainer, { height: 64 + Math.max(tabInsets.bottom, 8), paddingBottom: Math.max(tabInsets.bottom, 8) }]}>
       <View style={styles.tabBarInner}>
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;

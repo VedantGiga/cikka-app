@@ -1,7 +1,9 @@
 import '@/utils/applyGlobalFont';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  InteractionManager,
   Image,
   Platform,
   StatusBar,
@@ -26,7 +28,7 @@ export interface AppLockScreenProps {
 }
 
 export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
-  useAdaptiveAndroidNavBar('light');
+  useAdaptiveAndroidNavBar('dark'); // same style the rest of the app uses: no restyle -> no window relayout
   const insets = useSafeAreaInsets();
   const { height: winHeight } = useWindowDimensions();
   const isShortScreen = winHeight < 700;
@@ -44,8 +46,9 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   const [needsOsSetup, setNeedsOsSetup] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // If already unlocked, dismiss instantly
-  if (!isLocked) return null;
+  // Auto-prompt at most once per lock session. Re-prompting whenever device-lock status changed made the
+  // screen loop (prompt -> cancel -> status refresh -> prompt ...) on phones whose prompt closes itself.
+  const autoPromptedRef = useRef(false);
 
   useEffect(() => {
     if (hasDeviceLock) {
@@ -74,15 +77,24 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
     });
   };
 
-  // Auto-prompt native device unlock on mount
+  // Auto-prompt native device unlock once, after the screen has settled and the app is in the foreground.
   useEffect(() => {
-    if (hasDeviceLock && !needsOsSetup) {
-      const timer = setTimeout(() => {
+    if (!isLocked || !hasDeviceLock || needsOsSetup || autoPromptedRef.current) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const task = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => {
+        if (cancelled || autoPromptedRef.current) return;
+        if (AppState.currentState !== 'active') return; // the OS would cancel the prompt; user taps Unlock instead
+        autoPromptedRef.current = true;
         handleDeviceUnlock();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [hasDeviceLock, needsOsSetup]);
+      }, 450);
+    });
+    return () => { cancelled = true; task.cancel(); if (timer) clearTimeout(timer); };
+  }, [isLocked, hasDeviceLock, needsOsSetup]);
+
+  // If already unlocked, dismiss instantly (placed after all hooks so hook order never changes)
+  if (!isLocked) return null;
 
   const renderDeviceBadgeIcon = () => {
     if (biometricType === 'FACE_ID') return <ScanFace size={22} color="#111111" strokeWidth={1.9} />;
@@ -103,7 +115,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
 
   return (
     <View style={[styles.overlay, { paddingTop: topPad, paddingBottom: bottomPad }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F9F6EF" />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
       {/* Top Cikka Logo (matches Protect Cikka) */}
       <View style={styles.header}>
