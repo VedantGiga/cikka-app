@@ -48,6 +48,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   const [cardToRemove, setCardToRemove] = useState<AppCardItem | null>(null);
   const [selectedCard, setSelectedCard] = useState<AppCardItem | null>(null);
   const [revealStackCard, setRevealStackCard] = useState(false);
+  const [isMorphing, setIsMorphing] = useState(false);
   const detailScrollRef = useRef<ScrollView>(null);
   const [cardArtMap, setCardArtMap] = useState<CardArtMap>({});
   const [presetArtMap, setPresetArtMap] = useState<Record<string, string>>({});
@@ -100,18 +101,24 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
 
   const finishOpenAnim = useCallback(() => {
     isAnimatingRef.current = false;
+    setIsMorphing(false);
   }, []);
 
   const finishCloseAnim = useCallback((finished?: boolean) => {
     isAnimatingRef.current = false;
     if (finished) {
-      // Reveal the underlying StackCard first, then unmount the morph overlay on the next frame
-      // so there is zero 1-frame blink/fluctuation during the handoff.
+      // Reveal the underlying StackCard first, wait two frames so Reanimated's
+      // UI-thread worklet commits opacity: 1 on StackCard, then unmount morphCard.
       setRevealStackCard(true);
       requestAnimationFrame(() => {
-        setSelectedCard(null);
-        setRevealStackCard(false);
+        requestAnimationFrame(() => {
+          setSelectedCard(null);
+          setRevealStackCard(false);
+          setIsMorphing(false);
+        });
       });
+    } else {
+      setIsMorphing(false);
     }
   }, []);
 
@@ -121,6 +128,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     if (!match) return;
     isAnimatingRef.current = true;
     setRevealStackCard(false);
+    setIsMorphing(true);
     expandAnim.value = 0;
     setSelectedCard(match);
     // Start the UI-thread morph on the frame after the detail view mounts
@@ -138,6 +146,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   const handleCloseCardDetail = () => {
     if (isAnimatingRef.current || !selectedCard) return;
     isAnimatingRef.current = true;
+    setIsMorphing(true);
     detailScrollRef.current?.scrollTo({ y: 0, animated: false });
     expandAnim.value = withTiming(
       0,
@@ -173,18 +182,16 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
   );
 
   const stackStageStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(expandAnim.value, [0, 0.35, 1], [1, 0.25, 0], Extrapolation.CLAMP),
+    opacity: interpolate(expandAnim.value, [0, 0.15, 1], [1, 0, 0], Extrapolation.CLAMP),
   }));
 
   const morphCardStyle = useAnimatedStyle(() => {
     const p = expandAnim.value;
     const translateY = interpolate(p, [0, 1], [startTop, extraHalfHeight + 34], Extrapolation.CLAMP);
-    const scale = interpolate(p, [0, 1], [1, 1.03], Extrapolation.CLAMP);
     const rotateDeg = interpolate(p, [0, 1], [0, 90], Extrapolation.CLAMP);
     return {
       transform: [
         { translateY },
-        { scale },
         { rotate: `${rotateDeg}deg` },
       ],
     };
@@ -310,6 +317,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                     borderRadius: 14 * stackUnit,
                     backgroundColor: selectedBgColor,
                   },
+                  (isMorphing || revealStackCard) && styles.morphCardHandoff,
                   morphCardStyle,
                 ]}
               >
@@ -358,6 +366,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                         styles.vertCardStatus,
                         {
                           fontSize: 12 * stackUnit,
+                          marginTop: 2 * stackUnit,
                           color: withAlpha(
                             selectedContrast.topLeftInk,
                             selectedContrast.isLight ? 0.74 : 0.78
@@ -381,7 +390,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                     >
                       •••• •••• •••• {selectedCard.last4}
                     </Text>
-                    <Text
+                    <Reanimated.Text
                       style={[
                         styles.vertMetaValue,
                         {
@@ -389,10 +398,11 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                           color: withAlpha(selectedContrast.bottomRightInk, 0.84),
                         },
                         selectedArtId ? textHaloForInk(selectedContrast.bottomRightInk) : null,
+                        detailPanelStyle,
                       ]}
                     >
                       EXP {selectedCard.expiry}
-                    </Text>
+                    </Reanimated.Text>
                   </View>
                 </View>
               </Reanimated.View>
@@ -650,23 +660,23 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 8,
   },
+  morphCardHandoff: {
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   vertCardInner: {
     flex: 1,
     padding: 18,
     justifyContent: 'space-between',
   },
   vertBankName: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: 0.4,
   },
   vertCardStatus: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
     color: 'rgba(255,255,255,0.72)',
-    letterSpacing: 0.8,
-    marginTop: 3,
   },
   vertCardMiddle: {
     gap: 14,
@@ -687,9 +697,9 @@ const styles = StyleSheet.create({
   },
   vertCardNumber: {
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 14,
+    fontSize: 13,
     color: '#ffffff',
-    letterSpacing: 1.4,
+    letterSpacing: 1.5,
   },
   vertCardFooter: {
     flexDirection: 'row',
