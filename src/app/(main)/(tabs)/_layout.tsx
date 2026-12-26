@@ -49,7 +49,7 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, replayNavReveal, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 /**
  * Pauses a hidden tab: while hidden, layout re-renders skip it entirely, but its native views
@@ -81,16 +81,6 @@ const MallPlaceholder = React.memo(({ animate }: { animate: boolean }) => {
 
 const LAYER_INDEX: Record<MainTabName, number> = { home: 0, pay: 1, mall: 2, rewards: 3, profile: 4 };
 
-const shouldReplayNavTransition = (prevTab: MainTabName, nextTab: MainTabName): boolean => {
-  if (prevTab === 'home' && (nextTab === 'pay' || nextTab === 'mall' || nextTab === 'rewards')) {
-    return true;
-  }
-  if (nextTab === 'home' && (prevTab === 'pay' || prevTab === 'mall' || prevTab === 'rewards')) {
-    return true;
-  }
-  return false;
-};
-
 /**
  * PERF: tab layer whose visibility is driven on the UI thread (NavAnimDriver.visibleTab), so a
  * bottom-nav tap shows the page in the same frame as the pill instead of after a JS re-render.
@@ -116,21 +106,21 @@ const StageLayer: React.FC<React.ComponentProps<typeof View> & { layerIndex: num
 };
 
 const ManagedFloatingBottomNav = React.memo<{
-  isAddCardOpen: boolean;
+  hidden: boolean;
   activeTab: number;
   onTabPress: (index: number) => void;
   onActionSelect: (actionName: string) => void;
-}>(({ isAddCardOpen, activeTab, onTabPress, onActionSelect }) => {
+}>(({ hidden, activeTab, onTabPress, onActionSelect }) => {
   const { isNavVisible } = useNavVisibility();
   // Let the UI-thread nav driver know about external hide reasons, so scroll-driven
-  // show/hide never reveals the nav while the Add Card sheet is open.
+  // show/hide never reveals the nav while on Home, Profile, or Add Card.
   const navDriver = useNavAnimDriver();
   React.useLayoutEffect(() => {
-    if (navDriver) navDriver.blocked = isAddCardOpen;
-  }, [navDriver, isAddCardOpen]);
+    if (navDriver) navDriver.blocked = hidden;
+  }, [navDriver, hidden]);
   return (
     <FloatingBottomNav
-      visible={!isAddCardOpen && isNavVisible}
+      visible={!hidden && isNavVisible}
       activeTab={activeTab}
       onTabPress={onTabPress}
       onActionSelect={onActionSelect}
@@ -160,7 +150,6 @@ function TabsLayoutInner() {
   const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string; openAddCard?: string }>();
   const [isFromWelcome] = useState(() => localParams?.fromWelcome === 'true' || consumeWelcomeEntrance());
   const { resetNavScroll } = useNavScrollHandlers();
-  const navDriver = useNavAnimDriver();
 
   const isTabsFocused = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
   const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
@@ -364,13 +353,10 @@ function TabsLayoutInner() {
         activeTabRef.current = targetTab;
         setActiveTab(targetTab);
         resetNavScroll();
-        if (shouldReplayNavTransition(prevTab, targetTab)) {
-          replayNavReveal(navDriver);
-        }
       }
     });
     return unsubscribe;
-  }, [resetNavScroll, applyTabData, navDriver]);
+  }, [resetNavScroll, applyTabData]);
 
   // Sync with Expo Router segments without misinterpreting sub-screens or stale return paths
   React.useEffect(() => {
@@ -463,10 +449,7 @@ function TabsLayoutInner() {
     activeTabRef.current = normalizedTab;
     setGlobalLastActiveTab(normalizedTab);
     setActiveTab(normalizedTab);
-    if (shouldReplayNavTransition(prevTab, normalizedTab)) {
-      replayNavReveal(navDriver);
-    }
-  }, [resetNavScroll, navDriver]);
+  }, [resetNavScroll]);
 
   const handleClearPayAction = React.useCallback(() => {
     setPayInitialAction(null);
@@ -625,7 +608,7 @@ function TabsLayoutInner() {
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    // Defer StatusBar & Android NavBar system calls until after the 165ms pill glide finishes
+    // Defer StatusBar & Android NavBar system calls until after the nav reveal spring finishes
     // so Android never triggers a window-insets pass mid-slide.
     const t = setTimeout(() => {
       StatusBar.setBarStyle(tabStatusBarStyle, false);
@@ -634,7 +617,7 @@ function TabsLayoutInner() {
       } else {
         setAndroidNavBarDark();
       }
-    }, 185);
+    }, 420);
     return () => clearTimeout(t);
   }, [isTabsFocused, tabStatusBarStyle, activeTab]);
 
@@ -768,15 +751,13 @@ function TabsLayoutInner() {
         )}
       </View>
 
-      {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
-      {activeTab !== 'home' && activeTab !== 'profile' && !isAddCardOpen && (
-        <ManagedFloatingBottomNav
-          isAddCardOpen={isAddCardOpen}
-          activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
-          onTabPress={handleNavTabPress}
-          onActionSelect={handleNavActionSelect}
-        />
-      )}
+      {/* Global Floating Bottom Navigation Dock Bar — kept mounted so Home -> Pay/Mall/Rewards glides up identically to Rewards coupon back */}
+      <ManagedFloatingBottomNav
+        hidden={activeTab === 'home' || activeTab === 'profile' || isAddCardOpen}
+        activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
+        onTabPress={handleNavTabPress}
+        onActionSelect={handleNavActionSelect}
+      />
     </View>
   );
 }
