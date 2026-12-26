@@ -49,7 +49,7 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, replayNavReveal, useNavAnimDriver, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 /**
  * Pauses a hidden tab: while hidden, layout re-renders skip it entirely, but its native views
@@ -80,6 +80,16 @@ const MallPlaceholder = React.memo(({ animate }: { animate: boolean }) => {
 });
 
 const LAYER_INDEX: Record<MainTabName, number> = { home: 0, pay: 1, mall: 2, rewards: 3, profile: 4 };
+
+const shouldReplayNavTransition = (prevTab: MainTabName, nextTab: MainTabName): boolean => {
+  if (prevTab === 'home' && (nextTab === 'pay' || nextTab === 'mall' || nextTab === 'rewards')) {
+    return true;
+  }
+  if (nextTab === 'home' && (prevTab === 'pay' || prevTab === 'mall' || prevTab === 'rewards')) {
+    return true;
+  }
+  return false;
+};
 
 /**
  * PERF: tab layer whose visibility is driven on the UI thread (NavAnimDriver.visibleTab), so a
@@ -150,6 +160,7 @@ function TabsLayoutInner() {
   const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string; openAddCard?: string }>();
   const [isFromWelcome] = useState(() => localParams?.fromWelcome === 'true' || consumeWelcomeEntrance());
   const { resetNavScroll } = useNavScrollHandlers();
+  const navDriver = useNavAnimDriver();
 
   const isTabsFocused = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
   const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
@@ -346,16 +357,20 @@ function TabsLayoutInner() {
         applyTabData(targetTab, payload);
       }
       if (targetTab !== activeTabRef.current) {
-        if (activeTabRef.current !== 'profile') {
-          previousTabRef.current = activeTabRef.current;
+        const prevTab = activeTabRef.current;
+        if (prevTab !== 'profile') {
+          previousTabRef.current = prevTab;
         }
         activeTabRef.current = targetTab;
         setActiveTab(targetTab);
         resetNavScroll();
+        if (shouldReplayNavTransition(prevTab, targetTab)) {
+          replayNavReveal(navDriver);
+        }
       }
     });
     return unsubscribe;
-  }, [resetNavScroll, applyTabData]);
+  }, [resetNavScroll, applyTabData, navDriver]);
 
   // Sync with Expo Router segments without misinterpreting sub-screens or stale return paths
   React.useEffect(() => {
@@ -440,14 +455,18 @@ function TabsLayoutInner() {
       return;
     }
 
-    if (activeTabRef.current !== 'profile') {
-      previousTabRef.current = activeTabRef.current;
+    const prevTab = activeTabRef.current;
+    if (prevTab !== 'profile') {
+      previousTabRef.current = prevTab;
     }
 
     activeTabRef.current = normalizedTab;
     setGlobalLastActiveTab(normalizedTab);
     setActiveTab(normalizedTab);
-  }, [resetNavScroll]);
+    if (shouldReplayNavTransition(prevTab, normalizedTab)) {
+      replayNavReveal(navDriver);
+    }
+  }, [resetNavScroll, navDriver]);
 
   const handleClearPayAction = React.useCallback(() => {
     setPayInitialAction(null);

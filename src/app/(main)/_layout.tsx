@@ -43,8 +43,8 @@ export default function MainLayout() {
         name="wallet"
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
+          animation: 'none',
+          animationDuration: 0,
         }}
       />
       <Stack.Screen 
@@ -152,10 +152,9 @@ export default function MainLayout() {
       <Stack.Screen
         name="notifications"
         options={{
-          // Quick fade with the previous screen kept mounted underneath: closing never flashes black.
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
+          animation: 'none',
+          animationDuration: 0,
           freezeOnBlur: false,
         }}
       />
@@ -163,43 +162,43 @@ export default function MainLayout() {
         name="orders" 
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
-          contentStyle: { backgroundColor: 'transparent', flex: 1 },
+          animation: 'none',
+          animationDuration: 0,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="favorites" 
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
-          contentStyle: { backgroundColor: 'transparent', flex: 1 },
+          animation: 'none',
+          animationDuration: 0,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen
         name="referral-terms"
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
-          contentStyle: { backgroundColor: 'transparent', flex: 1 },
+          animation: 'none',
+          animationDuration: 0,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen
         name="saved-cards"
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
+          animation: 'none',
+          animationDuration: 0,
         }}
       />
       <Stack.Screen 
         name="payment-history" 
         options={{
           presentation: 'transparentModal',
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 120,
+          animation: 'none',
+          animationDuration: 0,
           freezeOnBlur: false,
           contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
