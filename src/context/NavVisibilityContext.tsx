@@ -29,6 +29,12 @@ export const driveNavTo = (driver: NavAnimDriver, target: number) => {
   driver.target = target;
   driver.progress.value = target === 1 ? withSpring(1, NAV_REVEAL_SPRING) : withTiming(0, NAV_VISIBILITY_TIMING);
 };
+export const replayNavReveal = (driver: NavAnimDriver | null) => {
+  if (!driver || driver.blocked) return;
+  driver.target = 1;
+  driver.progress.value = 0;
+  driver.progress.value = withSpring(1, NAV_REVEAL_SPRING);
+};
 const NavAnimDriverContext = createContext<NavAnimDriver | null>(null);
 export const useNavAnimDriver = () => useContext(NavAnimDriverContext);
 
