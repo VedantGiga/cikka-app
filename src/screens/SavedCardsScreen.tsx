@@ -135,7 +135,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     requestAnimationFrame(() => {
       expandAnim.value = withTiming(
         1,
-        { duration: 380, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) },
+        { duration: 560, easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1) },
         () => {
           runOnJS(finishOpenAnim)();
         }
@@ -150,7 +150,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
     detailScrollRef.current?.scrollTo({ y: 0, animated: false });
     expandAnim.value = withTiming(
       0,
-      { duration: 340, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) },
+      { duration: 500, easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1) },
       (finished) => {
         runOnJS(finishCloseAnim)(finished);
       }
