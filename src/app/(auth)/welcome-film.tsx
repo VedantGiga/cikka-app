@@ -1,20 +1,19 @@
-import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import AuthWelcomeFilmScreen from '../../screens/AuthWelcomeFilmScreen';
+import React, { useEffect } from 'react';
+import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { setWelcomeEntrance } from '../../utils/activeTabState';
 
 export default function WelcomeFilmRoute() {
   const router = useRouter();
-  const params = useLocalSearchParams();
 
-  const handleComplete = () => {
+  useEffect(() => {
     setWelcomeEntrance(true);
     router.replace({
       pathname: '/(main)/(tabs)/home',
       params: { fromWelcome: 'true' },
     } as any);
-  };
+  }, [router]);
 
-  return <AuthWelcomeFilmScreen onComplete={handleComplete} data={params} />;
+  return <View style={{ flex: 1, backgroundColor: '#09090B' }} />;
 }
 
