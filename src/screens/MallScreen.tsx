@@ -1870,6 +1870,7 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
   const deferredSearch = search;
   const [isSearchOverlayOpen, setIsSearchOverlayOpen] = useState(false);
   const navigatingFromSearchRef = useRef(false);
+  const closeOverlayNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overlaySearchInputRef = useRef<TextInput>(null);
   const searchFocusTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -1902,6 +1903,11 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
 
   const closeSearchOverlayBack = useCallback(() => {
     clearSearchFocusTimers();
+    if (closeOverlayNavTimerRef.current) {
+      clearTimeout(closeOverlayNavTimerRef.current);
+      closeOverlayNavTimerRef.current = null;
+    }
+    navigatingFromSearchRef.current = false;
     Keyboard.dismiss();
     overlaySearchInputRef.current?.blur();
     setIsSearchOverlayOpen(false);
@@ -1909,6 +1915,35 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
     setSearch('');
     searchTickerOpacity.setValue(1);
   }, [clearSearchFocusTimers, searchTickerOpacity]);
+
+  const closeSearchOverlayAfterNavigation = useCallback(() => {
+    if (closeOverlayNavTimerRef.current) {
+      clearTimeout(closeOverlayNavTimerRef.current);
+      closeOverlayNavTimerRef.current = null;
+    }
+    let finished = false;
+    const finishClose = () => {
+      if (finished) return;
+      finished = true;
+      if (closeOverlayNavTimerRef.current) {
+        clearTimeout(closeOverlayNavTimerRef.current);
+        closeOverlayNavTimerRef.current = null;
+      }
+      navigatingFromSearchRef.current = false;
+      setIsSearchOverlayOpen(false);
+    };
+
+    // Wait for first-time route mount & React Navigation transition to finish
+    // so closing the Modal never flashes Cikka Mall underneath.
+    InteractionManager.runAfterInteractions(() => {
+      requestAnimationFrame(() => {
+        closeOverlayNavTimerRef.current = setTimeout(finishClose, 180);
+      });
+    });
+
+    // Safety fallback in case InteractionManager is delayed
+    closeOverlayNavTimerRef.current = setTimeout(finishClose, 850);
+  }, []);
 
   const submitSearchQuery = useCallback(
     (nextText: string) => {
@@ -3198,18 +3233,12 @@ function MallScreenInner({ onNavigate, onSelectTab, isActive = true, data }: Mal
                               navigatingFromSearchRef.current = true;
                               Keyboard.dismiss();
                               handleProductPress(item.product);
-                              setTimeout(() => {
-                                navigatingFromSearchRef.current = false;
-                                setIsSearchOverlayOpen(false);
-                              }, 260);
+                              closeSearchOverlayAfterNavigation();
                             } else if (item.type === 'category' && item.categoryId) {
                               navigatingFromSearchRef.current = true;
                               Keyboard.dismiss();
                               handleCategoryPress(item.categoryId);
-                              setTimeout(() => {
-                                navigatingFromSearchRef.current = false;
-                                setIsSearchOverlayOpen(false);
-                              }, 260);
+                              closeSearchOverlayAfterNavigation();
                             } else {
                               submitSearchQuery(item.label);
                             }
